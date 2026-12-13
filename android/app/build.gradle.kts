@@ -32,7 +32,7 @@ android {
 
     packaging {
         jniLibs {
-            keepDebugSymbols += "**/*.so"
+            // Don't keep debug symbols - keeps APKs small
         }
     }
 }
