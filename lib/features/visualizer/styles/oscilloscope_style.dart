@@ -1,4 +1,3 @@
-import 'dart:math';
 import 'package:audi_rep/features/visualizer/visualizer_style.dart';
 import 'package:flutter/material.dart';
 

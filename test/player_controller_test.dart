@@ -9,6 +9,7 @@ void main() {
     artist: 'Artista',
     data: 'assets/audio/1.mp3',
     durationMs: 100,
+    dateAdded: DateTime(2026),
   );
   final song2 = Song(
     id: '2',
@@ -16,6 +17,7 @@ void main() {
     artist: 'Artista',
     data: 'assets/audio/2.mp3',
     durationMs: 200,
+    dateAdded: DateTime(2026),
   );
 
   test('setQueue establece la canción actual y reproduce', () {

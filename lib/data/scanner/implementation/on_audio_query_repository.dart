@@ -1,14 +1,12 @@
 import 'package:audi_rep/data/local/app_database.dart';
 import 'package:audi_rep/data/local/dao/song_dao.dart';
-import 'package:audi_rep/data/local/tables/audio_tracks_table.dart';
 import 'package:audi_rep/domain/entities/song.dart';
 import 'package:audi_rep/data/scanner/interfaces/song_repository.dart';
 
 class OnAudioQuerySongRepository implements SongRepository {
   final SongDao _dao;
-  final AppDatabase _db;
 
-  OnAudioQuerySongRepository(this._dao, this._db);
+  OnAudioQuerySongRepository(this._dao, AppDatabase db);
 
   @override
   Future<List<Song>> scanFullLibrary() async {

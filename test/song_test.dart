@@ -1,5 +1,5 @@
 import 'package:audi_rep/domain/entities/song.dart';
-import 'package:test/test.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('Song se crea con los campos requeridos', () {
@@ -9,6 +9,7 @@ void main() {
       artist: 'Artist',
       data: 'assets/audio/test.mp3',
       durationMs: 180000,
+      dateAdded: DateTime(2026),
     );
     expect(song.title, 'Test');
     expect(song.artist, 'Artist');
@@ -22,6 +23,7 @@ void main() {
       artist: 'B',
       data: 'path',
       durationMs: 100,
+      dateAdded: DateTime(2026),
     );
     final modified = original.copyWith(title: 'C');
     expect(modified.title, 'C');
@@ -30,8 +32,20 @@ void main() {
   });
 
   test('Song equality por id', () {
-    final a = Song(id: '1', title: 'A', artist: 'B', data: 'x', durationMs: 1);
-    final b = Song(id: '1', title: 'Z', artist: 'Y', data: 'w', durationMs: 2);
+    final a = Song(
+        id: '1',
+        title: 'A',
+        artist: 'B',
+        data: 'x',
+        durationMs: 1,
+        dateAdded: DateTime(2026));
+    final b = Song(
+        id: '1',
+        title: 'Z',
+        artist: 'Y',
+        data: 'w',
+        durationMs: 2,
+        dateAdded: DateTime(2026));
     expect(a == b, true);
   });
 }

@@ -20,6 +20,8 @@ LazyDatabase _openConnection() {
   return LazyDatabase(() async {
     final dbFolder = await getApplicationDocumentsDirectory();
     final file = File(p.join(dbFolder.path, 'audi_rep.db'));
-    return NativeDatabase.createInBackground(file);
+    // Use NativeDatabase directly (not createInBackground) to avoid
+    // "database is locked" errors from concurrent isolate access.
+    return NativeDatabase(file);
   });
 }

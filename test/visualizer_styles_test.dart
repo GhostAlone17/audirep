@@ -3,7 +3,7 @@ import 'package:audi_rep/features/visualizer/styles/radial_style.dart';
 import 'package:audi_rep/features/visualizer/styles/particles_style.dart';
 import 'package:audi_rep/features/visualizer/styles/oscilloscope_style.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter/rendering.dart';
+import 'dart:ui';
 
 void main() {
   test('Todos los estilos tienen nombre', () {
@@ -15,34 +15,46 @@ void main() {
 
   test('BarsStyle pinta sin errores', () {
     final style = BarsStyle();
+    final recorder = PictureRecorder();
+    final canvas = Canvas(recorder);
     expect(
-      () => style.paint(Canvas(), const Size(200, 200), [0.1, 0.5, 0.8]),
+      () => style.paint(canvas, const Size(200, 200), [0.1, 0.5, 0.8]),
       returnsNormally,
     );
+    recorder.endRecording();
   });
 
   test('RadialStyle pinta sin errores', () {
     final style = RadialStyle();
+    final recorder = PictureRecorder();
+    final canvas = Canvas(recorder);
     expect(
-      () => style.paint(Canvas(), const Size(200, 200), [0.1, 0.5, 0.8]),
+      () => style.paint(canvas, const Size(200, 200), [0.1, 0.5, 0.8]),
       returnsNormally,
     );
+    recorder.endRecording();
   });
 
   test('ParticlesStyle pinta sin errores', () {
     final style = ParticlesStyle();
+    final recorder = PictureRecorder();
+    final canvas = Canvas(recorder);
     expect(
-      () => style.paint(Canvas(), const Size(200, 200), [0.1, 0.5, 0.8]),
+      () => style.paint(canvas, const Size(200, 200), [0.1, 0.5, 0.8]),
       returnsNormally,
     );
+    recorder.endRecording();
   });
 
   test('OscilloscopeStyle pinta sin errores', () {
     final style = OscilloscopeStyle();
+    final recorder = PictureRecorder();
+    final canvas = Canvas(recorder);
     expect(
-      () => style.paint(Canvas(), const Size(200, 200), [0.1, 0.5, 0.8]),
+      () => style.paint(canvas, const Size(200, 200), [0.1, 0.5, 0.8]),
       returnsNormally,
     );
+    recorder.endRecording();
   });
 
   test('Todos los estilos toleran datos vacíos', () {
@@ -53,10 +65,13 @@ void main() {
       OscilloscopeStyle(),
     ];
     for (final style in styles) {
+      final recorder = PictureRecorder();
+      final canvas = Canvas(recorder);
       expect(
-        () => style.paint(Canvas(), const Size(200, 200), []),
+        () => style.paint(canvas, const Size(200, 200), []),
         returnsNormally,
       );
+      recorder.endRecording();
     }
   });
 }

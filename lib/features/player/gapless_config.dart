@@ -33,20 +33,20 @@ class PlaybackConfig {
 class PlaybackConfigNotifier extends StateNotifier<PlaybackConfig> {
   PlaybackConfigNotifier() : super(const PlaybackConfig());
 
-  void toggleGapless() {
-    state = state.copyWith(gaplessEnabled: !state.gaplessEnabled);
+  void setGapless(bool enabled) {
+    state = state.copyWith(gaplessEnabled: enabled);
   }
 
-  void toggleCrossfade() {
-    state = state.copyWith(crossfadeEnabled: !state.crossfadeEnabled);
+  void setCrossfade(bool enabled) {
+    state = state.copyWith(crossfadeEnabled: enabled);
   }
 
   void setCrossfadeDuration(Duration duration) {
     state = state.copyWith(crossfadeDuration: duration);
   }
 
-  void toggleNormalizeVolume() {
-    state = state.copyWith(normalizeVolume: !state.normalizeVolume);
+  void setNormalize(bool enabled) {
+    state = state.copyWith(normalizeVolume: enabled);
   }
 }
 

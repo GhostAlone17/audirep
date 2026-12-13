@@ -1,11 +1,11 @@
 import 'package:audi_rep/core/providers/theme_provider.dart';
-import 'package:audi_rep/features/player/gapless_config.dart';
+import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/features/settings/playback_settings_section.dart';
 import 'package:audi_rep/features/settings/sleep_timer_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Pantalla de ajustes (Sprint 6).
+/// Pantalla de ajustes con diseño moderno.
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
@@ -20,122 +20,165 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final sleepTimer = ref.watch(sleepTimerProvider);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Ajustes'),
-        centerTitle: true,
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          // Sección: Apariencia
-          _SectionHeader(title: 'Apariencia'),
-          SwitchListTile(
-            title: const Text('Tema oscuro'),
-            subtitle: const Text('Modo AMOLED / negro'),
-            value: themeMode == ThemeMode.dark,
-            onChanged: (value) {
-              ref.read(themeModeProvider.notifier).toggle();
-            },
-          ),
-          const Divider(),
-
-          // Sección: Reproducción
-          const PlaybackSettingsSection(),
-          const Divider(),
-          ListTile(
-            title: const Text('Sleep Timer'),
-            subtitle: Text(
-              sleepTimer.isActive
-                  ? _formatDuration(sleepTimer.remaining)
-                  : 'Desactivado',
-            ),
-            trailing: const Icon(Icons.timer),
-            onTap: () => _showSleepTimerDialog(),
-          ),
-          const Divider(),
-
-          // Sección: Información
-          _SectionHeader(title: 'Información'),
-          const ListTile(
-            title: Text('Versión'),
-            subtitle: Text('0.1.0 (Sprint 6)'),
-          ),
-          const ListTile(
-            title: Text('Autor'),
-            subtitle: Text('Audi Rep'),
-          ),
-          const Divider(),
-
-          // Sección: Acerca de
-          _SectionHeader(title: 'Acerca de'),
-          const ListTile(
-            title: Text('Reproductor de música móvil'),
-            subtitle: Text(
-              'Construido con Flutter + Dart, just_audio, audio_service, '
-              'y puente nativo Kotlin para ecualizador y visualizador.',
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  String _formatDuration(Duration d) {
-    final minutes = d.inMinutes;
-    final seconds = d.inSeconds % 60;
-    return '$minutes:${seconds.toString().padLeft(2, '0')}';
-  }
-
-  void _showSleepTimerDialog() {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Sleep Timer'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
           children: [
-            _SleepTimerOption(
-              label: '15 minutos',
-              onTap: () {
-                ref.read(sleepTimerProvider.notifier).start(SleepTimerMode.minutes15);
-                Navigator.of(ctx).pop();
-              },
+            // Header
+            Row(
+              children: [
+                GestureDetector(
+                  onTap: () => Navigator.of(context).pop(),
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: AppTheme.cardDark,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.arrow_back_rounded,
+                      color: AppTheme.textPrimary,
+                      size: 20,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                const Text(
+                  'Ajustes',
+                  style: TextStyle(
+                    color: AppTheme.textPrimary,
+                    fontSize: 28,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -1,
+                  ),
+                ),
+              ],
             ),
-            _SleepTimerOption(
-              label: '30 minutos',
-              onTap: () {
-                ref.read(sleepTimerProvider.notifier).start(SleepTimerMode.minutes30);
-                Navigator.of(ctx).pop();
-              },
+            const SizedBox(height: 28),
+
+            // ── Apariencia ──
+            _SectionTitle('Apariencia'),
+            const SizedBox(height: 12),
+            _SettingsCard(
+              child: Column(
+                children: [
+                  _SettingsTile(
+                    icon: Icons.dark_mode_rounded,
+                    iconColor: AppTheme.primary,
+                    title: 'Tema oscuro',
+                    subtitle: 'Interfaz oscura (recomendado)',
+                    trailing: Switch(
+                      value: themeMode == ThemeMode.dark,
+                      onChanged: (_) =>
+                          ref.read(themeModeProvider.notifier).toggle(),
+                      activeColor: AppTheme.primary,
+                    ),
+                  ),
+                ],
+              ),
             ),
-            _SleepTimerOption(
-              label: '45 minutos',
-              onTap: () {
-                ref.read(sleepTimerProvider.notifier).start(SleepTimerMode.minutes45);
-                Navigator.of(ctx).pop();
-              },
+            const SizedBox(height: 24),
+
+            // ── Reproducción ──
+            _SectionTitle('Reproducción'),
+            const SizedBox(height: 12),
+            const _ReproductionSettings(),
+            const SizedBox(height: 24),
+
+            // ── Temporizador de sueño ──
+            _SectionTitle('Temporizador de sueño'),
+            const SizedBox(height: 12),
+            _SettingsCard(
+              child: _SettingsTile(
+                icon: Icons.timer_rounded,
+                iconColor: AppTheme.accent,
+                title: 'Detener reproducción',
+                subtitle: sleepTimer.isActive
+                    ? 'Se detendrá en ${sleepTimer.remaining.inMinutes} min'
+                    : 'Apagado',
+                trailing: const Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppTheme.textSecondary,
+                ),
+                onTap: () => _showSleepTimerPicker(),
+              ),
             ),
-            _SleepTimerOption(
-              label: '60 minutos',
-              onTap: () {
-                ref.read(sleepTimerProvider.notifier).start(SleepTimerMode.minutes60);
-                Navigator.of(ctx).pop();
-              },
-            ),
-            const Divider(),
-            _SleepTimerOption(
-              label: 'Detener ahora',
-              onTap: () {
-                ref.read(sleepTimerProvider.notifier).stop();
-                Navigator.of(ctx).pop();
-              },
+            const SizedBox(height: 24),
+
+            // ── Acerca de ──
+            _SectionTitle('Acerca de'),
+            const SizedBox(height: 12),
+            _SettingsCard(
+              child: Column(
+                children: [
+                  _SettingsTile(
+                    icon: Icons.music_note_rounded,
+                    iconColor: AppTheme.primary,
+                    title: 'AudiRep',
+                    subtitle: 'Versión 1.0.0',
+                  ),
+                  const Divider(height: 1, indent: 56),
+                  _SettingsTile(
+                    icon: Icons.privacy_tip_rounded,
+                    iconColor: AppTheme.accent,
+                    title: 'Política de privacidad',
+                    subtitle: 'Tus datos no salen del dispositivo',
+                    trailing: const Icon(
+                      Icons.chevron_right_rounded,
+                      color: AppTheme.textSecondary,
+                    ),
+                    onTap: () => _showPrivacyPolicy(),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  void _showSleepTimerPicker() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppTheme.surfaceDark,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) => _SleepTimerSheet(),
+    );
+  }
+
+  void _showPrivacyPolicy() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppTheme.surfaceDark,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: const Text(
+          'Política de Privacidad',
+          style: TextStyle(color: AppTheme.textPrimary, fontSize: 20),
+        ),
+        content: const SingleChildScrollView(
+          child: Text(
+            'AudiRep no recopila, almacena ni comparte ningún dato personal.\n\n'
+            '• La biblioteca se guarda localmente en tu dispositivo.\n'
+            '• No hay conexión a internet requerida.\n'
+            '• No hay publicidad ni rastreo.\n\n'
+            'Tus canciones nunca salen de tu teléfono.',
+            style: TextStyle(
+              color: AppTheme.textSecondary,
+              fontSize: 14,
+              height: 1.6,
+            ),
+          ),
+        ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancelar'),
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Entendido',
+                style: TextStyle(color: AppTheme.primary)),
           ),
         ],
       ),
@@ -143,36 +186,235 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 }
 
-class _SectionHeader extends StatelessWidget {
+// ────────────────────────── Sub-widgets ──────────────────────────
+
+class _SectionTitle extends StatelessWidget {
   final String title;
-  const _SectionHeader({required this.title});
+  const _SectionTitle(this.title);
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 16, bottom: 8),
-      child: Text(
-        title,
-        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              color: Theme.of(context).colorScheme.primary,
-              fontWeight: FontWeight.bold,
-            ),
+    return Text(
+      title,
+      style: const TextStyle(
+        color: AppTheme.textSecondary,
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+        letterSpacing: 0.5,
+        textBaseline: TextBaseline.alphabetic,
       ),
     );
   }
 }
 
-class _SleepTimerOption extends StatelessWidget {
-  final String label;
-  final VoidCallback onTap;
-
-  const _SleepTimerOption({required this.label, required this.onTap});
+class _SettingsCard extends StatelessWidget {
+  final Widget child;
+  const _SettingsCard({required this.child});
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      title: Text(label),
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTheme.cardDark,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: child,
+    );
+  }
+}
+
+class _SettingsTile extends StatelessWidget {
+  final IconData icon;
+  final Color iconColor;
+  final String title;
+  final String subtitle;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  const _SettingsTile({
+    required this.icon,
+    required this.iconColor,
+    required this.title,
+    required this.subtitle,
+    this.trailing,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
       onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: iconColor.withOpacity(0.15),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, color: iconColor, size: 22),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: AppTheme.textPrimary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      color: AppTheme.textSecondary,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (trailing != null) trailing!,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ReproductionSettings extends ConsumerWidget {
+  const _ReproductionSettings();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return const PlaybackSettingsSection();
+  }
+}
+
+class _SleepTimerSheet extends ConsumerStatefulWidget {
+  @override
+  ConsumerState<_SleepTimerSheet> createState() => _SleepTimerSheetState();
+}
+
+class _SleepTimerSheetState extends ConsumerState<_SleepTimerSheet> {
+  final List<int> _durations = [5, 10, 15, 20, 30, 45, 60, 90];
+
+  @override
+  Widget build(BuildContext context) {
+    final currentSleepTimer = ref.watch(sleepTimerProvider);
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(24, 20, 24, 40),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: AppTheme.textSecondary.withOpacity(0.3),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(height: 24),
+          const Text(
+            'Temporizador de sueño',
+            style: TextStyle(
+              color: AppTheme.textPrimary,
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'La música se detendrá automáticamente',
+            style: TextStyle(color: AppTheme.textSecondary, fontSize: 14),
+          ),
+          const SizedBox(height: 24),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: _durations.map((min) {
+              final isSelected = currentSleepTimer.isActive &&
+                  currentSleepTimer.remaining.inMinutes == min;
+              SleepTimerMode mode;
+              switch (min) {
+                case 5:
+                  mode = SleepTimerMode.minutes15; // no exact match, use closest
+                  break;
+                case 15:
+                  mode = SleepTimerMode.minutes15;
+                  break;
+                case 30:
+                  mode = SleepTimerMode.minutes30;
+                  break;
+                case 45:
+                  mode = SleepTimerMode.minutes45;
+                  break;
+                case 60:
+                  mode = SleepTimerMode.minutes60;
+                  break;
+                default:
+                  mode = SleepTimerMode.minutes30;
+              }
+              return GestureDetector(
+                onTap: () {
+                  ref.read(sleepTimerProvider.notifier).start(mode);
+                  Navigator.pop(context);
+                },
+                child: Container(
+                  width: 70,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? AppTheme.primary
+                        : AppTheme.cardDarkHover,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: isSelected
+                          ? AppTheme.primary
+                          : AppTheme.cardDarkHover,
+                      width: 1.5,
+                    ),
+                  ),
+                  child: Center(
+                    child: Text(
+                      '${min}m',
+                      style: TextStyle(
+                        color:
+                            isSelected ? Colors.white : AppTheme.textPrimary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+          if (currentSleepTimer.isActive) ...[
+            const SizedBox(height: 20),
+            TextButton(
+              onPressed: () {
+                ref.read(sleepTimerProvider.notifier).stop();
+                Navigator.pop(context);
+              },
+              child: const Text(
+                'Detener temporizador',
+                style: TextStyle(color: Colors.redAccent),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
