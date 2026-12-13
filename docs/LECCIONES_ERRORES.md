@@ -1,0 +1,271 @@
+# Lecciones aprendidas — AudiRep
+
+Errores, fallas y malas prácticas encontrados durante el desarrollo, con su
+causa raíz y cómo evitarlos. Documentado para no recaer.
+
+Última actualización: 2026-12-13 (commit 531bc67)
+
+---
+
+## 1. Build de Android / APK (los más graves)
+
+### 1.1 APK release sin librerías nativas (.so) — app crashea al abrir
+
+- **Síntoma:** APKs de 2.3–5.0 MB en vez de ~20 MB; al inspeccionar el ZIP
+  no había carpeta `lib/` (sin `libflutter.so`, `libapp.so`).
+- **Causa raíz:** una tarea `stripReleaseDebugSymbols` deshabilitada como
+  workaround de una carrera con Gradle. En AGP 9 el empaquetado lee las libs
+  nativas de la salida de ESA tarea (`stripped_native_libs/`); al
+  deshabilitarla, el build "tenía éxito" pero el APK salía sin `.so`.
+- **Lección:** un build exitoso NO prueba que el APK sea funcional.
+  **Siempre verificar el contenido del APK** tras builds de release:
+  ```powershell
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $zip = [System.IO.Compression.ZipFile]::OpenRead("app-arm64-v8a-release.apk")
+  $zip.Entries | Where-Object { $_.FullName -like "*.so" } | Select-Object FullName, Length
+  $zip.Dispose()
+  ```
+- **Regla:** jamás deshabilitar tareas de AGP sin comprobar de dónde lee el
+  empaquetado sus entradas.
+
+### 1.2 Carrera Gradle 9 + AGP 9 en stripReleaseDebugSymbols
+
+- **Síntoma:** `Failed to create MD5 hash for file '...libflutter.so.temp-stream-*'
+  as it does not exist` / `Cannot access output property 'outputDir'`.
+  Determinista, incluso con `flutter clean`.
+- **Causa:** AGP 9.0.1 renombra archivos `.temp-stream-*` durante la ejecución
+  de la tarea mientras Gradle 9.1 intenta hashear sus outputs.
+- **Soluciones intentadas y por qué fallan:**
+  | Intento | Resultado |
+  |---|---|
+  | `enabled = false` | Build pasa, pero APK sin `.so` (roto, ver 1.1) |
+  | `doNotTrackState()` | Falla: la tarea usa `InputChanges`, que exige tracking |
+  | Build limpio | Falla igual (la carrera no es estado sucio) |
+- **Solución aplicada:** deshabilitar las tareas de AGP y registrar
+  `stripNativeLibsManually` en `android/app/build.gradle.kts`, que copia
+  `merged_native_libs` y ejecuta `llvm-strip --strip-unneeded` (NDK) hacia el
+  mismo directorio que lee el empaquetado; `package*Release` hace
+  `dependsOn` de esa tarea.
+- **Lección:** si Gradle sugiere `doNotTrackState()`, verificar antes si la
+  tarea usa `InputChanges` (no funcionará). Reemplazar la tarea completa en
+  vez de deshabilitarla si su output es dependencia de aguas abajo.
+
+### 1.3 Debug APK de 1.31 GB
+
+- **Causa:** `keepDebugSymbols` estaba en el bloque `packaging {}` global,
+  aplicándose a todos los build types.
+- **Solución:** quitarlo; solo deshabilitar `stripReleaseDebugSymbols` para
+  release si hace falta.
+- **Lección:** cualquier opción dentro de `packaging {}` sin `buildTypes`
+  específico aplica a debug Y release.
+
+### 1.4 Pantalla gris al abrir la app
+
+- **Causa:** falta `ProviderScope` en `main.dart` — los `ConsumerWidget`
+  requieren un ancestro con scope; sin él la UI no construye nada.
+- **Lección:** al usar Riverpod, el `ProviderScope` es obligatorio en la raíz.
+  También añadir `runZonedGuarded` + `FlutterError.onError` para diagnosticar.
+
+### 1.5 "Database is locked" en runtime
+
+- **Causa:** `NativeDatabase.createInBackground` generaba conflicto de acceso.
+- **Solución:** usar `NativeDatabase` directo.
+- **Lección:** con drift en Android, probar en dispositivo el acceso
+  concurrente; si hay locks, revisar el modo de apertura.
+
+### 1.6 `java.util.Properties` no resuelve en Gradle Kotlin DSL
+
+- **Síntoma:** `Unresolved reference 'util'` en `build.gradle.kts`.
+- **Causa:** en scripts de Gradle, `java` resuelve a la extensión del plugin
+  `java {}`, no al paquete.
+- **Solución:** parsear `local.properties` a mano (`readLines` +
+  `substringAfter`) o `import java.util.Properties` al inicio del archivo
+  (antes de `plugins {}`).
+- **Lección:** en `.gradle.kts`, los FQNs de `java.*` pueden chocar con
+  extensiones homónimas; usar imports al inicio del script.
+
+### 1.7 `on_audio_query_android` requiere parche del pub cache
+
+- El paquete en el cache trae `namespace`, `compileSdk 36` y JVM 11 mal
+  configurados. Se parcheó a mano, pero **se revierte si `pub get` regenera
+  el cache**. Si el build falla por ese paquete, reaplicar el parche.
+
+### 1.8 build_runner debe correr DOS veces
+
+- Tras cambiar tablas/DAO de drift, correr `dart run build_runner build
+  --delete-conflicting-outputs` dos veces (una genera las tablas, otra los
+  métodos nuevos). Si falla con tipos no generados, no es error del código:
+  es el orden del codegen.
+
+### 1.9 Migración de BD olvidada = crash en instalaciones existentes
+
+- Al añadir tablas/columnas (favoritos, playlists) la `schemaVersion` subió a
+  2 con migración. Sin ella, quien tuviera v1 instalada crasheaba al abrir.
+- **Lección:** todo cambio de esquema drift DEBE incluir `schemaVersion` +
+  `MigrationStrategy`; probar upgrade desde una BD vieja, no solo instalación
+  limpia.
+
+---
+
+## 2. Bugs funcionales
+
+### 2.1 `play()` usaba `setAsset` en vez de `setFilePath`
+
+- `setAsset` es para archivos empaquetados en la app; la música del
+  dispositivo necesita `setFilePath`. La reproducción directa fallaba.
+- Hoy: `setFilePath` con fallback a `setAsset` + `File(song.data).exists()`
+  previo y `errorMessage` visible en la UI (SnackBar).
+
+### 2.2 Permisos siempre devolvían `true`
+
+- `PermissionsService` estaba hardcodeado a `return true` "para desarrollo":
+  la app nunca pidió permisos reales.
+- Hoy: `permission_handler` real (`Permission.audio` en API 33+,
+  `Permission.storage` en anteriores vía `getSdkInt` nativo), con diálogo de
+  "Permiso requerido" → `openAppSettings()` cuando está permanentemente
+  denegado, y estado de UI `_permissionGranted == false` con botón
+  "Permitir acceso".
+- **Lección:** nunca simular permisos en código que llega a release; el
+  fallo aparece solo en el dispositivo del usuario.
+
+### 2.3 `Future` de `just_audio.play()` no se completa hasta terminar la canción
+
+- `await _player.play()` bloqueaba el resto del método toda la duración de
+  la pista. Debe ser `unawaited(_player.play())`.
+
+### 2.4 Ecualizador/visualizador se enlazaban tarde
+
+- La sesión de audio llega por `androidAudioSessionIdStream`; esperar a que
+  termine la carga era incorrecto. Enlazar en cuanto emite el stream.
+
+### 2.5 Efectos nativos acumulados (fuga)
+
+- Equalizer/BassBoost/Virtualizer se re-inicializaban sin liberar los
+  anteriores. Añadir `releaseEffects()` antes de reinicializar y `try/catch`
+  alrededor de cada efecto nativo (una excepción cerraba la app).
+
+### 2.6 Cola de reproducción inexistente
+
+- `previous()`/`next()` eran TODO vacío y shuffle/repeat eran botones
+  inertes. Hoy: cola real (`_queue`/`_queueIndex`), auto-avance al completar,
+  "anterior" reinicia si pasaron >3 s, botones deshabilitados cuando no
+  aplican.
+
+### 2.7 Búsqueda consultaba la BD en cada tecla
+
+- Sin debounce. Hoy: `Timer` de 300 ms en `onChanged`.
+
+### 2.8 N+1 en playlists
+
+- `getAllPlaylists()` hacía un `COUNT` por playlist. Hoy: un solo
+  `customSelect` con `LEFT JOIN ... GROUP BY`.
+
+---
+
+## 3. Rendimiento (UI y datos)
+
+### 3.1 Visualizador se reconstruía en cada tick de posición
+
+- `ref.watch(audioPlayerServiceProvider)` completo + stream a ~4 Hz
+  reconstruía carátula/header/controles.
+- **Solución:** `provider.select()` para `isPlaying`/`currentSong`/`position`,
+  barra de progreso como widget aislado (`_ProgressBar`), y
+  `createPositionStream(minPeriod: 250ms)`.
+- **Lección:** en Flutter, todo `watch` sin `select` en un provider que
+  emite frecuentemente reconstruye el subtree completo.
+
+### 3.2 Estilos del visualizador recreados en cada build
+
+- `_getStyle()` creaba `BarsStyle()`/`ParticlesStyle()` nuevos por frame:
+  las partículas perdían estado y `shouldRepaint` siempre daba `true`
+  (comparación por referencia).
+- **Solución:** `late final List<VisualizerStyle>` en el State;
+  `RepaintBoundary` alrededor del `CustomPaint`; `shouldRepaint` compara un
+  hash de contenido, no referencias.
+
+### 3.3 Ordenamiento con `toLowerCase()` en cada comparación
+
+- `_sortSongs` dentro de `build()` generaba decenas de miles de strings por
+  render con bibliotecas grandes.
+- **Solución:** campos precalculados `titleLower`/`artistLower`/`albumLower`
+  en la entidad `Song` (lazy), y `itemExtent` fijo en `ListView.builder`.
+
+### 3.4 Reagrupación de álbumes/artistas en cada rebuild
+
+- Hoy agrupados una sola vez en `albumGroupsProvider`/`artistGroupsProvider`.
+
+### 3.5 Sombras y colores HSV por fila
+
+- `AlbumArtWidget` pintaba `BoxShadow` y calculaba `HSVColor` por tile;
+  convertido a `StatelessWidget` sin `ref` y sin sombra en listas largas.
+
+---
+
+## 4. Flutter / Dart — avisos y deprecaciones
+
+| Problema | Corrección |
+|---|---|
+| `withOpacity()` deprecado | `withValues(alpha: ...)` |
+| `ConsumerWidget` sin usar `ref` | Cambiar a `StatelessWidget` |
+| Áreas táctiles < 48 dp | `IconButton`/`InkResponse` con área mínima 48, tooltips |
+| Tema claro sin migrar | App solo oscura (`ThemeMode.dark` fijo) hasta migrar pantallas a `Theme.of(context)` |
+
+---
+
+## 5. Entorno y herramientas (peculiaridades reales de esta máquina)
+
+### 5.1 PowerShell no soporta `&&`
+
+- Encadenar con `;` o ejecutar comandos por separado.
+
+### 5.2 Exit code 1 de `flutter build` NO significa fallo
+
+- PowerShell convierte el stderr de Gradle (warnings) en exit code 1. El
+  resultado real está en la salida: buscar `√ Built` / `FAILURE:`.
+
+### 5.3 `flutter analyze` exit code 1 sin errores
+
+- Sucede cuando solo hay infos/deprecaciones; filtrar con
+  `Select-String -Pattern "\berror\b"`.
+
+### 5.4 Gradle directo necesita JAVA_HOME
+
+- `$env:JAVA_HOME = "C:\Program Files\Java\jdk-17.0.5"` para invocar
+  `gradle.bat` fuera de `flutter build`.
+
+### 5.5 Parches de Git de revisiones externas
+
+- Aplicar con `git apply --check` primero, luego `git am`; después siempre
+  `flutter pub get` → `build_runner` (si hay tablas) → `flutter analyze` →
+  `flutter test`.
+
+---
+
+## 6. Checklist antes de dar un APK por bueno
+
+1. `flutter analyze` → 0 errores
+2. `flutter test` → todos pasan
+3. `flutter build apk --release --split-per-abi` → `√ Built`
+4. **Inspeccionar el ZIP:** debe tener `lib/<abi>/libflutter.so` y `libapp.so`
+   (ver 1.1)
+5. Tamaño esperado ~20–25 MB por ABI (2–5 MB = roto; >60 MB = sin strip)
+6. Instalar en dispositivo físico y probar: arranque, escaneo, reproducción,
+   cola, MiniPlayer, favoritos/playlists, rendimiento al desplazar
+7. Release con minify: probar SIEMPRE en dispositivo antes de publicar
+   (R8 puede romper reflection nativa solo en release)
+
+---
+
+## 7. Pendientes conocidos (de análisis de código)
+
+- `AudioService.init` + `AudioServiceActivity` para reproducción en
+  background con notificación.
+- Índices en BD (`title`, `artist`, `album`, `isFavorite`, `dateAdded`);
+  FTS5 para búsqueda si >10k canciones.
+- `PRAGMA journal_mode=WAL` (ya activo desde schema v2 — verificar en
+  dispositivo que no reproduzca el antiguo "database is locked").
+- Paginación con `watch()` de Drift (streams reactivos) en vez de recargar
+  listas completas.
+- Caché de carátulas reales con `cacheWidth` reducido.
+- Firma release con keystore propio (hoy usa debug) y `applicationId` fuera
+  de `com.example` antes de Play Store.
