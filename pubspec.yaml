@@ -1,5 +1,5 @@
 name: audi_rep
-description: Reproductor de música móvil moderno y simple (Flutter + Dart).
+description: AudiRep - Reproductor de música móvil moderno y simple.
 publish_to: 'none'
 
 version: 0.1.0+1

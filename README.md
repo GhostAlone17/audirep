@@ -1,6 +1,6 @@
-# Audi Rep — Reproductor de música móvil
+# AudiRep — Reproductor de música móvil
 
-Reproductor de música para Android construido con **Flutter + Dart**, diseñado para ser **moderno, simple y optimizado**.
+AudiRep es un reproductor de música para Android construido con **Flutter + Dart**, diseñado para ser **moderno, simple y optimizado**.
 
 ## Características implementadas
 
