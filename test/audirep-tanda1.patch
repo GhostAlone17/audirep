@@ -1,0 +1,2097 @@
+From 8bf444288e4e59f4418871d124364797d424a250 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 13 Dec 2026 14:47:11 -0700
+Subject: [PATCH] feat: ondas fluidas y pantalla completa, caratulas reales,
+ orden por fecha de archivo, busqueda flexible
+
+- FFT: magnitud real por bandas logaritmicas y captura a la frecuencia maxima
+- Animacion a 60 fps con reposo suave al pausar; barras a todo el ancho
+- Pantalla completa con giro automatico o fijo en vertical/horizontal
+- Caratulas del MediaStore en listas, mini reproductor y reproductor
+- Hojas de orden y filtros con desplazamiento; orden por fecha de archivo
+- Busqueda sin acentos, por palabras y tolerante a errores
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01M5N8V2jaeAE5t9vY2ofnVc
+---
+ .../com/example/audi_rep/AudioPlugin.kt       |  56 ++-
+ lib/core/preferences/app_preferences.dart     |  50 ++
+ lib/core/search/song_search.dart              | 108 +++++
+ lib/data/local/album_art_service.dart         |  62 ++-
+ .../on_audio_query_repository.dart            |  16 +-
+ lib/domain/entities/song.dart                 |  16 +
+ lib/features/library/library_screen.dart      | 257 +++++-----
+ .../library/widgets/album_art_widget.dart     | 107 ++++-
+ .../library/widgets/song_detail_sheet.dart    |   6 +-
+ lib/features/playlists/playlists_screen.dart  |   7 +
+ lib/features/search/search_screen.dart        |  34 +-
+ lib/features/visualizer/live_visualizer.dart  |  93 ++++
+ .../visualizer/spectrum_smoother.dart         |  45 ++
+ .../visualizer/styles/bars_style.dart         |  43 +-
+ .../visualizer/styles/oscilloscope_style.dart |  34 +-
+ .../visualizer/styles/particles_style.dart    |   2 +-
+ .../visualizer/styles/radial_style.dart       |  54 +--
+ .../visualizer/visualizer_painter.dart        |   4 +-
+ .../visualizer/visualizer_screen.dart         | 443 +++++++++++++-----
+ test/song_search_test.dart                    |  52 ++
+ test/spectrum_smoother_test.dart              |  26 +
+ 21 files changed, 1092 insertions(+), 423 deletions(-)
+ create mode 100644 lib/core/preferences/app_preferences.dart
+ create mode 100644 lib/core/search/song_search.dart
+ create mode 100644 lib/features/visualizer/live_visualizer.dart
+ create mode 100644 lib/features/visualizer/spectrum_smoother.dart
+ create mode 100644 test/song_search_test.dart
+ create mode 100644 test/spectrum_smoother_test.dart
+
+diff --git a/android/app/src/main/kotlin/com/example/audi_rep/AudioPlugin.kt b/android/app/src/main/kotlin/com/example/audi_rep/AudioPlugin.kt
+index 0ceadc3..7dee934 100644
+--- a/android/app/src/main/kotlin/com/example/audi_rep/AudioPlugin.kt
++++ b/android/app/src/main/kotlin/com/example/audi_rep/AudioPlugin.kt
+@@ -10,6 +10,9 @@ import android.os.Looper
+ import io.flutter.plugin.common.BinaryMessenger
+ import io.flutter.plugin.common.EventChannel
+ import io.flutter.plugin.common.MethodChannel
++import kotlin.math.hypot
++import kotlin.math.log10
++import kotlin.math.pow
+ 
+ /**
+  * Plugin nativo de Android para [audi_rep].
+@@ -175,11 +178,13 @@ class AudioPlugin(private val binaryMessenger: BinaryMessenger) {
+                     fft: ByteArray,
+                     samplingRate: Int
+                 ) {
+-                    val bands = fftToNormalizedBands(fft)
++                    val bands = fftToNormalizedBands(fft, samplingRate)
+                     sendToFlutter(bands)
+                 }
+             },
+-            Visualizer.getMaxCaptureRate() / 2, // ~30-60 fps
++            // En la mayoría de equipos el máximo son 20 capturas/s; Flutter
++            // interpola entre capturas para animar a 60 fps.
++            Visualizer.getMaxCaptureRate(),
+             false, // waveform
+             true   // fft
+         )
+@@ -201,26 +206,41 @@ class AudioPlugin(private val binaryMessenger: BinaryMessenger) {
+     }
+ 
+     /**
+-     * Convierte el array FFT crudo (bytes) en [bandCount] bandas normalizadas 0.0 - 1.0.
+-     * El Visualizer de Android entrega FFT en bytes signed (-128..127); se convierten a 0..255.
++     * Convierte el FFT del [Visualizer] en 32 bandas normalizadas 0.0 - 1.0.
++     *
++     * Formato de Android: fft[0] = componente DC, fft[1] = Nyquist y después
++     * pares (real, imaginario) con signo para cada bin k. Las bandas se
++     * reparten de forma logarítmica (como oye el oído) y en decibelios.
++     *
++     * @param samplingRate frecuencia de muestreo en milihercios.
+      */
+-    private fun fftToNormalizedBands(fft: ByteArray): List<Double> {
++    private fun fftToNormalizedBands(fft: ByteArray, samplingRate: Int): List<Double> {
+         val bandCount = 32
+-        val bytesPerBand = fft.size / bandCount
+-        val bands = mutableListOf<Double>()
+-
+-        for (i in 0 until bandCount) {
+-            var sum = 0.0
+-            for (j in 0 until bytesPerBand) {
+-                val index = i * bytesPerBand + j
+-                if (index < fft.size) {
+-                    sum += (fft[index].toInt() and 0xFF)
+-                }
++        val bins = fft.size / 2
++        val binHz = (samplingRate / 1000.0) / fft.size
++        if (bins < 2 || binHz <= 0.0) return List(bandCount) { 0.0 }
++
++        val minHz = 40.0
++        val maxHz = minOf(16000.0, binHz * (bins - 1))
++        val ratio = maxHz / minHz
++
++        return List(bandCount) { i ->
++            val from = (minHz * ratio.pow(i.toDouble() / bandCount) / binHz)
++                .toInt().coerceIn(1, bins - 1)
++            val to = (minHz * ratio.pow((i + 1.0) / bandCount) / binHz)
++                .toInt().coerceIn(from, bins - 1)
++            var peak = 0.0
++            for (k in from..to) {
++                val re = fft[2 * k].toDouble()
++                val im = fft[2 * k + 1].toDouble()
++                peak = maxOf(peak, hypot(re, im))
+             }
+-            val avg = sum / bytesPerBand.coerceAtLeast(1)
+-            bands.add(avg / 255.0)
++            val db = 20.0 * log10(peak + 1.0)
++            // 8 dB = ruido de fondo, 42 dB = casi saturado. Los agudos tienen
++            // menos energía, así que se compensan ligeramente.
++            val level = ((db - 8.0) / 34.0) * (1.0 + 0.5 * i / bandCount)
++            level.coerceIn(0.0, 1.0)
+         }
+-        return bands
+     }
+ 
+     private fun sendToFlutter(data: List<Double>) {
+diff --git a/lib/core/preferences/app_preferences.dart b/lib/core/preferences/app_preferences.dart
+new file mode 100644
+index 0000000..7962462
+--- /dev/null
++++ b/lib/core/preferences/app_preferences.dart
+@@ -0,0 +1,50 @@
++import 'dart:convert';
++import 'dart:io';
++
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++import 'package:path/path.dart' as p;
++import 'package:path_provider/path_provider.dart';
++
++/// Preferencias pequeñas guardadas en un JSON local.
++///
++/// Si no se puede leer o escribir, la app sigue con los valores por defecto.
++class AppPreferences {
++  Map<String, dynamic>? _cache;
++  Future<void> _pendingWrite = Future.value();
++
++  Future<File> _file() async {
++    final dir = await getApplicationDocumentsDirectory();
++    return File(p.join(dir.path, 'preferences.json'));
++  }
++
++  Future<Map<String, dynamic>> _load() async {
++    if (_cache != null) return _cache!;
++    var data = <String, dynamic>{};
++    try {
++      final file = await _file();
++      if (await file.exists()) {
++        data = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
++      }
++    } catch (_) {}
++    return _cache ??= data;
++  }
++
++  Future<String?> getString(String key) async {
++    final value = (await _load())[key];
++    return value is String ? value : null;
++  }
++
++  Future<void> setString(String key, String value) async {
++    final data = await _load();
++    data[key] = value;
++    // Las escrituras se encadenan para no pisarse entre sí.
++    _pendingWrite = _pendingWrite.then((_) async {
++      try {
++        await (await _file()).writeAsString(jsonEncode(data));
++      } catch (_) {}
++    });
++    return _pendingWrite;
++  }
++}
++
++final appPreferencesProvider = Provider((ref) => AppPreferences());
+diff --git a/lib/core/search/song_search.dart b/lib/core/search/song_search.dart
+new file mode 100644
+index 0000000..04743d4
+--- /dev/null
++++ b/lib/core/search/song_search.dart
+@@ -0,0 +1,108 @@
++import 'package:audi_rep/domain/entities/song.dart';
++
++/// Búsqueda tolerante: ignora mayúsculas, acentos y signos, acepta las
++/// palabras en cualquier orden y perdona pequeños errores al escribir.
++
++const String _accented = 'áàäâãåéèëêíìïîóòöôõúùüûñçýÿ';
++const String _plain = 'aaaaaaeeeeiiiiooooouuuuncyy';
++
++final RegExp _separators = RegExp(r'''[\s_\-.,;:!¡?¿'"’()\[\]{}/\\&+|#*]+''');
++
++String normalizeForSearch(String text) {
++  final buffer = StringBuffer();
++  for (final char in text.toLowerCase().split('')) {
++    final index = _accented.indexOf(char);
++    buffer.write(index >= 0 ? _plain[index] : char);
++  }
++  return buffer.toString().replaceAll(_separators, ' ').trim();
++}
++
++/// Devuelve las canciones que coinciden, las mejores primero.
++///
++/// [field] puede ser `title`, `artist`, `album` o null (todos).
++List<Song> searchByRelevance(List<Song> songs, String query, {String? field}) {
++  final normalized = normalizeForSearch(query);
++  if (normalized.isEmpty) {
++    // Solo signos (p. ej. "?"): búsqueda literal.
++    final raw = query.trim().toLowerCase();
++    if (raw.isEmpty) return songs;
++    return songs.where((s) => s.titleLower.contains(raw)).toList();
++  }
++  final tokens = normalized.split(' ');
++
++  final scored = <(int, Song)>[];
++  for (final song in songs) {
++    final title = field == null || field == 'title' ? song.titleSearch : '';
++    final artist = field == null || field == 'artist' ? song.artistSearch : '';
++    final album = field == null || field == 'album' ? song.albumSearch : '';
++
++    var total = 0;
++    var matchedAll = true;
++    for (final token in tokens) {
++      final score = _scoreToken(token, title, artist, album);
++      if (score == 0) {
++        matchedAll = false;
++        break;
++      }
++      total += score;
++    }
++    if (!matchedAll) continue;
++    if (title.startsWith(normalized)) {
++      total += 1000;
++    } else if (title.contains(normalized)) {
++      total += 500;
++    }
++    scored.add((total, song));
++  }
++
++  scored.sort((a, b) {
++    final byScore = b.$1.compareTo(a.$1);
++    return byScore != 0 ? byScore : a.$2.titleLower.compareTo(b.$2.titleLower);
++  });
++  return [for (final entry in scored) entry.$2];
++}
++
++int _scoreToken(String token, String title, String artist, String album) {
++  if (title.contains(token)) return 100;
++  if (artist.contains(token)) return 80;
++  if (album.contains(token)) return 60;
++
++  // Errores de tecleo: solo en palabras de 4 letras o más.
++  if (token.length < 4) return 0;
++  final allowed = token.length < 7 ? 1 : 2;
++  for (final text in [title, artist, album]) {
++    if (text.isEmpty) continue;
++    for (final word in text.split(' ')) {
++      if (_distanceToPrefix(token, word) <= allowed) return 20;
++    }
++  }
++  return 0;
++}
++
++/// Distancia de edición (con transposiciones) entre [token] y el prefijo de
++/// [word] que más se le parezca.
++int _distanceToPrefix(String token, String word) {
++  if (word.length < token.length - 2) return token.length;
++  var previous2 = <int>[];
++  var previous = List<int>.generate(word.length + 1, (j) => j);
++  for (var i = 1; i <= token.length; i++) {
++    final current = List<int>.filled(word.length + 1, i);
++    for (var j = 1; j <= word.length; j++) {
++      final cost = token[i - 1] == word[j - 1] ? 0 : 1;
++      var best = previous[j - 1] + cost;
++      if (previous[j] + 1 < best) best = previous[j] + 1;
++      if (current[j - 1] + 1 < best) best = current[j - 1] + 1;
++      if (i > 1 &&
++          j > 1 &&
++          token[i - 1] == word[j - 2] &&
++          token[i - 2] == word[j - 1] &&
++          previous2[j - 2] + 1 < best) {
++        best = previous2[j - 2] + 1;
++      }
++      current[j] = best;
++    }
++    previous2 = previous;
++    previous = current;
++  }
++  return previous.reduce((a, b) => a < b ? a : b);
++}
+diff --git a/lib/data/local/album_art_service.dart b/lib/data/local/album_art_service.dart
+index 61ce0f6..4c8da5f 100644
+--- a/lib/data/local/album_art_service.dart
++++ b/lib/data/local/album_art_service.dart
+@@ -1,33 +1,49 @@
+-import 'dart:io';
++import 'dart:typed_data';
++
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+-import 'package:path_provider/path_provider.dart';
+-import 'package:path/path.dart' as p;
++import 'package:on_audio_query/on_audio_query.dart'
++    show ArtworkFormat, ArtworkType, OnAudioQuery;
+ 
++/// Carátulas incrustadas en los archivos, leídas del MediaStore.
++///
++/// Guarda en memoria las últimas usadas para que desplazar la lista no vuelva
++/// a pedirlas al sistema.
+ class AlbumArtService {
+-  static final Map<String, String> _cachePath = {};
+-
+-  Future<String?> getArtworkPath({
+-    required int audioId,
+-    String? albumId,
+-  }) async {
+-    final key = '$audioId-${albumId ?? 'unknown'}';
+-    if (_cachePath.containsKey(key)) {
+-      return _cachePath[key];
+-    }
++  AlbumArtService._();
++
++  static final AlbumArtService instance = AlbumArtService._();
+ 
+-    // Intentar obtener desde la URI guardada en Drift
+-    // Por ahora retornamos null si no hay cache
+-    return null;
++  static const int _maxEntries = 150;
++
++  final OnAudioQuery _query = OnAudioQuery();
++  final Map<String, Future<Uint8List?>> _cache = {};
++
++  /// [pixels] es el lado de la imagen pedida.
++  Future<Uint8List?> artwork(int audioId, int pixels) {
++    final key = '$audioId-$pixels';
++    final cached = _cache.remove(key);
++    final future = cached ?? _load(audioId, pixels);
++    _cache[key] = future; // al final = usada más recientemente
++    if (_cache.length > _maxEntries) _cache.remove(_cache.keys.first);
++    return future;
+   }
+ 
+-  Future<void> clearCache() async {
+-    _cachePath.clear();
+-    final appDir = await getApplicationDocumentsDirectory();
+-    final cacheDir = Directory(p.join(appDir.path, 'artwork_cache'));
+-    if (cacheDir.existsSync()) {
+-      cacheDir.deleteSync(recursive: true);
++  Future<Uint8List?> _load(int audioId, int pixels) async {
++    try {
++      final bytes = await _query.queryArtwork(
++        audioId,
++        ArtworkType.AUDIO,
++        format: ArtworkFormat.JPEG,
++        size: pixels,
++        quality: 90,
++      );
++      return (bytes == null || bytes.isEmpty) ? null : bytes;
++    } catch (_) {
++      return null; // sin permiso o sin plugin: se usa el icono por defecto
+     }
+   }
++
++  void clearCache() => _cache.clear();
+ }
+ 
+-final albumArtServiceProvider = Provider((ref) => AlbumArtService());
++final albumArtServiceProvider = Provider((ref) => AlbumArtService.instance);
+diff --git a/lib/data/scanner/implementation/on_audio_query_repository.dart b/lib/data/scanner/implementation/on_audio_query_repository.dart
+index 5d8a9bd..b3806b7 100644
+--- a/lib/data/scanner/implementation/on_audio_query_repository.dart
++++ b/lib/data/scanner/implementation/on_audio_query_repository.dart
+@@ -1,3 +1,4 @@
++import 'package:audi_rep/core/search/song_search.dart';
+ import 'package:audi_rep/data/local/app_database.dart';
+ import 'package:drift/drift.dart' show Value;
+ import 'package:on_audio_query/on_audio_query.dart' show OnAudioQuery, SongModel;
+@@ -92,9 +93,7 @@ class OnAudioQuerySongRepository implements SongRepository {
+ 
+   @override
+   Future<List<Song>> searchSongs(String query) async {
+-    if (query.trim().isEmpty) return await getAllSongs();
+-    final dt = await _dao.searchSongs(query);
+-    return dt.map(_toDomain).toList();
++    return searchByRelevance(await getAllSongs(), query);
+   }
+ 
+   @override
+@@ -105,14 +104,18 @@ class OnAudioQuerySongRepository implements SongRepository {
+     int? minDurationMs,
+     int? maxDurationMs,
+   }) async {
++    // La BD filtra favoritos y duración; el texto se compara en Dart para
++    // ignorar acentos y errores de tecleo.
+     final dt = await _dao.searchSongsFiltered(
+-      query: query,
+-      field: field,
+       favoriteOnly: favoriteOnly,
+       minDurationMs: minDurationMs,
+       maxDurationMs: maxDurationMs,
+     );
+-    return dt.map(_toDomain).toList();
++    return searchByRelevance(
++      dt.map(_toDomain).toList(),
++      query ?? '',
++      field: field,
++    );
+   }
+ 
+   @override
+@@ -208,6 +211,7 @@ class OnAudioQuerySongRepository implements SongRepository {
+       durationMs: t.durationMs,
+       dateAdded: t.dateAdded,
+       trackNumber: t.playCount,
++      dateModified: t.dateModified,
+     );
+   }
+ }
+diff --git a/lib/domain/entities/song.dart b/lib/domain/entities/song.dart
+index 6bfbaa7..1450052 100644
+--- a/lib/domain/entities/song.dart
++++ b/lib/domain/entities/song.dart
+@@ -1,3 +1,5 @@
++import 'package:audi_rep/core/search/song_search.dart';
++
+ /// Entidad de dominio: canción de la biblioteca.
+ class Song {
+   final String id;
+@@ -10,11 +12,22 @@ class Song {
+   final DateTime dateAdded;
+   final int trackNumber;
+ 
++  /// Fecha de modificación del archivo (no la del escaneo).
++  final DateTime? dateModified;
++
+   // Precalculated lowercase fields for efficient sorting (computed once).
+   late final String titleLower = title.toLowerCase();
+   late final String artistLower = artist.toLowerCase();
+   late final String albumLower = (album ?? '').toLowerCase();
+ 
++  // Texto sin acentos ni signos para el buscador (se calcula una vez).
++  late final String titleSearch = normalizeForSearch(title);
++  late final String artistSearch = normalizeForSearch(artist);
++  late final String albumSearch = normalizeForSearch(album ?? '');
++
++  /// Fecha del archivo; si el sistema no la da, la de alta.
++  DateTime get fileDate => dateModified ?? dateAdded;
++
+   Song({
+     required this.id,
+     required this.title,
+@@ -25,6 +38,7 @@ class Song {
+     required this.durationMs,
+     required this.dateAdded,
+     this.trackNumber = 0,
++    this.dateModified,
+   });
+ 
+   /// Crea una copia con campos modificados.
+@@ -38,6 +52,7 @@ class Song {
+     int? durationMs,
+     DateTime? dateAdded,
+     int? trackNumber,
++    DateTime? dateModified,
+   }) {
+     return Song(
+       id: id ?? this.id,
+@@ -49,6 +64,7 @@ class Song {
+       durationMs: durationMs ?? this.durationMs,
+       dateAdded: dateAdded ?? this.dateAdded,
+       trackNumber: trackNumber ?? this.trackNumber,
++      dateModified: dateModified ?? this.dateModified,
+     );
+   }
+ 
+diff --git a/lib/features/library/library_screen.dart b/lib/features/library/library_screen.dart
+index 0b5a50f..368ef51 100644
+--- a/lib/features/library/library_screen.dart
++++ b/lib/features/library/library_screen.dart
+@@ -1,4 +1,5 @@
+ import 'package:audi_rep/core/permissions/permissions_service.dart';
++import 'package:audi_rep/core/preferences/app_preferences.dart';
+ import 'package:audi_rep/core/theme/app_theme.dart';
+ import 'package:audi_rep/domain/entities/song.dart';
+ import 'package:audi_rep/features/equalizer/equalizer_screen.dart';
+@@ -52,7 +53,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
+     super.initState();
+     _tabController = TabController(length: 5, vsync: this);
+     WidgetsBinding.instance.addObserver(this);
+-    WidgetsBinding.instance.addPostFrameCallback((_) => _autoScan());
++    WidgetsBinding.instance.addPostFrameCallback((_) {
++      _restoreViewPreferences();
++      _autoScan();
++    });
+   }
+ 
+   /// Si el usuario concede el permiso desde Ajustes del sistema, al volver
+@@ -103,9 +107,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
+       case SortOrder.artistDesc:
+         sorted.sort((a, b) => b.artistLower.compareTo(a.artistLower));
+       case SortOrder.dateNewest:
+-        sorted.sort((a, b) => b.dateAdded.compareTo(a.dateAdded));
++        sorted.sort((a, b) => b.fileDate.compareTo(a.fileDate));
+       case SortOrder.dateOldest:
+-        sorted.sort((a, b) => a.dateAdded.compareTo(b.dateAdded));
++        sorted.sort((a, b) => a.fileDate.compareTo(b.fileDate));
+       case SortOrder.durationShort:
+         sorted.sort((a, b) => a.durationMs.compareTo(b.durationMs));
+       case SortOrder.durationLong:
+@@ -114,19 +118,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
+     return sorted;
+   }
+ 
+-  String get _sortLabel {
+-    switch (_sortOrder) {
+-      case SortOrder.titleAsc: return 'Título A-Z';
+-      case SortOrder.titleDesc: return 'Título Z-A';
+-      case SortOrder.artistAsc: return 'Artista A-Z';
+-      case SortOrder.artistDesc: return 'Artista Z-A';
+-      case SortOrder.dateNewest: return 'Más recientes';
+-      case SortOrder.dateOldest: return 'Más antiguas';
+-      case SortOrder.durationShort: return 'Más cortas';
+-      case SortOrder.durationLong: return 'Más largas';
+-    }
+-  }
+-
+   @override
+   void dispose() {
+     WidgetsBinding.instance.removeObserver(this);
+@@ -304,151 +295,119 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
+     );
+   }
+ 
++  static const String _sortKey = 'library.sort';
++  static const String _viewKey = 'library.view';
++
++  /// Cada criterio con su versión ascendente y descendente.
++  static const List<(String, SortOrder, SortOrder)> _sortCriteria = [
++    ('Título', SortOrder.titleAsc, SortOrder.titleDesc),
++    ('Artista', SortOrder.artistAsc, SortOrder.artistDesc),
++    ('Fecha del archivo', SortOrder.dateOldest, SortOrder.dateNewest),
++    ('Duración', SortOrder.durationShort, SortOrder.durationLong),
++  ];
++
++  Future<void> _restoreViewPreferences() async {
++    final prefs = ref.read(appPreferencesProvider);
++    final sort = await prefs.getString(_sortKey);
++    final view = await prefs.getString(_viewKey);
++    if (!mounted) return;
++    setState(() {
++      _sortOrder = SortOrder.values.asNameMap()[sort] ?? _sortOrder;
++      _isGridView = view == 'grid';
++    });
++  }
++
+   void _showSortMenu() {
+     showModalBottomSheet(
+       context: context,
+       backgroundColor: AppTheme.surfaceDark,
+-      shape: const RoundedRectangleBorder(
+-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+-      ),
+-      builder: (context) => Container(
+-        padding: const EdgeInsets.fromLTRB(24, 20, 24, 40),
+-        child: Column(
+-          mainAxisSize: MainAxisSize.min,
+-          crossAxisAlignment: CrossAxisAlignment.start,
+-          children: [
+-            Center(
+-              child: Container(
+-                width: 40,
+-                height: 4,
+-                decoration: BoxDecoration(
+-                  color: AppTheme.textSecondary.withValues(alpha: 0.3),
+-                  borderRadius: BorderRadius.circular(2),
+-                ),
+-              ),
+-            ),
+-            const SizedBox(height: 20),
+-            const Text(
+-              'Ordenar por',
+-              style: TextStyle(
+-                color: AppTheme.textPrimary,
+-                fontSize: 20,
+-                fontWeight: FontWeight.w700,
+-              ),
+-            ),
+-            const SizedBox(height: 16),
+-            // View mode toggle
+-            Row(
+-              children: [
+-                Expanded(
+-                  child: GestureDetector(
+-                    onTap: () => setState(() => _isGridView = false),
+-                    child: Container(
+-                      padding: const EdgeInsets.symmetric(vertical: 12),
+-                      decoration: BoxDecoration(
+-                        color: !_isGridView ? AppTheme.primary : AppTheme.cardDark,
+-                        borderRadius: BorderRadius.circular(12),
+-                      ),
+-                      child: Center(
+-                        child: Row(
+-                          mainAxisAlignment: MainAxisAlignment.center,
+-                          children: [
+-                            Icon(
+-                              Icons.list_rounded,
+-                              color: !_isGridView ? Colors.white : AppTheme.textSecondary,
+-                              size: 20,
+-                            ),
+-                            const SizedBox(width: 8),
+-                            Text(
+-                              'Lista',
+-                              style: TextStyle(
+-                                color: !_isGridView ? Colors.white : AppTheme.textSecondary,
+-                                fontWeight: FontWeight.w600,
+-                              ),
+-                            ),
+-                          ],
+-                        ),
+-                      ),
++      // Sin esto la hoja se limita a media pantalla y el contenido se corta.
++      isScrollControlled: true,
++      useSafeArea: true,
++      showDragHandle: true,
++      builder: (context) => StatefulBuilder(
++        builder: (context, setSheetState) {
++          void apply({SortOrder? order, bool? grid}) {
++            setState(() {
++              _sortOrder = order ?? _sortOrder;
++              _isGridView = grid ?? _isGridView;
++            });
++            setSheetState(() {});
++            final prefs = ref.read(appPreferencesProvider);
++            prefs.setString(_sortKey, _sortOrder.name);
++            prefs.setString(_viewKey, _isGridView ? 'grid' : 'list');
++          }
++
++          final current = _sortCriteria.firstWhere(
++            (c) => c.$2 == _sortOrder || c.$3 == _sortOrder,
++          );
++          final descending = current.$3 == _sortOrder;
++
++          Widget chip(String label, bool selected, VoidCallback onTap) {
++            return ChoiceChip(
++              label: Text(label),
++              selected: selected,
++              selectedColor: AppTheme.primary,
++              showCheckmark: false,
++              onSelected: (_) => onTap(),
++            );
++          }
++
++          Widget section(String title, List<Widget> chips) {
++            return Padding(
++              padding: const EdgeInsets.only(bottom: 20),
++              child: Column(
++                crossAxisAlignment: CrossAxisAlignment.start,
++                children: [
++                  Text(
++                    title,
++                    style: const TextStyle(
++                      color: AppTheme.textPrimary,
++                      fontSize: 16,
++                      fontWeight: FontWeight.w700,
+                     ),
+                   ),
+-                ),
+-                const SizedBox(width: 10),
+-                Expanded(
+-                  child: GestureDetector(
+-                    onTap: () => setState(() => _isGridView = true),
+-                    child: Container(
+-                      padding: const EdgeInsets.symmetric(vertical: 12),
+-                      decoration: BoxDecoration(
+-                        color: _isGridView ? AppTheme.primary : AppTheme.cardDark,
+-                        borderRadius: BorderRadius.circular(12),
+-                      ),
+-                      child: Center(
+-                        child: Row(
+-                          mainAxisAlignment: MainAxisAlignment.center,
+-                          children: [
+-                            Icon(
+-                              Icons.grid_view_rounded,
+-                              color: _isGridView ? Colors.white : AppTheme.textSecondary,
+-                              size: 20,
+-                            ),
+-                            const SizedBox(width: 8),
+-                            Text(
+-                              'Cuadrícula',
+-                              style: TextStyle(
+-                                color: _isGridView ? Colors.white : AppTheme.textSecondary,
+-                                fontWeight: FontWeight.w600,
+-                              ),
+-                            ),
+-                          ],
+-                        ),
++                  const SizedBox(height: 10),
++                  Wrap(spacing: 8, runSpacing: 8, children: chips),
++                ],
++              ),
++            );
++          }
++
++          return SingleChildScrollView(
++            padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
++            child: SizedBox(
++              width: double.infinity,
++              child: Column(
++                crossAxisAlignment: CrossAxisAlignment.start,
++                children: [
++                  section('Vista', [
++                    chip('Lista', !_isGridView, () => apply(grid: false)),
++                    chip('Cuadrícula', _isGridView, () => apply(grid: true)),
++                  ]),
++                  section('Ordenar por', [
++                    for (final c in _sortCriteria)
++                      chip(
++                        c.$1,
++                        c == current,
++                        () => apply(order: descending ? c.$3 : c.$2),
+                       ),
+-                    ),
+-                  ),
+-                ),
+-              ],
++                  ]),
++                  section('Dirección', [
++                    chip('Ascendente', !descending,
++                        () => apply(order: current.$2)),
++                    chip('Descendente', descending,
++                        () => apply(order: current.$3)),
++                  ]),
++                ],
++              ),
+             ),
+-            const SizedBox(height: 16),
+-            ...SortOrder.values.map((order) => ListTile(
+-                  contentPadding: EdgeInsets.zero,
+-                  leading: Icon(
+-                    _sortOrder == order
+-                        ? Icons.radio_button_checked_rounded
+-                        : Icons.radio_button_off_rounded,
+-                    color: _sortOrder == order ? AppTheme.primary : AppTheme.textSecondary,
+-                    size: 22,
+-                  ),
+-                  title: Text(
+-                    _getSortLabel(order),
+-                    style: TextStyle(
+-                      color: _sortOrder == order ? AppTheme.primary : AppTheme.textPrimary,
+-                      fontWeight:
+-                          _sortOrder == order ? FontWeight.w600 : FontWeight.w400,
+-                    ),
+-                  ),
+-                  onTap: () {
+-                    setState(() => _sortOrder = order);
+-                    Navigator.pop(context);
+-                  },
+-                )),
+-          ],
+-        ),
++          );
++        },
+       ),
+     );
+   }
+ 
+-  String _getSortLabel(SortOrder order) {
+-    switch (order) {
+-      case SortOrder.titleAsc: return 'Título (A-Z)';
+-      case SortOrder.titleDesc: return 'Título (Z-A)';
+-      case SortOrder.artistAsc: return 'Artista (A-Z)';
+-      case SortOrder.artistDesc: return 'Artista (Z-A)';
+-      case SortOrder.dateNewest: return 'Más recientes primero';
+-      case SortOrder.dateOldest: return 'Más antiguas primero';
+-      case SortOrder.durationShort: return 'Duración (corta-larga)';
+-      case SortOrder.durationLong: return 'Duración (larga-corta)';
+-    }
+-  }
+-
+   Widget _buildScanningState() {
+     return Center(
+       child: Column(
+diff --git a/lib/features/library/widgets/album_art_widget.dart b/lib/features/library/widgets/album_art_widget.dart
+index e07bcff..a5b90ad 100644
+--- a/lib/features/library/widgets/album_art_widget.dart
++++ b/lib/features/library/widgets/album_art_widget.dart
+@@ -1,8 +1,14 @@
++import 'dart:typed_data';
++
++import 'package:audi_rep/data/local/album_art_service.dart';
+ import 'package:flutter/material.dart';
+ 
+-class AlbumArtWidget extends StatelessWidget {
++/// Carátula de una canción; si el archivo no tiene, un degradado con icono.
++class AlbumArtWidget extends StatefulWidget {
+   final int audioId;
+   final int? albumId;
++
++  /// Lado en píxeles lógicos; `double.infinity` para llenar el espacio.
+   final double size;
+ 
+   const AlbumArtWidget({
+@@ -12,29 +18,96 @@ class AlbumArtWidget extends StatelessWidget {
+     this.size = 50,
+   });
+ 
++  @override
++  State<AlbumArtWidget> createState() => _AlbumArtWidgetState();
++}
++
++class _AlbumArtWidgetState extends State<AlbumArtWidget> {
++  Future<Uint8List?>? _artwork;
++  int? _pixels;
++
++  @override
++  void didChangeDependencies() {
++    super.didChangeDependencies();
++    _load();
++  }
++
++  @override
++  void didUpdateWidget(AlbumArtWidget oldWidget) {
++    super.didUpdateWidget(oldWidget);
++    if (oldWidget.audioId != widget.audioId ||
++        oldWidget.size != widget.size) {
++      _pixels = null;
++      _load();
++    }
++  }
++
++  /// Pide miniaturas pequeñas para listas y grandes solo para el reproductor.
++  void _load() {
++    final ratio = MediaQuery.devicePixelRatioOf(context);
++    final wanted = widget.size.isFinite ? widget.size * ratio : 800.0;
++    final pixels = wanted <= 200
++        ? 200
++        : wanted <= 400
++            ? 400
++            : 800;
++    if (pixels == _pixels) return;
++    _pixels = pixels;
++    _artwork = AlbumArtService.instance.artwork(widget.audioId, pixels);
++  }
++
+   @override
+   Widget build(BuildContext context) {
+-    // Precomputed gradient colors based on ID (cached by Flutter const system)
+-    final hue = ((audioId * 37) % 360).toDouble();
+-    final color1 = HSVColor.fromAHSV(1.0, hue, 0.7, 0.8).toColor();
+-    final color2 =
+-        HSVColor.fromAHSV(1.0, (hue + 40) % 360, 0.6, 0.6).toColor();
++    final size = widget.size;
++    final radius = BorderRadius.circular(size.isFinite ? size * 0.22 : 16);
+ 
+-    return Container(
++    return SizedBox(
+       width: size,
+       height: size,
+-      decoration: BoxDecoration(
+-        gradient: LinearGradient(
+-          begin: Alignment.topLeft,
+-          end: Alignment.bottomRight,
+-          colors: [color1, color2],
++      child: ClipRRect(
++        borderRadius: radius,
++        child: FutureBuilder<Uint8List?>(
++          // Al reciclar filas no debe verse la carátula de la canción anterior.
++          key: ValueKey(widget.audioId),
++          future: _artwork,
++          builder: (context, snapshot) {
++            final bytes = snapshot.data;
++            if (bytes == null) return _placeholder();
++            return Image.memory(
++              bytes,
++              width: double.infinity,
++              height: double.infinity,
++              fit: BoxFit.cover,
++              gaplessPlayback: true,
++              errorBuilder: (_, __, ___) => _placeholder(),
++            );
++          },
+         ),
+-        borderRadius: BorderRadius.circular(size * 0.22),
+       ),
+-      child: Icon(
+-        Icons.music_note_rounded,
+-        color: Colors.white.withValues(alpha: 0.9),
+-        size: size * 0.45,
++    );
++  }
++
++  Widget _placeholder() {
++    final hue = ((widget.audioId * 37) % 360).toDouble();
++    return LayoutBuilder(
++      builder: (context, constraints) => DecoratedBox(
++        decoration: BoxDecoration(
++          gradient: LinearGradient(
++            begin: Alignment.topLeft,
++            end: Alignment.bottomRight,
++            colors: [
++              HSVColor.fromAHSV(1.0, hue, 0.7, 0.8).toColor(),
++              HSVColor.fromAHSV(1.0, (hue + 40) % 360, 0.6, 0.6).toColor(),
++            ],
++          ),
++        ),
++        child: Center(
++          child: Icon(
++            Icons.music_note_rounded,
++            color: Colors.white.withValues(alpha: 0.9),
++            size: constraints.biggest.shortestSide * 0.45,
++          ),
++        ),
+       ),
+     );
+   }
+diff --git a/lib/features/library/widgets/song_detail_sheet.dart b/lib/features/library/widgets/song_detail_sheet.dart
+index 487b168..1d3e147 100644
+--- a/lib/features/library/widgets/song_detail_sheet.dart
++++ b/lib/features/library/widgets/song_detail_sheet.dart
+@@ -177,7 +177,7 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
+                   ),
+                   _MetadataChip(
+                     icon: Icons.calendar_today_rounded,
+-                    label: _formatDate(song.dateAdded),
++                    label: _formatDate(song.fileDate),
+                   ),
+                   if (song.trackNumber > 0)
+                     _MetadataChip(
+@@ -269,8 +269,8 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
+                         label: 'Duración',
+                         value: _formatDuration(song.durationMs)),
+                     _DetailRow(
+-                      label: 'Agregada',
+-                      value: _formatDate(song.dateAdded),
++                      label: 'Archivo',
++                      value: _formatDate(song.fileDate),
+                     ),
+                   ],
+                 ),
+diff --git a/lib/features/playlists/playlists_screen.dart b/lib/features/playlists/playlists_screen.dart
+index dfe384d..94cb25c 100644
+--- a/lib/features/playlists/playlists_screen.dart
++++ b/lib/features/playlists/playlists_screen.dart
+@@ -2,6 +2,7 @@ import 'package:audi_rep/core/theme/app_theme.dart';
+ import 'package:audi_rep/data/scanner/implementation/audio_scanner_service.dart';
+ import 'package:audi_rep/data/scanner/interfaces/song_repository.dart';
+ import 'package:audi_rep/domain/entities/song.dart';
++import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
+ import 'package:audi_rep/features/player/audio_player_service.dart';
+ import 'package:audi_rep/features/visualizer/visualizer_screen.dart';
+ import 'package:flutter/material.dart';
+@@ -774,6 +775,12 @@ class _PlaylistSongTile extends StatelessWidget {
+                 ),
+               ),
+             ),
++            const SizedBox(width: 8),
++            AlbumArtWidget(
++              key: ValueKey(song.id),
++              audioId: int.tryParse(song.id) ?? 0,
++              size: 40,
++            ),
+             const SizedBox(width: 12),
+             // Info
+             Expanded(
+diff --git a/lib/features/search/search_screen.dart b/lib/features/search/search_screen.dart
+index 839419b..690654f 100644
+--- a/lib/features/search/search_screen.dart
++++ b/lib/features/search/search_screen.dart
+@@ -80,7 +80,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
+ 
+     return Scaffold(
+       body: SafeArea(
+-        child: Column(
++        child: LayoutBuilder(
++          builder: (context, constraints) => Column(
+           children: [
+             // Search bar
+             Padding(
+@@ -176,12 +177,18 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
+             ),
+ 
+             // Filters panel
+-            AnimatedSize(
+-              duration: const Duration(milliseconds: 200),
+-              curve: Curves.easeInOut,
+-              child: _showFilters
+-                  ? _buildFiltersPanel()
+-                  : const SizedBox(width: double.infinity),
++            // Con el teclado abierto queda poco alto: el panel se desplaza.
++            ConstrainedBox(
++              constraints: BoxConstraints(
++                maxHeight: constraints.maxHeight * 0.65,
++              ),
++              child: AnimatedSize(
++                duration: const Duration(milliseconds: 200),
++                curve: Curves.easeInOut,
++                child: _showFilters
++                    ? SingleChildScrollView(child: _buildFiltersPanel())
++                    : const SizedBox(width: double.infinity),
++              ),
+             ),
+ 
+             // Results
+@@ -193,6 +200,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
+                       : _buildResults(results),
+             ),
+           ],
++          ),
+         ),
+       ),
+     );
+@@ -385,8 +393,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
+ 
+   Widget _buildInitialSuggestions() {
+     return Center(
+-      child: Column(
+-        mainAxisAlignment: MainAxisAlignment.center,
++      child: SingleChildScrollView(
++        child: Column(
++        mainAxisSize: MainAxisSize.min,
+         children: [
+           Container(
+             padding: const EdgeInsets.all(20),
+@@ -418,14 +427,16 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
+             ),
+           ),
+         ],
++        ),
+       ),
+     );
+   }
+ 
+   Widget _buildNoResults() {
+     return Center(
+-      child: Column(
+-        mainAxisAlignment: MainAxisAlignment.center,
++      child: SingleChildScrollView(
++        child: Column(
++        mainAxisSize: MainAxisSize.min,
+         children: [
+           Container(
+             padding: const EdgeInsets.all(20),
+@@ -459,6 +470,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
+             ),
+           ),
+         ],
++        ),
+       ),
+     );
+   }
+diff --git a/lib/features/visualizer/live_visualizer.dart b/lib/features/visualizer/live_visualizer.dart
+new file mode 100644
+index 0000000..e2e0428
+--- /dev/null
++++ b/lib/features/visualizer/live_visualizer.dart
+@@ -0,0 +1,93 @@
++import 'dart:async';
++
++import 'package:audi_rep/features/visualizer/spectrum_smoother.dart';
++import 'package:audi_rep/features/visualizer/visualizer_painter.dart';
++import 'package:audi_rep/features/visualizer/visualizer_style.dart';
++import 'package:flutter/material.dart';
++import 'package:flutter/scheduler.dart';
++
++/// Dibuja [style] animado a la frecuencia de la pantalla.
++class LiveVisualizer extends StatefulWidget {
++  final Stream<List<double>> stream;
++  final VisualizerStyle style;
++  final bool isPlaying;
++
++  const LiveVisualizer({
++    super.key,
++    required this.stream,
++    required this.style,
++    required this.isPlaying,
++  });
++
++  @override
++  State<LiveVisualizer> createState() => _LiveVisualizerState();
++}
++
++class _LiveVisualizerState extends State<LiveVisualizer>
++    with SingleTickerProviderStateMixin {
++  final SpectrumSmoother _smoother = SpectrumSmoother();
++  final ValueNotifier<int> _frame = ValueNotifier<int>(0);
++  late final Ticker _ticker;
++  StreamSubscription<List<double>>? _subscription;
++  Duration _last = Duration.zero;
++
++  @override
++  void initState() {
++    super.initState();
++    _ticker = createTicker(_onTick);
++    _subscription = widget.stream.listen(
++      (data) {
++        if (!widget.isPlaying) return;
++        _smoother.setTarget(data);
++        _wake();
++      },
++      onError: (_) {}, // sin permiso o sin plugin: se queda en reposo
++    );
++  }
++
++  @override
++  void didUpdateWidget(LiveVisualizer oldWidget) {
++    super.didUpdateWidget(oldWidget);
++    if (!widget.isPlaying && oldWidget.isPlaying) {
++      _smoother.rest();
++      _wake();
++    }
++  }
++
++  void _wake() {
++    if (_ticker.isActive) return;
++    _last = Duration.zero;
++    _ticker.start();
++  }
++
++  void _onTick(Duration elapsed) {
++    final dt = (elapsed - _last).inMicroseconds / 1e6;
++    _last = elapsed;
++    final moving = _smoother.tick(dt == 0 ? 1 / 60 : dt);
++    _frame.value++;
++    // En pausa y ya en reposo no hace falta seguir gastando batería.
++    if (!moving && !widget.isPlaying) _ticker.stop();
++  }
++
++  @override
++  void dispose() {
++    _subscription?.cancel();
++    _ticker.dispose();
++    _frame.dispose();
++    super.dispose();
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    return RepaintBoundary(
++      child: CustomPaint(
++        size: Size.infinite,
++        painter: VisualizerPainter(
++          style: widget.style,
++          data: _smoother.values,
++          repaint: _frame,
++        ),
++      ),
++    );
++  }
++}
+diff --git a/lib/features/visualizer/spectrum_smoother.dart b/lib/features/visualizer/spectrum_smoother.dart
+new file mode 100644
+index 0000000..5fdc2d0
+--- /dev/null
++++ b/lib/features/visualizer/spectrum_smoother.dart
+@@ -0,0 +1,45 @@
++import 'dart:math';
++
++/// Suaviza las bandas del espectro entre capturas del sistema.
++///
++/// Android entrega datos unas 20 veces por segundo; la pantalla dibuja a 60.
++/// Cada frame las barras se acercan a la última captura: suben rápido (para
++/// que no se sienta retraso) y bajan más despacio. En pausa bajan a reposo.
++class SpectrumSmoother {
++  SpectrumSmoother([this.length = 32])
++      : values = List<double>.filled(length, 0),
++        _target = List<double>.filled(length, 0);
++
++  final int length;
++  final List<double> values;
++  final List<double> _target;
++
++  static const double _attackSeconds = 0.03;
++  static const double _releaseSeconds = 0.14;
++  static const double _epsilon = 0.002;
++
++  void setTarget(List<double> data) {
++    for (var i = 0; i < length; i++) {
++      _target[i] = i < data.length ? data[i].clamp(0.0, 1.0) : 0.0;
++    }
++  }
++
++  /// Vuelve al reposo (pausa o fin de la canción).
++  void rest() => _target.fillRange(0, length, 0);
++
++  /// Avanza [dt] segundos. Devuelve false cuando ya no queda nada que animar.
++  bool tick(double dt) {
++    var moving = false;
++    for (var i = 0; i < length; i++) {
++      final diff = _target[i] - values[i];
++      if (diff.abs() < _epsilon) {
++        values[i] = _target[i];
++        continue;
++      }
++      final tau = diff > 0 ? _attackSeconds : _releaseSeconds;
++      values[i] += diff * (1 - exp(-dt / tau));
++      moving = true;
++    }
++    return moving;
++  }
++}
+diff --git a/lib/features/visualizer/styles/bars_style.dart b/lib/features/visualizer/styles/bars_style.dart
+index 95eac6a..87754ef 100644
+--- a/lib/features/visualizer/styles/bars_style.dart
++++ b/lib/features/visualizer/styles/bars_style.dart
+@@ -1,45 +1,40 @@
+ import 'package:audi_rep/features/visualizer/visualizer_style.dart';
+ import 'package:flutter/material.dart';
+ 
+-/// Estilo clásico de barras (espectro).
++/// Estilo clásico de barras (espectro): ocupa todo el ancho y crece desde la
++/// parte inferior de su área.
+ class BarsStyle extends VisualizerStyle {
+   @override
+   String get name => 'Barras';
+ 
+   final Color color;
+-  final double barWidth;
+   final double spacing;
+ 
+   BarsStyle({
+     this.color = const Color(0xFF6C5CE7),
+-    this.barWidth = 4.0,
+-    this.spacing = 2.0,
++    this.spacing = 3.0,
+   });
+ 
+   @override
+   void paint(Canvas canvas, Size size, List<double> data) {
+     if (data.isEmpty) return;
+ 
+-    final paint = Paint()
+-      ..color = color
+-      ..style = PaintingStyle.fill;
+-
+-    final availableWidth = size.width;
+-    final totalBarWidth = barWidth + spacing;
+-    final count = (availableWidth / totalBarWidth).floor().clamp(1, data.length);
+-
+-    final centerY = size.height / 2;
+-    const maxBarHeightFactor = 0.8;
+-
+-    for (int i = 0; i < count; i++) {
+-      final value = data[i % data.length].clamp(0.0, 1.0);
+-      final barHeight = size.height * maxBarHeightFactor * value;
+-
+-      final x = i * totalBarWidth;
+-      final y = centerY - barHeight / 2;
+-
+-      canvas.drawRect(
+-        Rect.fromLTWH(x, y, barWidth, barHeight),
++    final paint = Paint()..color = color;
++    final count = data.length;
++    final barWidth = (size.width - spacing * (count - 1)) / count;
++    if (barWidth <= 0) return;
++    final radius = Radius.circular(barWidth / 2);
++    const idleHeight = 3.0;
++
++    for (var i = 0; i < count; i++) {
++      final value = data[i].clamp(0.0, 1.0);
++      final height = idleHeight + (size.height - idleHeight) * value;
++      canvas.drawRRect(
++        RRect.fromRectAndRadius(
++          Rect.fromLTWH(
++              i * (barWidth + spacing), size.height - height, barWidth, height),
++          radius,
++        ),
+         paint,
+       );
+     }
+diff --git a/lib/features/visualizer/styles/oscilloscope_style.dart b/lib/features/visualizer/styles/oscilloscope_style.dart
+index b907e7d..80de51a 100644
+--- a/lib/features/visualizer/styles/oscilloscope_style.dart
++++ b/lib/features/visualizer/styles/oscilloscope_style.dart
+@@ -1,7 +1,8 @@
+ import 'package:audi_rep/features/visualizer/visualizer_style.dart';
+ import 'package:flutter/material.dart';
+ 
+-/// Estilo osciloscopio: línea suave tipo onda sinusoidal.
++/// Estilo osciloscopio: línea suave que oscila según el espectro y queda
++/// plana en silencio.
+ class OscilloscopeStyle extends VisualizerStyle {
+   @override
+   String get name => 'Osciloscopio';
+@@ -11,12 +12,12 @@ class OscilloscopeStyle extends VisualizerStyle {
+ 
+   OscilloscopeStyle({
+     this.color = const Color(0xFF6C5CE7),
+-    this.strokeWidth = 2.0,
++    this.strokeWidth = 2.5,
+   });
+ 
+   @override
+   void paint(Canvas canvas, Size size, List<double> data) {
+-    if (data.isEmpty) return;
++    if (data.length < 2) return;
+ 
+     final paint = Paint()
+       ..color = color
+@@ -24,26 +25,23 @@ class OscilloscopeStyle extends VisualizerStyle {
+       ..strokeWidth = strokeWidth
+       ..strokeCap = StrokeCap.round;
+ 
+-    final path = Path();
+     final centerY = size.height / 2;
+-    final points = data.length;
+-    final amplitude = size.height * 0.35;
++    final amplitude = size.height * 0.45;
++    final step = size.width / (data.length - 1);
+ 
+-    for (int i = 0; i < points; i++) {
+-      final x = (i / (points - 1)) * size.width;
++    Offset point(int i) {
+       final value = data[i].clamp(0.0, 1.0);
+-      final y = centerY - (value - 0.5) * amplitude * 2;
+-
+-      if (i == 0) {
+-        path.moveTo(x, y);
+-      } else {
+-        // Curva suave con cuadráticas.
+-        final prevX = ((i - 1) / (points - 1)) * size.width;
+-        final midX = (prevX + x) / 2;
+-        path.quadraticBezierTo(midX, path.computeMetrics().isEmpty ? y : y, x, y);
+-      }
++      final sign = i.isEven ? 1 : -1;
++      return Offset(i * step, centerY - sign * value * amplitude);
+     }
+ 
++    final path = Path()..moveTo(0, point(0).dy);
++    for (var i = 1; i < data.length; i++) {
++      final a = point(i - 1);
++      final b = point(i);
++      final midX = (a.dx + b.dx) / 2;
++      path.cubicTo(midX, a.dy, midX, b.dy, b.dx, b.dy);
++    }
+     canvas.drawPath(path, paint);
+   }
+ }
+diff --git a/lib/features/visualizer/styles/particles_style.dart b/lib/features/visualizer/styles/particles_style.dart
+index 0a3bd38..6e52078 100644
+--- a/lib/features/visualizer/styles/particles_style.dart
++++ b/lib/features/visualizer/styles/particles_style.dart
+@@ -37,7 +37,7 @@ class ParticlesStyle extends VisualizerStyle {
+ 
+     for (final p in _particles) {
+       // Actualizar posición basada en energía de graves.
+-      p.y -= (bassEnergy * p.speed) * 0.02;
++      p.y -= (bassEnergy * p.speed) * 0.006;
+       if (p.y < 0) p.y = 1.0;
+ 
+       final px = p.x * size.width;
+diff --git a/lib/features/visualizer/styles/radial_style.dart b/lib/features/visualizer/styles/radial_style.dart
+index 6abc686..d0075fe 100644
+--- a/lib/features/visualizer/styles/radial_style.dart
++++ b/lib/features/visualizer/styles/radial_style.dart
+@@ -3,50 +3,44 @@ import 'dart:math';
+ import 'package:audi_rep/features/visualizer/visualizer_style.dart';
+ import 'package:flutter/material.dart';
+ 
+-/// Estilo radial: círculo alrededor de la carátula.
++/// Estilo radial: rayos alrededor de la carátula.
+ class RadialStyle extends VisualizerStyle {
+   @override
+   String get name => 'Radial';
+ 
++  /// Radio interior como fracción del lado menor del área.
++  static const double innerFactor = 0.31;
++
+   final Color color;
+-  final Color backgroundColor;
+ 
+-  RadialStyle({
+-    this.color = const Color(0xFF6C5CE7),
+-    this.backgroundColor = const Color(0xFF0A0A0A),
+-  });
++  RadialStyle({this.color = const Color(0xFF6C5CE7)});
+ 
+   @override
+   void paint(Canvas canvas, Size size, List<double> data) {
+     if (data.isEmpty) return;
+ 
+-    final center = Offset(size.width / 2, size.height / 2);
+-    final baseRadius = size.width * 0.25;
++    final center = size.center(Offset.zero);
++    final side = size.shortestSide;
++    final inner = side * innerFactor;
++    final reach = side * 0.18;
++    // El espectro se refleja para que el círculo no tenga un "corte".
++    final total = data.length * 2;
+ 
+     final paint = Paint()
+       ..color = color
+-      ..style = PaintingStyle.stroke
+-      ..strokeWidth = 3.0;
+-
+-    final path = Path();
+-    final points = data.length;
+-
+-    for (int i = 0; i < points; i++) {
+-      final angle = (i / points) * 2 * pi;
+-      final value = data[i].clamp(0.0, 1.0);
+-      final radius = baseRadius + (size.width * 0.2) * value;
+-
+-      final x = center.dx + radius * cos(angle);
+-      final y = center.dy + radius * sin(angle);
+-
+-      if (i == 0) {
+-        path.moveTo(x, y);
+-      } else {
+-        path.lineTo(x, y);
+-      }
++      ..strokeCap = StrokeCap.round
++      ..strokeWidth = max(2.0, inner * 2 * pi / total * 0.5);
++
++    for (var i = 0; i < total; i++) {
++      final band = i < data.length ? i : total - 1 - i;
++      final value = data[band].clamp(0.0, 1.0);
++      final angle = (i + 0.5) / total * 2 * pi - pi / 2;
++      final direction = Offset(cos(angle), sin(angle));
++      canvas.drawLine(
++        center + direction * inner,
++        center + direction * (inner + 2 + reach * value),
++        paint,
++      );
+     }
+-
+-    path.close();
+-    canvas.drawPath(path, paint);
+   }
+ }
+diff --git a/lib/features/visualizer/visualizer_painter.dart b/lib/features/visualizer/visualizer_painter.dart
+index 6efd43f..80e4cf6 100644
+--- a/lib/features/visualizer/visualizer_painter.dart
++++ b/lib/features/visualizer/visualizer_painter.dart
+@@ -9,7 +9,9 @@ class VisualizerPainter extends CustomPainter {
+   VisualizerPainter({
+     required this.style,
+     required this.data,
+-  }) : _version = Object.hash(style.runtimeType, data.length, _dataHash(data));
++    Listenable? repaint,
++  })  : _version = Object.hash(style.runtimeType, data.length, _dataHash(data)),
++        super(repaint: repaint);
+ 
+   /// Hash del contenido de data para comparación eficiente.
+   static int _dataHash(List<double> data) {
+diff --git a/lib/features/visualizer/visualizer_screen.dart b/lib/features/visualizer/visualizer_screen.dart
+index b6207b5..f6a662c 100644
+--- a/lib/features/visualizer/visualizer_screen.dart
++++ b/lib/features/visualizer/visualizer_screen.dart
+@@ -1,15 +1,22 @@
++import 'dart:async';
++import 'dart:math' as math;
++
+ import 'package:audi_rep/core/permissions/permissions_service.dart';
++import 'package:audi_rep/core/preferences/app_preferences.dart';
+ import 'package:audi_rep/core/theme/app_theme.dart';
+ import 'package:audi_rep/domain/entities/song.dart';
++import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
+ import 'package:audi_rep/features/player/audio_player_service.dart';
+-import 'package:audi_rep/features/visualizer/visualizer_painter.dart';
++import 'package:audi_rep/features/visualizer/live_visualizer.dart';
+ import 'package:audi_rep/features/visualizer/visualizer_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/bars_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/radial_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/particles_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/oscilloscope_style.dart';
+ import 'package:flutter/material.dart';
++import 'package:flutter/services.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
++import 'package:wakelock_plus/wakelock_plus.dart';
+ 
+ /// Pantalla del visualizador de audio con controles modernos.
+ class VisualizerScreen extends ConsumerStatefulWidget {
+@@ -21,14 +28,36 @@ class VisualizerScreen extends ConsumerStatefulWidget {
+   ConsumerState<VisualizerScreen> createState() => _VisualizerScreenState();
+ }
+ 
++/// Orientación de la pantalla de ondas.
++enum OrientationLock {
++  auto('Giro automático', Icons.screen_rotation_rounded, []),
++  portrait('Fija en vertical', Icons.stay_current_portrait_rounded, [
++    DeviceOrientation.portraitUp,
++  ]),
++  landscape('Fija en horizontal', Icons.stay_current_landscape_rounded, [
++    DeviceOrientation.landscapeLeft,
++    DeviceOrientation.landscapeRight,
++  ]);
++
++  const OrientationLock(this.label, this.icon, this.orientations);
++
++  final String label;
++  final IconData icon;
++
++  /// Lista vacía = lo que diga el sistema.
++  final List<DeviceOrientation> orientations;
++}
++
+ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
++  static const String _styleKey = 'visualizer.style';
++  static const String _orientationKey = 'visualizer.orientation';
++  static const Duration _controlsTimeout = Duration(seconds: 4);
++
+   int _styleIndex = 0;
+-  static const List<String> _styleNames = [
+-    'Barras',
+-    'Radial',
+-    'Partículas',
+-    'Osciloscopio',
+-  ];
++  OrientationLock _lock = OrientationLock.auto;
++  bool _fullscreen = false;
++  bool _showControls = true;
++  Timer? _hideTimer;
+ 
+   // Cache styles so they persist across rebuilds (particles keep state).
+   late final List<VisualizerStyle> _styles = [
+@@ -38,21 +67,102 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
+     OscilloscopeStyle(),
+   ];
+ 
++  late final AudioPlayerService _player;
++
+   @override
+   void initState() {
+     super.initState();
++    _player = ref.read(audioPlayerServiceProvider.notifier);
++    unawaited(_keepScreenOn(true));
++    unawaited(_restorePreferences());
+     // El Visualizer de Android requiere RECORD_AUDIO. Sin permiso la pantalla
+     // sigue funcionando (barras en reposo), solo que sin datos de audio.
+     WidgetsBinding.instance.addPostFrameCallback((_) async {
+       final granted = await ref
+           .read(permissionsServiceProvider)
+           .requestMicrophonePermission(context);
+-      if (granted && mounted) {
+-        await ref.read(audioPlayerServiceProvider.notifier).startVisualizer();
+-      }
++      if (granted && mounted) await _player.startVisualizer();
++    });
++  }
++
++  @override
++  void dispose() {
++    _hideTimer?.cancel();
++    unawaited(_keepScreenOn(false));
++    unawaited(_player.stopVisualizer());
++    // El resto de la app vuelve a su comportamiento normal.
++    SystemChrome.setPreferredOrientations(const []);
++    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
++    super.dispose();
++  }
++
++  Future<void> _keepScreenOn(bool on) async {
++    try {
++      await WakelockPlus.toggle(enable: on);
++    } catch (_) {} // plugin no disponible (pruebas)
++  }
++
++  Future<void> _restorePreferences() async {
++    final prefs = ref.read(appPreferencesProvider);
++    final style = await prefs.getString(_styleKey);
++    final lock = await prefs.getString(_orientationKey);
++    if (!mounted) return;
++    setState(() {
++      final index = _styles.indexWhere((s) => s.name == style);
++      if (index >= 0) _styleIndex = index;
++      _lock = OrientationLock.values.asNameMap()[lock] ?? OrientationLock.auto;
++    });
++    if (_fullscreen) SystemChrome.setPreferredOrientations(_lock.orientations);
++  }
++
++  void _selectStyle(int index) {
++    setState(() => _styleIndex = index);
++    ref.read(appPreferencesProvider).setString(_styleKey, _styles[index].name);
++    _restartHideTimer();
++  }
++
++  void _cycleOrientation() {
++    final next = OrientationLock
++        .values[(_lock.index + 1) % OrientationLock.values.length];
++    setState(() => _lock = next);
++    SystemChrome.setPreferredOrientations(next.orientations);
++    ref.read(appPreferencesProvider).setString(_orientationKey, next.name);
++    ScaffoldMessenger.of(context)
++      ..hideCurrentSnackBar()
++      ..showSnackBar(SnackBar(
++        content: Text(next.label),
++        duration: const Duration(seconds: 1),
++      ));
++    _restartHideTimer();
++  }
++
++  void _setFullscreen(bool value) {
++    setState(() {
++      _fullscreen = value;
++      _showControls = true;
++    });
++    SystemChrome.setEnabledSystemUIMode(
++      value ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
++    );
++    SystemChrome.setPreferredOrientations(
++      value ? _lock.orientations : const [],
++    );
++    _restartHideTimer();
++  }
++
++  void _restartHideTimer() {
++    _hideTimer?.cancel();
++    if (!_fullscreen) return;
++    _hideTimer = Timer(_controlsTimeout, () {
++      if (mounted) setState(() => _showControls = false);
+     });
+   }
+ 
++  void _toggleControls() {
++    setState(() => _showControls = !_showControls);
++    if (_showControls) _restartHideTimer();
++  }
++
+   @override
+   Widget build(BuildContext context) {
+     // Avisa si la canción no se pudo reproducir (archivo borrado, etc.).
+@@ -78,141 +188,233 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
+       audioPlayerServiceProvider.select((s) => s.hasNext),
+     );
+ 
+-    return Scaffold(
+-      backgroundColor: AppTheme.bgDark,
+-      body: Stack(
+-        fit: StackFit.expand,
+-        children: [
+-          // Visualizador de fondo (RepaintBoundary isolates it)
+-          RepaintBoundary(child: _buildVisualizer()),
++    return PopScope(
++      canPop: !_fullscreen,
++      onPopInvokedWithResult: (didPop, _) {
++        if (!didPop) _setFullscreen(false);
++      },
++      child: Scaffold(
++        backgroundColor: AppTheme.bgDark,
++        body: _fullscreen
++            ? _buildFullscreen(song, isPlaying, hasNext)
++            : _buildNormal(song, isPlaying, hasNext),
++      ),
++    );
++  }
+ 
+-          // Overlay de información y controles
+-          SafeArea(
+-            child: Column(
++  Widget _buildNormal(Song song, bool isPlaying, bool hasNext) {
++    return SafeArea(
++      child: OrientationBuilder(
++        builder: (context, orientation) {
++          final controls = _buildBottomControls(
++            isPlaying: isPlaying,
++            hasNext: hasNext,
++            song: song,
++          );
++          if (orientation == Orientation.landscape) {
++            return Column(
+               children: [
+-                _buildHeader(context, song),
+-                const Spacer(),
+-                _buildBottomControls(
+-                  isPlaying: isPlaying,
+-                  hasNext: hasNext,
+-                  song: song,
++                _buildHeader(),
++                Expanded(
++                  child: Row(
++                    children: [
++                      Expanded(child: _buildStage(song, isPlaying)),
++                      Expanded(
++                        child: Center(
++                          child: SingleChildScrollView(child: controls),
++                        ),
++                      ),
++                    ],
++                  ),
+                 ),
+               ],
+-            ),
+-          ),
+-        ],
++            );
++          }
++          return Column(
++            children: [
++              _buildHeader(),
++              _buildStyleSelector(),
++              Expanded(child: _buildStage(song, isPlaying)),
++              controls,
++            ],
++          );
++        },
+       ),
+     );
+   }
+ 
+-  Widget _buildVisualizer() {
+-    final style = _styles[_styleIndex];
+-    return StreamBuilder<List<double>>(
+-      stream: ref.read(audioPlayerServiceProvider.notifier).visualizerStream,
+-      builder: (context, snapshot) {
+-        final bars = snapshot.data ?? List.filled(32, 0.0);
+-        return CustomPaint(
+-          painter: VisualizerPainter(
+-            data: bars,
+-            style: style,
+-          ),
+-        );
+-      },
++  /// Carátula y ondas. En estilo radial las ondas rodean la carátula; en los
++  /// demás la carátula va arriba y las ondas debajo.
++  Widget _buildStage(Song song, bool isPlaying) {
++    final audioId = int.tryParse(song.id) ?? 0;
++    final visualizer = LiveVisualizer(
++      stream: _player.visualizerStream,
++      style: _styles[_styleIndex],
++      isPlaying: isPlaying,
+     );
+-  }
+ 
+-  Widget _buildHeader(BuildContext context, Song song) {
+     return Padding(
+-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+-      child: Row(
+-        children: [
+-          Tooltip(
+-            message: 'Volver',
+-            child: InkResponse(
+-              onTap: () => Navigator.of(context).pop(),
+-              radius: 24,
+-              child: SizedBox(
+-                width: 48,
+-                height: 48,
+-                child: Center(
+-                  child: Container(
+-                    width: 40,
+-                    height: 40,
+-                    decoration: BoxDecoration(
+-                      color: Colors.black.withValues(alpha: 0.3),
+-                      borderRadius: BorderRadius.circular(12),
++      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
++      child: LayoutBuilder(
++        builder: (context, constraints) {
++          if (_styles[_styleIndex] is RadialStyle) {
++            final side = constraints.biggest.shortestSide;
++            final art = side * RadialStyle.innerFactor * 2 - 16;
++            return Stack(
++              alignment: Alignment.center,
++              children: [
++                Positioned.fill(child: visualizer),
++                if (art > 0)
++                  ClipOval(
++                    child: AlbumArtWidget(
++                      key: ValueKey(audioId),
++                      audioId: audioId,
++                      size: art,
+                     ),
+-                    child: const Icon(
+-                      Icons.arrow_back_rounded,
+-                      color: Colors.white,
+-                      size: 20,
++                  ),
++              ],
++            );
++          }
++          final waveHeight = (constraints.maxHeight * 0.3).clamp(40.0, 160.0);
++          return Column(
++            children: [
++              Expanded(
++                child: Center(
++                  child: AspectRatio(
++                    aspectRatio: 1,
++                    child: AlbumArtWidget(
++                      key: ValueKey(audioId),
++                      audioId: audioId,
++                      size: double.infinity,
+                     ),
+                   ),
+                 ),
+               ),
++              const SizedBox(height: 16),
++              SizedBox(
++                height: waveHeight,
++                width: double.infinity,
++                child: visualizer,
++              ),
++            ],
++          );
++        },
++      ),
++    );
++  }
++
++  Widget _buildFullscreen(Song song, bool isPlaying, bool hasNext) {
++    return GestureDetector(
++      behavior: HitTestBehavior.opaque,
++      onTap: _toggleControls,
++      child: Stack(
++        fit: StackFit.expand,
++        children: [
++          Padding(
++            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
++            child: LiveVisualizer(
++              stream: _player.visualizerStream,
++              style: _styles[_styleIndex],
++              isPlaying: isPlaying,
+             ),
+           ),
+-          const Spacer(),
+-          Container(
+-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+-            decoration: BoxDecoration(
+-              color: Colors.black.withValues(alpha: 0.3),
+-              borderRadius: BorderRadius.circular(12),
+-            ),
+-            child: Row(
+-              mainAxisSize: MainAxisSize.min,
+-              children: List.generate(_styleNames.length, (i) {
+-                final isSelected = i == _styleIndex;
+-                return GestureDetector(
+-                  onTap: () => setState(() => _styleIndex = i),
+-                  child: Container(
+-                    padding: const EdgeInsets.symmetric(
+-                        horizontal: 12, vertical: 6),
+-                    decoration: BoxDecoration(
+-                      color: isSelected
+-                          ? AppTheme.primary
+-                          : Colors.transparent,
+-                      borderRadius: BorderRadius.circular(8),
++          AnimatedOpacity(
++            opacity: _showControls ? 1 : 0,
++            duration: const Duration(milliseconds: 200),
++            child: IgnorePointer(
++              ignoring: !_showControls,
++              child: SafeArea(
++                child: Column(
++                  children: [
++                    _buildHeader(),
++                    _buildStyleSelector(),
++                    const Spacer(),
++                    Text(
++                      '${song.title} · ${song.artist}',
++                      maxLines: 1,
++                      overflow: TextOverflow.ellipsis,
++                      style:
++                          const TextStyle(color: Colors.white, fontSize: 14),
+                     ),
+-                    child: Text(
+-                      _styleNames[i],
+-                      style: TextStyle(
+-                        color: isSelected ? Colors.white : Colors.white70,
+-                        fontSize: 12,
+-                        fontWeight: isSelected
+-                            ? FontWeight.w600
+-                            : FontWeight.w500,
+-                      ),
+-                    ),
+-                  ),
+-                );
+-              }),
++                    const SizedBox(height: 8),
++                    _buildMainControls(isPlaying, hasNext),
++                    const SizedBox(height: 12),
++                  ],
++                ),
++              ),
++            ),
++          ),
++        ],
++      ),
++    );
++  }
++
++  Widget _buildHeader() {
++    return Padding(
++      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
++      child: Row(
++        children: [
++          _ControlButton(
++            icon: Icons.arrow_back_rounded,
++            tooltip: 'Volver',
++            onTap: () => Navigator.of(context).maybePop(),
++            size: 20,
++          ),
++          const Spacer(),
++          if (_fullscreen) ...[
++            _ControlButton(
++              icon: _lock.icon,
++              tooltip: _lock.label,
++              onTap: _cycleOrientation,
++              size: 20,
+             ),
++            const SizedBox(width: 8),
++          ],
++          _ControlButton(
++            icon: _fullscreen
++                ? Icons.fullscreen_exit_rounded
++                : Icons.fullscreen_rounded,
++            tooltip: _fullscreen
++                ? 'Salir de pantalla completa'
++                : 'Pantalla completa',
++            onTap: () => _setFullscreen(!_fullscreen),
++            size: 20,
+           ),
+         ],
+       ),
+     );
+   }
+ 
++  Widget _buildStyleSelector() {
++    return SingleChildScrollView(
++      scrollDirection: Axis.horizontal,
++      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
++      child: Row(
++        children: List.generate(_styles.length, (i) {
++          return Padding(
++            padding: const EdgeInsets.symmetric(horizontal: 4),
++            child: ChoiceChip(
++              label: Text(_styles[i].name),
++              selected: i == _styleIndex,
++              showCheckmark: false,
++              selectedColor: AppTheme.primary,
++              onSelected: (_) => _selectStyle(i),
++            ),
++          );
++        }),
++      ),
++    );
++  }
++
+   Widget _buildBottomControls({
+     required bool isPlaying,
+     required bool hasNext,
+     required Song song,
+   }) {
+-    return Container(
+-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
+-      decoration: BoxDecoration(
+-        gradient: LinearGradient(
+-          begin: Alignment.topCenter,
+-          end: Alignment.bottomCenter,
+-          colors: [
+-            Colors.transparent,
+-            Colors.black.withValues(alpha: 0.7),
+-            Colors.black.withValues(alpha: 0.9),
+-          ],
+-        ),
+-      ),
++    return Padding(
++      padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+       child: Column(
++        mainAxisSize: MainAxisSize.min,
+         children: [
+           // Song info (static - no rebuild on position change)
+           Text(
+@@ -233,16 +435,13 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
+             textAlign: TextAlign.center,
+             maxLines: 1,
+             overflow: TextOverflow.ellipsis,
+-            style: const TextStyle(
+-              color: Colors.white70,
+-              fontSize: 15,
+-            ),
++            style: const TextStyle(color: Colors.white70, fontSize: 15),
+           ),
+-          const SizedBox(height: 24),
++          const SizedBox(height: 12),
+ 
+           // Isolated progress bar (only this rebuilds on position ticks)
+           const _ProgressBar(),
+-          const SizedBox(height: 24),
++          const SizedBox(height: 12),
+ 
+           _buildMainControls(isPlaying, hasNext),
+         ],
+@@ -411,10 +610,10 @@ class _ControlButton extends StatelessWidget {
+       message: tooltip,
+       child: InkResponse(
+         onTap: onTap,
+-        radius: (size + 16) / 2,
++        radius: math.max(48, size + 16) / 2,
+         child: Container(
+-          width: size + 16,
+-          height: size + 16,
++          width: math.max(48, size + 16),
++          height: math.max(48, size + 16),
+           decoration: BoxDecoration(
+             color: Colors.white.withValues(alpha: enabled ? 0.1 : 0.04),
+             shape: BoxShape.circle,
+diff --git a/test/song_search_test.dart b/test/song_search_test.dart
+new file mode 100644
+index 0000000..c5430bd
+--- /dev/null
++++ b/test/song_search_test.dart
+@@ -0,0 +1,52 @@
++import 'package:audi_rep/core/search/song_search.dart';
++import 'package:audi_rep/domain/entities/song.dart';
++import 'package:flutter_test/flutter_test.dart';
++
++Song _song(String id, String title, String artist, [String? album]) => Song(
++      id: id,
++      title: title,
++      artist: artist,
++      album: album,
++      data: '/music/$id.mp3',
++      durationMs: 1000,
++      dateAdded: DateTime(2026),
++    );
++
++void main() {
++  final songs = [
++    _song('1', 'Canción del Corazón', 'José Peña'),
++    _song('2', 'Bohemian Rhapsody', 'Queen', 'A Night at the Opera'),
++    _song('3', 'Another One Bites the Dust', 'Queen'),
++    _song('4', 'mi_pista-final (remix)', 'Desconocido'),
++  ];
++
++  List<String> ids(String query, {String? field}) =>
++      searchByRelevance(songs, query, field: field).map((s) => s.id).toList();
++
++  test('ignora acentos y mayúsculas', () {
++    expect(ids('cancion corazon'), ['1']);
++    expect(ids('PENA'), ['1']);
++  });
++
++  test('acepta palabras en cualquier orden y entre campos', () {
++    expect(ids('rhapsody queen'), ['2']);
++  });
++
++  test('ignora guiones y paréntesis', () {
++    expect(ids('pista final remix'), ['4']);
++  });
++
++  test('perdona errores de tecleo', () {
++    expect(ids('bohemain'), ['2']);
++    expect(ids('rapsody'), ['2']);
++  });
++
++  test('respeta el campo elegido', () {
++    expect(ids('queen', field: 'title'), isEmpty);
++    expect(ids('opera', field: 'album'), ['2']);
++  });
++
++  test('no devuelve resultados sin relación', () {
++    expect(ids('zzzz'), isEmpty);
++  });
++}
+diff --git a/test/spectrum_smoother_test.dart b/test/spectrum_smoother_test.dart
+new file mode 100644
+index 0000000..2f3e37a
+--- /dev/null
++++ b/test/spectrum_smoother_test.dart
+@@ -0,0 +1,26 @@
++import 'package:audi_rep/features/visualizer/spectrum_smoother.dart';
++import 'package:flutter_test/flutter_test.dart';
++
++void main() {
++  test('sube rápido hacia la captura', () {
++    final s = SpectrumSmoother(2)..setTarget([1, 0.5]);
++    for (var i = 0; i < 6; i++) {
++      s.tick(1 / 60); // 100 ms
++    }
++    expect(s.values[0], greaterThan(0.9));
++    expect(s.values[1], greaterThan(0.45));
++  });
++
++  test('en reposo llega a cero y deja de animar', () {
++    final s = SpectrumSmoother(2)
++      ..setTarget([1, 1])
++      ..tick(1)
++      ..rest();
++    var frames = 0;
++    while (s.tick(1 / 60) && frames < 600) {
++      frames++;
++    }
++    expect(s.values, [0, 0]);
++    expect(frames, inInclusiveRange(5, 90));
++  });
++}
+-- 
+2.43.0
+
