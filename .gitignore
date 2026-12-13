@@ -7,10 +7,13 @@
 pubspec.lock
 
 # Android
+android/.gradle/
 android/app/key.properties
 android/key.properties
 android/local.properties
 android/app/src/main/kotlin/**/GeneratedPluginRegistrant.kt
+android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
+android/gradle/wrapper/gradle-wrapper.jar
 
 # iOS
 ios/.symlinks
@@ -30,6 +33,7 @@ ios/Flutter/Release.xcconfig
 .DS_Store
 
 # Builds
+build/
 *.apk
 *.aab
 

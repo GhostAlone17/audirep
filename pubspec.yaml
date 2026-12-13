@@ -2,7 +2,7 @@ name: audi_rep
 description: AudiRep - Reproductor de música móvil moderno y simple.
 publish_to: 'none'
 
-version: 0.1.0+1
+version: 1.0.0+1
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -24,8 +24,11 @@ dependencies:
   audio_service: ^0.18.13
   audio_session: ^0.1.16+1
 
-  # Escaneo de biblioteca (MediaStore) — aislado detrás de interfaz propia
-  on_audio_query: ^5.1.0
+  # Escaneo de biblioteca (MediaStore)
+  on_audio_query: ^2.9.0
+
+  # Permisos en tiempo de ejecución
+  permission_handler: ^11.3.0
 
   # Base de datos local
   drift: ^2.19.0

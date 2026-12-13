@@ -1,10 +1,13 @@
 import 'package:audi_rep/domain/entities/song.dart';
 import 'package:audi_rep/features/player/audio_player_service.dart';
 import 'package:audi_rep/features/visualizer/visualizer_painter.dart';
+import 'package:audi_rep/features/visualizer/styles/bars_style.dart';
+import 'package:audi_rep/features/visualizer/styles/radial_style.dart';
+import 'package:audi_rep/features/visualizer/styles/particles_style.dart';
+import 'package:audi_rep/features/visualizer/styles/oscilloscope_style.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Pantalla de ondas a pantalla completa con selector de estilos.
 class VisualizerScreen extends ConsumerStatefulWidget {
   final Song song;
 
@@ -21,120 +24,149 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
   @override
   Widget build(BuildContext context) {
     final audioService = ref.watch(audioPlayerServiceProvider);
+    final size = MediaQuery.of(context).size;
+    final isSmallScreen = size.height < 600;
 
     return Scaffold(
       backgroundColor: const Color(0xFF0A0A0A),
-      body: Stack(
-        children: [
-          // Visualizador
-          Center(
-            child: RepaintBoundary(
-              child: AnimatedBuilder(
-                animation: audioService,
-                builder: (context, child) {
-                  return StreamBuilder<List<double>>(
-                    stream: audioService.visualizerStream,
-                    builder: (context, snapshot) {
-                      final data = snapshot.data ?? List.filled(32, 0.0);
-                      return CustomPaint(
-                        size: Size.infinite,
-                        painter: VisualizerPainter(
-                          style: _getStyle(_styleIndex),
-                          data: data,
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return Stack(
+              children: [
+                // Visualizador
+                Center(
+                  child: RepaintBoundary(
+                    child: AnimatedBuilder(
+                      animation: audioService,
+                      builder: (context, child) {
+                        return StreamBuilder<List<double>>(
+                          stream: audioService.visualizerStream,
+                          builder: (context, snapshot) {
+                            final data = snapshot.data ?? List.filled(32, 0.0);
+                            return CustomPaint(
+                              size: Size.infinite,
+                              painter: VisualizerPainter(
+                                style: _getStyle(_styleIndex),
+                                data: data,
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                ),
+
+                // Selector de estilo (arriba)
+                Positioned(
+                  top: 8,
+                  left: 0,
+                  right: 0,
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.black54,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: DropdownButton<int>(
+                        value: _styleIndex,
+                        dropdownColor: Colors.black87,
+                        style: const TextStyle(color: Colors.white),
+                        underline: const SizedBox(),
+                        items: List.generate(_styleNames.length, (i) {
+                          return DropdownMenuItem(
+                            value: i,
+                            child: Text(_styleNames[i]),
+                          );
+                        }),
+                        onChanged: (value) {
+                          if (value != null) setState(() => _styleIndex = value);
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+
+                // Título y artista
+                Positioned(
+                  bottom: isSmallScreen ? 80 : 120,
+                  left: 16,
+                  right: 16,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        widget.song.title,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: isSmallScreen ? 18 : 24,
+                          fontWeight: FontWeight.bold,
                         ),
-                      );
-                    },
-                  );
-                },
-              ),
-            ),
-          ),
-
-          // Selector de estilo (arriba)
-          Positioned(
-            top: 40,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: Colors.black54,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: DropdownButton<int>(
-                  value: _styleIndex,
-                  dropdownColor: Colors.black87,
-                  style: const TextStyle(color: Colors.white),
-                  underline: const SizedBox(),
-                  items: List.generate(_styleNames.length, (i) {
-                    return DropdownMenuItem(
-                      value: i,
-                      child: Text(_styleNames[i]),
-                    );
-                  }),
-                  onChanged: (value) {
-                    if (value != null) setState(() => _styleIndex = value);
-                  },
-                ),
-              ),
-            ),
-          ),
-
-          // Título y artista
-          Positioned(
-            bottom: 120,
-            left: 0,
-            right: 0,
-            child: Column(
-              children: [
-                Text(
-                  widget.song.title,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        widget.song.artist,
+                        style: TextStyle(
+                          color: Colors.white70,
+                          fontSize: isSmallScreen ? 14 : 16,
+                        ),
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
                   ),
-                  textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  widget.song.artist,
-                  style: const TextStyle(color: Colors.white70, fontSize: 16),
-                  textAlign: TextAlign.center,
+
+                // Controles
+                Positioned(
+                  bottom: 16,
+                  left: 0,
+                  right: 0,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      IconButton(
+                        icon: Icon(
+                          Icons.skip_previous,
+                          color: Colors.white,
+                          size: isSmallScreen ? 28 : 32,
+                        ),
+                        onPressed: () =>
+                            ref.read(audioPlayerServiceProvider.notifier).previous(),
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton(
+                        icon: Icon(
+                          audioService.isPlaying ? Icons.pause : Icons.play_arrow,
+                          color: Colors.white,
+                          size: isSmallScreen ? 40 : 48,
+                        ),
+                        onPressed: () =>
+                            ref.read(audioPlayerServiceProvider.notifier).toggle(),
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton(
+                        icon: Icon(
+                          Icons.skip_next,
+                          color: Colors.white,
+                          size: isSmallScreen ? 28 : 32,
+                        ),
+                        onPressed: () =>
+                            ref.read(audioPlayerServiceProvider.notifier).next(),
+                      ),
+                    ],
+                  ),
                 ),
               ],
-            ),
-          ),
-
-          // Controles
-          Positioned(
-            bottom: 40,
-            left: 0,
-            right: 0,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.skip_previous, color: Colors.white, size: 32),
-                  onPressed: () => ref.read(audioPlayerServiceProvider.notifier).previous(),
-                ),
-                IconButton(
-                  icon: Icon(
-                    audioService.isPlaying ? Icons.pause : Icons.play_arrow,
-                    color: Colors.white,
-                    size: 48,
-                  ),
-                  onPressed: () => ref.read(audioPlayerServiceProvider.notifier).toggle(),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.skip_next, color: Colors.white, size: 32),
-                  onPressed: () => ref.read(audioPlayerServiceProvider.notifier).next(),
-                ),
-              ],
-            ),
-          ),
-        ],
+            );
+          },
+        ),
       ),
     );
   }
