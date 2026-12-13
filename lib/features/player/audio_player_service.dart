@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:audi_rep/core/native/audio_native_bridge.dart';
 import 'package:audi_rep/domain/entities/song.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
 
@@ -11,11 +13,15 @@ class AudioPlayerState {
   final Duration duration;
   final Song? currentSong;
 
+  /// Último error de reproducción (archivo faltante, formato no soportado...).
+  final String? errorMessage;
+
   const AudioPlayerState({
     this.isPlaying = false,
     this.position = Duration.zero,
     this.duration = Duration.zero,
     this.currentSong,
+    this.errorMessage,
   });
 
   AudioPlayerState copyWith({
@@ -23,12 +29,15 @@ class AudioPlayerState {
     Duration? position,
     Duration? duration,
     Song? currentSong,
+    String? errorMessage,
+    bool clearError = false,
   }) {
     return AudioPlayerState(
       isPlaying: isPlaying ?? this.isPlaying,
       position: position ?? this.position,
       duration: duration ?? this.duration,
       currentSong: currentSong ?? this.currentSong,
+      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
 }
@@ -40,54 +49,68 @@ class AudioPlayerState {
 class AudioPlayerService extends StateNotifier<AudioPlayerState> {
   final AudioPlayer _player = AudioPlayer();
   final AudioNativeBridge _native = AudioNativeBridge();
+  final List<StreamSubscription<dynamic>> _subs = [];
 
-  int? _androidSessionId;
-  Timer? _positionDebounce;
+  /// La posición se emite cada 250 ms como máximo (suficiente para una barra
+  /// de progreso y evita reconstruir la UI en cada frame).
+  static const Duration _positionPeriod = Duration(milliseconds: 250);
 
   AudioPlayerService() : super(const AudioPlayerState()) {
-    // Limit position updates to avoid rebuilding UI on every tick.
-    _player.positionStream.listen((pos) {
-      _positionDebounce?.cancel();
-      _positionDebounce = Timer(const Duration(milliseconds: 250), () {
-        if (mounted) {
-          state = state.copyWith(position: pos);
-        }
-      });
-    });
-    _player.durationStream.listen((dur) {
-      if (mounted) {
-        state = state.copyWith(duration: dur ?? Duration.zero);
+    _subs.add(_player
+        .createPositionStream(
+          minPeriod: _positionPeriod,
+          maxPeriod: _positionPeriod,
+        )
+        .listen((pos) {
+      if (mounted && pos != state.position) {
+        state = state.copyWith(position: pos);
       }
-    });
-    _player.playerStateStream.listen((ps) {
-      if (mounted) {
+    }));
+    _subs.add(_player.durationStream.listen((dur) {
+      if (mounted) state = state.copyWith(duration: dur ?? Duration.zero);
+    }));
+    _subs.add(_player.playerStateStream.listen((ps) {
+      if (mounted && ps.playing != state.isPlaying) {
         state = state.copyWith(isPlaying: ps.playing);
       }
-    });
+    }));
+    // Ecualizador y visualizador se enlazan a la sesión de audio en cuanto
+    // just_audio la publica (no hay que esperar a que termine la canción).
+    _subs.add(_player.androidAudioSessionIdStream.listen((id) {
+      if (id != null) _attachNative(id);
+    }));
+  }
+
+  Future<void> _attachNative(int sessionId) async {
+    try {
+      await _native.setAudioSessionId(sessionId);
+      await _native.initEqualizer();
+    } catch (e) {
+      debugPrint('Audio nativo no disponible: $e');
+    }
   }
 
   /// Carga y reproduce una canción desde un archivo local.
   Future<void> play(Song song) async {
+    state = state.copyWith(clearError: true);
     try {
+      if (!await File(song.data).exists()) {
+        throw const FileSystemException('El archivo ya no existe');
+      }
       await _player.setFilePath(song.data);
     } catch (e) {
-      // Fallback: try as asset if file path fails
-      try {
-        await _player.setAsset(song.data);
-      } catch (_) {
-        return;
-      }
-    }
-    await _player.play();
-
-    _androidSessionId = _player.androidAudioSessionId;
-
-    if (_androidSessionId != null) {
-      await _native.setAudioSessionId(_androidSessionId!);
-      await _native.initEqualizer();
+      debugPrint('No se pudo cargar "${song.title}": $e');
+      state = state.copyWith(
+        errorMessage: 'No se pudo reproducir "${song.title}"',
+      );
+      return;
     }
 
     state = state.copyWith(currentSong: song, isPlaying: true);
+    // OJO: el Future de play() solo se completa cuando la reproducción
+    // termina o se pausa. No se espera, o el resto del método tardaría
+    // toda la duración de la canción.
+    unawaited(_player.play());
   }
 
   /// Reproduce una lista de canciones desde un índice.
@@ -111,7 +134,7 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState> {
     if (_player.playing) {
       await _player.pause();
     } else {
-      await _player.play();
+      unawaited(_player.play());
     }
     state = state.copyWith(isPlaying: _player.playing);
   }
@@ -119,7 +142,7 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState> {
   /// Busca a una posición.
   Future<void> seek(Duration position) async {
     await _player.seek(position);
-    // Update position immediately after seek for responsive UI.
+    // Actualiza al instante para que la barra responda sin esperar el tick.
     state = state.copyWith(position: position);
   }
 
@@ -132,12 +155,18 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState> {
 
   /// Inicia el visualizador (llamar desde la pantalla de ondas).
   Future<void> startVisualizer() async {
-    await _native.startVisualizer();
+    try {
+      await _native.startVisualizer();
+    } catch (e) {
+      debugPrint('Visualizador no disponible: $e');
+    }
   }
 
   /// Detiene el visualizador.
   Future<void> stopVisualizer() async {
-    await _native.stopVisualizer();
+    try {
+      await _native.stopVisualizer();
+    } catch (_) {}
   }
 
   /// Stream de datos FFT listo para pintar en `CustomPainter`.
@@ -145,7 +174,9 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState> {
 
   @override
   void dispose() {
-    _positionDebounce?.cancel();
+    for (final s in _subs) {
+      s.cancel();
+    }
     _native.dispose();
     _player.dispose();
     super.dispose();

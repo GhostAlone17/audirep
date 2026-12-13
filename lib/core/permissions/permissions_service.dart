@@ -1,72 +1,66 @@
+import 'package:audi_rep/core/native/audio_native_bridge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 class PermissionsService {
-  /// Solicita permiso de audio/almacenamiento.
-  /// Devuelve true si el permiso fue concedido.
-  Future<bool> requestAudioStoragePermission(BuildContext context) async {
-    // Android 13+ usa READ_MEDIA_AUDIO, anteriores usan READ_EXTERNAL_STORAGE
-    var status = await Permission.audio.status;
+  final AudioNativeBridge _native = AudioNativeBridge();
 
+  /// Android 13+ (API 33) usa READ_MEDIA_AUDIO; anteriores, almacenamiento.
+  /// Se decide por la versión real del sistema: en Android <= 12,
+  /// `Permission.audio` no corresponde a ningún permiso del manifiesto.
+  Future<Permission> _audioPermission() async {
+    final sdk = await _native.getSdkInt();
+    return sdk >= 33 ? Permission.audio : Permission.storage;
+  }
+
+  /// Verifica (sin mostrar diálogos) si ya se concedió el acceso al audio.
+  Future<bool> hasAudioPermission() async {
+    final permission = await _audioPermission();
+    return permission.isGranted;
+  }
+
+  /// Solicita acceso al audio. Devuelve true si quedó concedido.
+  ///
+  /// Si está denegado de forma permanente, ofrece abrir Ajustes y devuelve
+  /// false: al volver de Ajustes la pantalla debe re-verificar con
+  /// [hasAudioPermission] (`openAppSettings` no espera al usuario).
+  Future<bool> requestAudioStoragePermission(BuildContext context) async {
+    final permission = await _audioPermission();
+
+    var status = await permission.status;
     if (status.isGranted) return true;
 
-    if (status.isDenied) {
-      status = await Permission.audio.request();
-      if (status.isGranted) return true;
-    }
+    status = await permission.request();
+    if (status.isGranted) return true;
 
-    // Fallback: intentar permiso de almacenamiento para Android < 13
-    if (status.isPermanentlyDenied) {
-      status = await Permission.storage.status;
-      if (status.isGranted) return true;
-
-      if (status.isDenied) {
-        status = await Permission.storage.request();
-        if (status.isGranted) return true;
-      }
-
-      // Si está permanentemente denegado, mostrar diálogo para ir a ajustes
-      if (status.isPermanentlyDenied && context.mounted) {
-        final result = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('Permiso requerido'),
-            content: const Text(
-              'Para reproducir música necesitamos acceso a tus archivos de audio. '
-              'Por favor, habilita el permiso en Ajustes.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancelar'),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Abrir ajustes'),
-              ),
-            ],
+    if (status.isPermanentlyDenied && context.mounted) {
+      final openSettings = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Permiso requerido'),
+          content: const Text(
+            'Para reproducir música necesitamos acceso a tus archivos de '
+            'audio. Por favor, habilítalo en Ajustes.',
           ),
-        );
-        if (result == true) {
-          await openAppSettings();
-          // Re-verificar después de volver
-          status = await Permission.audio.status;
-          return status.isGranted;
-        }
-      }
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancelar'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Abrir ajustes'),
+            ),
+          ],
+        ),
+      );
+      if (openSettings == true) await openAppSettings();
     }
-
-    return status.isGranted;
+    return false;
   }
 
-  /// Verifica si el permiso de audio ya fue concedido.
-  Future<bool> hasAudioPermission() async {
-    final status = await Permission.audio.status;
-    return status.isGranted;
-  }
-
-  /// Solicita permiso de micrófono (para futuras funciones).
+  /// Micrófono: Android lo exige para el `Visualizer` (captura FFT).
   Future<bool> requestMicrophonePermission(BuildContext context) async {
     var status = await Permission.microphone.status;
     if (status.isGranted) return true;

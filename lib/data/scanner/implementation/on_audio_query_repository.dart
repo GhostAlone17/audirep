@@ -1,4 +1,6 @@
 import 'package:audi_rep/data/local/app_database.dart';
+import 'package:drift/drift.dart' show Value;
+import 'package:on_audio_query/on_audio_query.dart' show OnAudioQuery, SongModel;
 import 'package:audi_rep/data/local/dao/song_dao.dart';
 import 'package:audi_rep/domain/entities/song.dart';
 import 'package:audi_rep/data/scanner/interfaces/song_repository.dart';
@@ -8,14 +10,78 @@ class OnAudioQuerySongRepository implements SongRepository {
 
   OnAudioQuerySongRepository(this._dao, AppDatabase db);
 
+  final OnAudioQuery _query = OnAudioQuery();
+  Future<void>? _syncing;
+
+  /// Reescanea todo el MediaStore y actualiza todos los metadatos.
   @override
   Future<List<Song>> scanFullLibrary() async {
-    return _dao.getAllSongs().then((dt) => dt.map(_toDomain).toList());
+    await _sync(force: true);
+    return getAllSongs();
   }
 
+  /// Solo procesa archivos nuevos, modificados o eliminados.
   @override
   Future<List<Song>> scanIncremental() async {
-    return _dao.getAllSongs().then((dt) => dt.map(_toDomain).toList());
+    await _sync(force: false);
+    return getAllSongs();
+  }
+
+  /// Evita escaneos simultáneos: si hay uno en curso, se espera a ese.
+  Future<void> _sync({required bool force}) {
+    return _syncing ??= _doSync(force).whenComplete(() => _syncing = null);
+  }
+
+  Future<void> _doSync(bool force) async {
+    final deviceSongs = await _query.querySongs();
+    final music = deviceSongs
+        .where((s) => (s.isMusic ?? true) && s.data.isNotEmpty)
+        .toList();
+
+    // Sin permiso (o sin música) el MediaStore devuelve vacío: no borramos
+    // la base de datos, para no perder favoritos ni playlists.
+    if (music.isEmpty) return;
+
+    final stamps = await _dao.getTrackStamps();
+    final deviceIds = <String>{};
+    final changed = <AudioTracksCompanion>[];
+
+    for (final s in music) {
+      final id = s.id.toString();
+      deviceIds.add(id);
+      final modifiedMs = s.dateModified != null ? s.dateModified! * 1000 : null;
+      if (!force && stamps.containsKey(id) && stamps[id] == modifiedMs) {
+        continue;
+      }
+      changed.add(_toCompanion(s, id, modifiedMs));
+    }
+
+    final removed = stamps.keys.where((id) => !deviceIds.contains(id)).toList();
+
+    await _dao.upsertTracks(changed);
+    await _dao.deleteByIds(removed);
+  }
+
+  AudioTracksCompanion _toCompanion(SongModel s, String id, int? modifiedMs) {
+    String clean(String? v, String fallback) {
+      final t = (v ?? '').trim();
+      return (t.isEmpty || t == '<unknown>') ? fallback : t;
+    }
+
+    return AudioTracksCompanion(
+      audioId: Value(id),
+      title: Value(clean(s.title, clean(s.displayNameWOExt, 'Sin título'))),
+      artist: Value(clean(s.artist, 'Artista desconocido')),
+      album: Value(s.album),
+      data: Value(s.data),
+      durationMs: Value(s.duration ?? 0),
+      dateAdded: Value(
+          DateTime.fromMillisecondsSinceEpoch((s.dateAdded ?? 0) * 1000)),
+      size: Value(s.size),
+      dateModified: Value(modifiedMs == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(modifiedMs)),
+    );
   }
 
   @override

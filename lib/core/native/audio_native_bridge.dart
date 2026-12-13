@@ -34,6 +34,15 @@ class AudioNativeBridge {
     );
   }
 
+  /// Versión de Android (API level). 0 si no se pudo obtener.
+  Future<int> getSdkInt() async {
+    try {
+      return await _methodChannel.invokeMethod<int>('getSdkInt') ?? 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
   /// Inicializa el ecualizador nativo para la sesión activa.
   Future<void> initEqualizer() async {
     await _methodChannel.invokeMethod('initEqualizer');

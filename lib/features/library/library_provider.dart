@@ -45,7 +45,8 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
   Future<void> loadFromDatabase() async {
     state = state.copyWith(isScanning: true, error: null);
     try {
-      final songs = await _scanner.scanIncremental();
+      // Solo lectura de la BD local: muestra la lista al instante.
+      final songs = await _repo.getAllSongs();
       final favorites = await _repo.getFavoriteSongs();
       state = state.copyWith(
         songs: songs,
@@ -57,10 +58,14 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
     }
   }
 
-  Future<void> rescanDevice() async {
+  /// Sincroniza con el MediaStore. Por defecto es incremental (rápido);
+  /// con [full] = true reprocesa todos los archivos.
+  Future<void> rescanDevice({bool full = false}) async {
     state = state.copyWith(isScanning: true, error: null);
     try {
-      final songs = await _scanner.scanFullLibrary();
+      final songs = full
+          ? await _scanner.scanFullLibrary()
+          : await _scanner.scanIncremental();
       final favorites = await _repo.getFavoriteSongs();
       state = state.copyWith(
         songs: songs,
@@ -132,6 +137,12 @@ final libraryScanningProvider = Provider<bool>((ref) {
 
 final favoritesProvider = Provider<List<Song>>((ref) {
   return ref.watch(libraryProvider).favorites;
+});
+
+/// Ids de favoritos como Set: consulta O(1) por canción en vez de recorrer
+/// la lista completa en cada fila.
+final favoriteIdsProvider = Provider<Set<String>>((ref) {
+  return ref.watch(favoritesProvider).map((s) => s.id).toSet();
 });
 
 final searchResultsProvider = Provider<List<Song>>((ref) {

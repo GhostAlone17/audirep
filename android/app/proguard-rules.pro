@@ -38,3 +38,6 @@
 -keepattributes *Annotation*
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# Flutter deferred components (Play Core no se incluye): evita fallo de R8
+-dontwarn com.google.android.play.core.**

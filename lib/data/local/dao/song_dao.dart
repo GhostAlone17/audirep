@@ -121,6 +121,55 @@ class SongDao extends DatabaseAccessor<AppDatabase> with _$SongDaoMixin {
     });
   }
 
+  /// Inserta o actualiza SOLO los metadatos del archivo. A diferencia de
+  /// `InsertMode.replace`, conserva `isFavorite`, `playCount` y `lastPlayedAt`.
+  Future<void> upsertTracks(List<AudioTracksCompanion> tracks) async {
+    if (tracks.isEmpty) return;
+    await batch((b) {
+      for (final t in tracks) {
+        b.insert(
+          audioTracks,
+          t,
+          onConflict: DoUpdate(
+            (_) => AudioTracksCompanion(
+              title: t.title,
+              artist: t.artist,
+              album: t.album,
+              data: t.data,
+              durationMs: t.durationMs,
+              dateAdded: t.dateAdded,
+              size: t.size,
+              dateModified: t.dateModified,
+            ),
+          ),
+        );
+      }
+    });
+  }
+
+  /// audioId -> dateModified (ms desde epoch) de todo lo guardado.
+  /// Lee solo dos columnas: es barato incluso con decenas de miles de filas.
+  Future<Map<String, int?>> getTrackStamps() async {
+    final query = selectOnly(audioTracks)
+      ..addColumns([audioTracks.audioId, audioTracks.dateModified]);
+    final rows = await query.get();
+    return {
+      for (final r in rows)
+        r.read(audioTracks.audioId)!:
+            r.read(audioTracks.dateModified)?.millisecondsSinceEpoch,
+    };
+  }
+
+  /// Elimina canciones por id, en bloques (límite de variables de SQLite).
+  Future<void> deleteByIds(List<String> ids) async {
+    const chunk = 500;
+    for (var i = 0; i < ids.length; i += chunk) {
+      final end = (i + chunk < ids.length) ? i + chunk : ids.length;
+      final part = ids.sublist(i, end);
+      await (delete(audioTracks)..where((t) => t.audioId.isIn(part))).go();
+    }
+  }
+
   Future<bool> exists(String audioId) async {
     final result = await (select(audioTracks)
           ..where((t) => t.audioId.equals(audioId)))

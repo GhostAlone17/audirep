@@ -36,10 +36,11 @@ class LibraryScreen extends ConsumerStatefulWidget {
 }
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late TabController _tabController;
   int _selectedIndex = 0;
   bool _initialScanDone = false;
+  bool _scanInProgress = false;
   SortOrder _sortOrder = SortOrder.titleAsc;
   bool _isGridView = false;
 
@@ -47,20 +48,36 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 5, vsync: this);
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _autoScan());
   }
 
+  /// Si el usuario concede el permiso desde Ajustes del sistema, al volver
+  /// a la app se escanea automáticamente (sin volver a mostrar diálogos).
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    if (_initialScanDone || _scanInProgress) return;
+    ref.read(permissionsServiceProvider).hasAudioPermission().then((granted) {
+      if (granted && mounted) _autoScan();
+    });
+  }
+
   Future<void> _autoScan() async {
-    if (_initialScanDone) return;
-    _initialScanDone = true;
+    if (_initialScanDone || _scanInProgress) return;
+    _scanInProgress = true;
+    try {
+      final permissions = ref.read(permissionsServiceProvider);
+      final granted = await permissions.requestAudioStoragePermission(context);
+      if (!granted || !mounted) return;
+      _initialScanDone = true;
 
-    final permissions = ref.read(permissionsServiceProvider);
-    final granted = await permissions.requestAudioStoragePermission(context);
-    if (!granted || !mounted) return;
-
-    final notifier = ref.read(libraryProvider.notifier);
-    await notifier.loadFromDatabase();
-    if (mounted) await notifier.rescanDevice();
+      final notifier = ref.read(libraryProvider.notifier);
+      await notifier.loadFromDatabase(); // lista guardada: instantánea
+      if (mounted) await notifier.rescanDevice(); // sincroniza cambios
+    } finally {
+      _scanInProgress = false;
+    }
   }
 
   List<Song> _sortSongs(List<Song> songs) {
@@ -101,6 +118,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _tabController.dispose();
     super.dispose();
   }
@@ -676,7 +694,7 @@ class _SongsTab extends ConsumerWidget {
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 80),
       itemCount: songs.length,
-      itemExtent: 76, // Fixed height for performance (52px art + 12px padding * 2)
+      itemExtent: 84, // 52 (carátula) + 12*2 (padding) + 8 (margen inferior)
       itemBuilder: (context, index) {
         final song = songs[index];
         return _SongTile(
@@ -723,8 +741,9 @@ class _SongTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final favorites = ref.watch(favoritesProvider);
-    final isFavorite = favorites.any((f) => f.id == song.id);
+    final isFavorite = ref.watch(
+      favoriteIdsProvider.select((ids) => ids.contains(song.id)),
+    );
 
     return GestureDetector(
       onTap: onTap,
@@ -823,8 +842,9 @@ class _SongGridTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final favorites = ref.watch(favoritesProvider);
-    final isFavorite = favorites.any((f) => f.id == song.id);
+    final isFavorite = ref.watch(
+      favoriteIdsProvider.select((ids) => ids.contains(song.id)),
+    );
 
     return GestureDetector(
       onTap: onTap,

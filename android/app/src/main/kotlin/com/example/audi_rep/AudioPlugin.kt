@@ -4,6 +4,7 @@ import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import android.media.audiofx.Visualizer
 import android.media.audiofx.Virtualizer
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import io.flutter.plugin.common.BinaryMessenger
@@ -34,9 +35,16 @@ class AudioPlugin(private val binaryMessenger: BinaryMessenger) {
     init {
         methodChannel.setMethodCallHandler { call, result ->
             when (call.method) {
+                "getSdkInt" -> result.success(Build.VERSION.SDK_INT)
                 "setAudioSessionId" -> {
-                    audioSessionId = call.argument<Int>("sessionId") ?: 0
-                    initAudioEffects()
+                    val newId = call.argument<Int>("sessionId") ?: 0
+                    if (newId != audioSessionId || equalizer == null) {
+                        audioSessionId = newId
+                        initAudioEffects()
+                    }
+                    // Si la pantalla del visualizador ya estaba escuchando
+                    // (la sesión llegó después), arranca la captura ahora.
+                    if (eventSink != null) startVisualizerCapture()
                     result.success(null)
                 }
                 "initEqualizer" -> {
@@ -97,31 +105,56 @@ class AudioPlugin(private val binaryMessenger: BinaryMessenger) {
         })
     }
 
+    private fun releaseEffects() {
+        try { equalizer?.release() } catch (e: Exception) {}
+        try { bassBoost?.release() } catch (e: Exception) {}
+        try { virtualizer?.release() } catch (e: Exception) {}
+        equalizer = null
+        bassBoost = null
+        virtualizer = null
+    }
+
     private fun initAudioEffects() {
         if (audioSessionId == 0) return
+        // Libera los efectos anteriores: cada Equalizer/BassBoost/Virtualizer
+        // es un recurso nativo y se filtraba uno por canción.
+        releaseEffects()
         initEqualizerEffect()
         initBassBoost()
         initVirtualizer()
     }
 
+    // Algunos dispositivos no soportan ciertos efectos y lanzan excepciones
+    // (UnsupportedOperationException, RuntimeException): no deben cerrar la app.
     private fun initEqualizerEffect() {
-        equalizer = Equalizer(0, audioSessionId)
-        equalizer?.enabled = true
+        if (equalizer != null || audioSessionId == 0) return
+        try {
+            equalizer = Equalizer(0, audioSessionId).also { it.enabled = true }
+        } catch (e: Exception) {
+            equalizer = null
+        }
     }
 
     private fun initBassBoost() {
-        bassBoost = BassBoost(0, audioSessionId)
+        try { bassBoost = BassBoost(0, audioSessionId) } catch (e: Exception) { bassBoost = null }
     }
 
     private fun initVirtualizer() {
-        virtualizer = Virtualizer(0, audioSessionId)
+        try { virtualizer = Virtualizer(0, audioSessionId) } catch (e: Exception) { virtualizer = null }
     }
 
     private fun startVisualizerCapture() {
         if (audioSessionId == 0) return
         stopVisualizerCapture()
 
-        visualizer = Visualizer(audioSessionId)
+        // Visualizer exige el permiso RECORD_AUDIO: sin él lanza
+        // SecurityException/RuntimeException. Se captura para no cerrar la app.
+        try {
+            visualizer = Visualizer(audioSessionId)
+        } catch (e: Exception) {
+            visualizer = null
+            return
+        }
         // Tamaño máximo de captura para buena resolución de FFT
         val maxSize = Visualizer.getCaptureSizeRange()[1]
         visualizer?.captureSize = maxSize
@@ -151,12 +184,19 @@ class AudioPlugin(private val binaryMessenger: BinaryMessenger) {
             true   // fft
         )
 
-        visualizer?.enabled = true
+        try {
+            visualizer?.enabled = true
+        } catch (e: Exception) {
+            stopVisualizerCapture()
+        }
     }
 
     private fun stopVisualizerCapture() {
-        visualizer?.enabled = false
-        visualizer?.release()
+        try {
+            visualizer?.enabled = false
+            visualizer?.release()
+        } catch (e: Exception) {
+        }
         visualizer = null
     }
 
@@ -193,12 +233,7 @@ class AudioPlugin(private val binaryMessenger: BinaryMessenger) {
 
     fun dispose() {
         stopVisualizerCapture()
-        equalizer?.release()
-        bassBoost?.release()
-        virtualizer?.release()
-        equalizer = null
-        bassBoost = null
-        virtualizer = null
+        releaseEffects()
         eventSink = null
     }
 }

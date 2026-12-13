@@ -1,3 +1,4 @@
+import 'package:audi_rep/core/permissions/permissions_service.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/domain/entities/song.dart';
 import 'package:audi_rep/features/player/audio_player_service.dart';
@@ -38,7 +39,33 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    // El Visualizer de Android requiere RECORD_AUDIO. Sin permiso la pantalla
+    // sigue funcionando (barras en reposo), solo que sin datos de audio.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final granted = await ref
+          .read(permissionsServiceProvider)
+          .requestMicrophonePermission(context);
+      if (granted && mounted) {
+        await ref.read(audioPlayerServiceProvider.notifier).startVisualizer();
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    // Avisa si la canción no se pudo reproducir (archivo borrado, etc.).
+    ref.listen<String?>(
+      audioPlayerServiceProvider.select((s) => s.errorMessage),
+      (prev, next) {
+        if (next != null) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(next)));
+        }
+      },
+    );
+
     // Use select to only rebuild when isPlaying changes (not on every position tick).
     final isPlaying = ref.watch(
       audioPlayerServiceProvider.select((s) => s.isPlaying),

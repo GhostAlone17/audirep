@@ -80,8 +80,9 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
   @override
   Widget build(BuildContext context) {
     final song = widget.song;
-    final favorites = ref.watch(favoritesProvider);
-    final isFavorite = favorites.any((f) => f.id == song.id);
+    final isFavorite = ref.watch(
+      favoriteIdsProvider.select((ids) => ids.contains(song.id)),
+    );
     final playerState = ref.watch(audioPlayerServiceProvider);
     final isCurrentSong = playerState.currentSong?.id == song.id;
 

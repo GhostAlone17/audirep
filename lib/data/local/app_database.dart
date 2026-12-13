@@ -13,7 +13,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -21,7 +21,23 @@ class AppDatabase extends _$AppDatabase {
           await m.createAll();
         },
         onUpgrade: (m, from, to) async {
-          // Future migrations here
+          // v1 -> v2: favoritos, conteo de reproducciones y playlists.
+          // Cada paso va en try/catch porque las instalaciones hechas con
+          // builds intermedios ya pueden tener parte del esquema.
+          if (from < 2) {
+            Future<void> safe(Future<void> Function() step) async {
+              try {
+                await step();
+              } catch (_) {}
+            }
+
+            await safe(() => m.addColumn(audioTracks, audioTracks.isFavorite));
+            await safe(() => m.addColumn(audioTracks, audioTracks.playCount));
+            await safe(
+                () => m.addColumn(audioTracks, audioTracks.lastPlayedAt));
+            await safe(() => m.createTable(playlists));
+            await safe(() => m.createTable(playlistSongs));
+          }
         },
       );
 }
@@ -30,6 +46,12 @@ LazyDatabase _openConnection() {
   return LazyDatabase(() async {
     final dbFolder = await getApplicationDocumentsDirectory();
     final file = File(p.join(dbFolder.path, 'audi_rep.db'));
-    return NativeDatabase(file);
+    return NativeDatabase.createInBackground(
+      file,
+      setup: (db) {
+        db.execute('PRAGMA journal_mode=WAL;');
+        db.execute('PRAGMA synchronous=NORMAL;');
+      },
+    );
   });
 }
