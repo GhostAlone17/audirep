@@ -1,0 +1,28 @@
+import 'dart:ui';
+
+/// Interfaz común para cada estilo de onda del visualizador.
+///
+/// Un estilo = una clase. Para añadir un diseño nuevo:
+/// 1. Crear una clase que implemente `VisualizerStyle`.
+/// 2. Implementar [paint].
+/// 3. Registrarla en el selector de estilos.
+abstract class VisualizerStyle {
+  /// Nombre legible del estilo (se muestra en el selector).
+  String get name;
+
+  /// Dibuja el estilo en el canvas.
+  ///
+  /// [data] contiene 32-64 valores normalizados (0.0 - 1.0) provenientes del FFT.
+  void paint(Canvas canvas, Size size, List<double> data);
+}
+
+/// Datos normalizados del visualizador (enviados desde Kotlin vía EventChannel).
+class VisualizerData {
+  final List<double> bands; // valores entre 0.0 y 1.0
+  final double bass; // energía de graves (0.0 - 1.0)
+
+  const VisualizerData({
+    required this.bands,
+    required this.bass,
+  });
+}

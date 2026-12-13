@@ -1,0 +1,68 @@
+name: audi_rep
+description: Reproductor de música móvil moderno y simple (Flutter + Dart).
+publish_to: 'none'
+
+version: 0.1.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+  flutter: '>=3.19.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # UI y animaciones
+  cupertino_icons: ^1.0.6
+  animate_do: ^3.3.4
+
+  # Estado
+  flutter_riverpod: ^2.5.1
+
+  # Reproducción y segundo plano
+  just_audio: ^0.9.38
+  audio_service: ^0.18.13
+  audio_session: ^0.1.16+1
+
+  # Escaneo de biblioteca (MediaStore) — aislado detrás de interfaz propia
+  on_audio_query: ^5.1.0
+
+  # Base de datos local
+  drift: ^2.19.0
+  sqlite3_flutter_libs: ^0.5.16
+  path_provider: ^2.1.2
+  path: ^1.9.0
+
+  # Caché de imágenes (carátulas)
+  cached_network_image: ^3.3.1
+  flutter_cache_manager: ^3.3.1
+
+  # Pantalla encendida (visualizador)
+  wakelock_plus: ^1.4.0
+
+  # Utilidades
+  uuid: ^4.3.3
+  intl: ^0.19.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+  drift_dev: ^2.19.0
+  build_runner: ^2.4.11
+  flutter_launcher_icons: ^0.13.1
+  flutter_native_splash: ^2.4.1
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/audio/example.mp3
+    - assets/images/default_album_art.png
+    - assets/images/icon.png
+    - assets/images/icon_foreground.png
+    - assets/images/splash.png
+
+  # Íconos y splash se configuran con flutter_launcher_icons / flutter_native_splash
+  # assets:
+  #   - images/default_album_art.png

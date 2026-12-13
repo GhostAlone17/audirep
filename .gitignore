@@ -1,0 +1,42 @@
+# Flutter / Dart
+.build/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+pubspec.lock
+
+# Android
+android/app/key.properties
+android/key.properties
+android/local.properties
+android/app/src/main/kotlin/**/GeneratedPluginRegistrant.kt
+
+# iOS
+ios/.symlinks
+ios/Flutter/App.framework
+ios/Flutter/Flutter.podfile
+ios/Flutter/Generated.xcconfig
+ios/Flutter/Flutter.app.dSYM
+ios/Flutter/Release.xcconfig
+
+# IDE
+.idea/
+.vscode/
+*.iml
+*.iws
+
+# macOS
+.DS_Store
+
+# Builds
+*.apk
+*.aab
+
+# Keystore (NUNCA subir a Git)
+*.jks
+*.keystore
+android/key.properties
+
+# Archivos generados por Drift
+*.g.dart

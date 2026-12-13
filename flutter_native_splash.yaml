@@ -1,0 +1,6 @@
+color: "#0A0A0A"
+image: assets/images/splash.png
+android_12:
+  color: "#0A0A0A"
+  image: assets/images/splash.png
+  android_12_image: assets/images/splash.png
