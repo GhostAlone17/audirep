@@ -142,6 +142,35 @@ class SongDao extends DatabaseAccessor<AppDatabase> with _$SongDaoMixin {
         .get();
   }
 
+  /// Returns playlists with their song count in a single query (avoids N+1).
+  Future<List<({Playlist playlist, int songCount})>>
+      getAllPlaylistsWithCount() async {
+    // Single query: playlists LEFT JOIN playlist_songs GROUP BY playlist.id
+    final query = customSelect(
+      '''
+      SELECT p.*, COUNT(ps.audio_id) as song_count
+      FROM playlists p
+      LEFT JOIN playlist_songs ps ON p.id = ps.playlist_id
+      GROUP BY p.id
+      ORDER BY p.updated_at DESC
+      ''',
+      readsFrom: {playlists, playlistSongs},
+    );
+
+    final rows = await query.get();
+    return rows.map((row) {
+      final playlist = Playlist(
+        id: row.read<int>('id'),
+        name: row.read<String>('name'),
+        description: row.readNullable<String>('description'),
+        createdAt: row.read<DateTime>('created_at'),
+        updatedAt: row.read<DateTime>('updated_at'),
+      );
+      final count = row.read<int>('song_count');
+      return (playlist: playlist, songCount: count);
+    }).toList();
+  }
+
   Future<Playlist?> getPlaylistById(int id) {
     return (select(playlists)..where((t) => t.id.equals(id)))
         .getSingleOrNull();

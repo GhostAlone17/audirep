@@ -67,13 +67,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     final sorted = List<Song>.from(songs);
     switch (_sortOrder) {
       case SortOrder.titleAsc:
-        sorted.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+        sorted.sort((a, b) => a.titleLower.compareTo(b.titleLower));
       case SortOrder.titleDesc:
-        sorted.sort((a, b) => b.title.toLowerCase().compareTo(a.title.toLowerCase()));
+        sorted.sort((a, b) => b.titleLower.compareTo(a.titleLower));
       case SortOrder.artistAsc:
-        sorted.sort((a, b) => a.artist.toLowerCase().compareTo(b.artist.toLowerCase()));
+        sorted.sort((a, b) => a.artistLower.compareTo(b.artistLower));
       case SortOrder.artistDesc:
-        sorted.sort((a, b) => b.artist.toLowerCase().compareTo(a.artist.toLowerCase()));
+        sorted.sort((a, b) => b.artistLower.compareTo(a.artistLower));
       case SortOrder.dateNewest:
         sorted.sort((a, b) => b.dateAdded.compareTo(a.dateAdded));
       case SortOrder.dateOldest:
@@ -676,6 +676,7 @@ class _SongsTab extends ConsumerWidget {
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 80),
       itemCount: songs.length,
+      itemExtent: 76, // Fixed height for performance (52px art + 12px padding * 2)
       itemBuilder: (context, index) {
         final song = songs[index];
         return _SongTile(

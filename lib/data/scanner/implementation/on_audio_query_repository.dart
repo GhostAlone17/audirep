@@ -90,20 +90,16 @@ class OnAudioQuerySongRepository implements SongRepository {
 
   @override
   Future<List<PlaylistInfo>> getAllPlaylists() async {
-    final playlists = await _dao.getAllPlaylists();
-    final result = <PlaylistInfo>[];
-    for (final p in playlists) {
-      final count = await _dao.getPlaylistSongCount(p.id);
-      result.add(PlaylistInfo(
-        id: p.id,
-        name: p.name,
-        description: p.description,
-        createdAt: p.createdAt,
-        updatedAt: p.updatedAt,
-        songCount: count,
-      ));
-    }
-    return result;
+    final rows = await _dao.getAllPlaylistsWithCount();
+    return rows.map((r) => PlaylistInfo(
+          id: r.playlist.id,
+          name: r.playlist.name,
+          description: r.playlist.description,
+          createdAt: r.playlist.createdAt,
+          updatedAt: r.playlist.updatedAt,
+          songCount: r.songCount,
+        ))
+        .toList();
   }
 
   @override

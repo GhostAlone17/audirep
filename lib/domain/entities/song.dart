@@ -10,7 +10,12 @@ class Song {
   final DateTime dateAdded;
   final int trackNumber;
 
-  const Song({
+  // Precalculated lowercase fields for efficient sorting (computed once).
+  late final String titleLower = title.toLowerCase();
+  late final String artistLower = artist.toLowerCase();
+  late final String albumLower = (album ?? '').toLowerCase();
+
+  Song({
     required this.id,
     required this.title,
     required this.artist,

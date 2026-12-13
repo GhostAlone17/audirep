@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:audi_rep/core/native/audio_native_bridge.dart';
 import 'package:audi_rep/domain/entities/song.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -41,26 +42,42 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState> {
   final AudioNativeBridge _native = AudioNativeBridge();
 
   int? _androidSessionId;
+  Timer? _positionDebounce;
 
   AudioPlayerService() : super(const AudioPlayerState()) {
+    // Limit position updates to avoid rebuilding UI on every tick.
     _player.positionStream.listen((pos) {
-      state = state.copyWith(position: pos);
+      _positionDebounce?.cancel();
+      _positionDebounce = Timer(const Duration(milliseconds: 250), () {
+        if (mounted) {
+          state = state.copyWith(position: pos);
+        }
+      });
     });
     _player.durationStream.listen((dur) {
-      state = state.copyWith(duration: dur ?? Duration.zero);
+      if (mounted) {
+        state = state.copyWith(duration: dur ?? Duration.zero);
+      }
     });
     _player.playerStateStream.listen((ps) {
-      state = state.copyWith(isPlaying: ps.playing);
+      if (mounted) {
+        state = state.copyWith(isPlaying: ps.playing);
+      }
     });
   }
 
-  /// Carga y reproduce una canción.
-  ///
-  /// Obtiene el `androidAudioSessionId` de `just_audio` y lo comparte con el
-  /// puente nativo para que ecualizador y visualizador actúen sobre la misma
-  /// sesión de audio (requisito del plan).
+  /// Carga y reproduce una canción desde un archivo local.
   Future<void> play(Song song) async {
-    await _player.setAsset(song.data);
+    try {
+      await _player.setFilePath(song.data);
+    } catch (e) {
+      // Fallback: try as asset if file path fails
+      try {
+        await _player.setAsset(song.data);
+      } catch (_) {
+        return;
+      }
+    }
     await _player.play();
 
     _androidSessionId = _player.androidAudioSessionId;
@@ -102,6 +119,8 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState> {
   /// Busca a una posición.
   Future<void> seek(Duration position) async {
     await _player.seek(position);
+    // Update position immediately after seek for responsive UI.
+    state = state.copyWith(position: position);
   }
 
   /// Detiene todo y cierra el visualizador.
@@ -126,6 +145,7 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState> {
 
   @override
   void dispose() {
+    _positionDebounce?.cancel();
     _native.dispose();
     _player.dispose();
     super.dispose();

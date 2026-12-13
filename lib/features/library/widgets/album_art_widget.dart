@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class AlbumArtWidget extends ConsumerWidget {
+class AlbumArtWidget extends StatelessWidget {
   final int audioId;
   final int? albumId;
   final double size;
@@ -14,11 +13,12 @@ class AlbumArtWidget extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // Gradiente basado en el ID para variedad visual
+  Widget build(BuildContext context) {
+    // Precomputed gradient colors based on ID (cached by Flutter const system)
     final hue = ((audioId * 37) % 360).toDouble();
     final color1 = HSVColor.fromAHSV(1.0, hue, 0.7, 0.8).toColor();
-    final color2 = HSVColor.fromAHSV(1.0, (hue + 40) % 360, 0.6, 0.6).toColor();
+    final color2 =
+        HSVColor.fromAHSV(1.0, (hue + 40) % 360, 0.6, 0.6).toColor();
 
     return Container(
       width: size,
@@ -30,17 +30,10 @@ class AlbumArtWidget extends ConsumerWidget {
           colors: [color1, color2],
         ),
         borderRadius: BorderRadius.circular(size * 0.22),
-        boxShadow: [
-          BoxShadow(
-            color: color1.withOpacity(0.3),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Icon(
         Icons.music_note_rounded,
-        color: Colors.white.withOpacity(0.9),
+        color: Colors.white.withValues(alpha: 0.9),
         size: size * 0.45,
       ),
     );

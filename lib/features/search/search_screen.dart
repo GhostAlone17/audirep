@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/domain/entities/song.dart';
 import 'package:audi_rep/features/library/library_provider.dart';
@@ -22,6 +23,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   int? _minDuration; // seconds
   int? _maxDuration; // seconds
   bool _showFilters = false;
+  Timer? _debounce;
 
   final List<Map<String, String>> _searchFields = [
     {'value': 'all', 'label': 'Todo'},
@@ -39,8 +41,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _onSearchChanged(String value) {
+    setState(() {});
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 300), () {
+      if (mounted) _performSearch();
+    });
   }
 
   void _performSearch() {
@@ -156,7 +167,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           ),
                         ),
                         onSubmitted: (_) => _performSearch(),
-                        onChanged: (_) => setState(() {}),
+                        onChanged: _onSearchChanged,
                       ),
                     ),
                   ),
