@@ -1,4 +1,3 @@
-import 'package:audi_rep/core/providers/theme_provider.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/features/settings/playback_settings_section.dart';
 import 'package:audi_rep/features/settings/sleep_timer_service.dart';
@@ -16,7 +15,6 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
-    final themeMode = ref.watch(themeModeProvider);
     final sleepTimer = ref.watch(sleepTimerProvider);
 
     return Scaffold(
@@ -67,12 +65,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     icon: Icons.dark_mode_rounded,
                     iconColor: AppTheme.primary,
                     title: 'Tema oscuro',
-                    subtitle: 'Interfaz oscura (recomendado)',
-                    trailing: Switch(
-                      value: themeMode == ThemeMode.dark,
-                      onChanged: (_) =>
-                          ref.read(themeModeProvider.notifier).toggle(),
-                      activeColor: AppTheme.primary,
+                    subtitle: 'AudiRep usa siempre la interfaz oscura',
+                    trailing: const Icon(
+                      Icons.check_circle_rounded,
+                      color: AppTheme.primary,
                     ),
                   ),
                 ],

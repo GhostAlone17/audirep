@@ -74,6 +74,9 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
       audioPlayerServiceProvider.select((s) => s.currentSong),
     );
     final song = currentSong ?? widget.song;
+    final hasNext = ref.watch(
+      audioPlayerServiceProvider.select((s) => s.hasNext),
+    );
 
     return Scaffold(
       backgroundColor: AppTheme.bgDark,
@@ -89,7 +92,11 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
               children: [
                 _buildHeader(context, song),
                 const Spacer(),
-                _buildBottomControls(isPlaying: isPlaying),
+                _buildBottomControls(
+                  isPlaying: isPlaying,
+                  hasNext: hasNext,
+                  song: song,
+                ),
               ],
             ),
           ),
@@ -119,19 +126,29 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
       child: Row(
         children: [
-          GestureDetector(
-            onTap: () => Navigator.of(context).pop(),
-            child: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Icon(
-                Icons.arrow_back_rounded,
-                color: Colors.white,
-                size: 20,
+          Tooltip(
+            message: 'Volver',
+            child: InkResponse(
+              onTap: () => Navigator.of(context).pop(),
+              radius: 24,
+              child: SizedBox(
+                width: 48,
+                height: 48,
+                child: Center(
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.3),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.arrow_back_rounded,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -177,7 +194,11 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
     );
   }
 
-  Widget _buildBottomControls({required bool isPlaying}) {
+  Widget _buildBottomControls({
+    required bool isPlaying,
+    required bool hasNext,
+    required Song song,
+  }) {
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
       decoration: BoxDecoration(
@@ -195,7 +216,7 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
         children: [
           // Song info (static - no rebuild on position change)
           Text(
-            widget.song.title,
+            song.title,
             textAlign: TextAlign.center,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -208,7 +229,7 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            widget.song.artist,
+            song.artist,
             textAlign: TextAlign.center,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -223,71 +244,76 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
           const _ProgressBar(),
           const SizedBox(height: 24),
 
-          _buildMainControls(isPlaying),
+          _buildMainControls(isPlaying, hasNext),
         ],
       ),
     );
   }
 
-  Widget _buildMainControls(bool isPlaying) {
+  Widget _buildMainControls(bool isPlaying, bool hasNext) {
+    final player = ref.read(audioPlayerServiceProvider.notifier);
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         _ControlButton(
-          icon: Icons.shuffle_rounded,
-          onTap: () {},
-          size: 28,
-        ),
-        const SizedBox(width: 24),
-        _ControlButton(
           icon: Icons.skip_previous_rounded,
-          onTap: () => ref.read(audioPlayerServiceProvider.notifier).previous(),
+          tooltip: 'Anterior',
+          onTap: player.previous,
           size: 36,
         ),
-        const SizedBox(width: 24),
-        GestureDetector(
-          onTap: () => ref.read(audioPlayerServiceProvider.notifier).toggle(),
-          child: Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(
-              color: AppTheme.primary,
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: AppTheme.primary.withValues(alpha: 0.4),
-                  blurRadius: 20,
-                  spreadRadius: 2,
-                ),
-              ],
-            ),
-            child: Icon(
-              isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-              color: Colors.white,
-              size: 36,
+        const SizedBox(width: 32),
+        Tooltip(
+          message: isPlaying ? 'Pausar' : 'Reproducir',
+          child: GestureDetector(
+            onTap: player.toggle,
+            child: Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: AppTheme.primary,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: AppTheme.primary.withValues(alpha: 0.4),
+                    blurRadius: 20,
+                    spreadRadius: 2,
+                  ),
+                ],
+              ),
+              child: Icon(
+                isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                color: Colors.white,
+                size: 36,
+              ),
             ),
           ),
         ),
-        const SizedBox(width: 24),
+        const SizedBox(width: 32),
         _ControlButton(
           icon: Icons.skip_next_rounded,
-          onTap: () => ref.read(audioPlayerServiceProvider.notifier).next(),
+          tooltip: 'Siguiente',
+          // Deshabilitado en la última canción de la cola.
+          onTap: hasNext ? player.next : null,
           size: 36,
-        ),
-        const SizedBox(width: 24),
-        _ControlButton(
-          icon: Icons.repeat_rounded,
-          onTap: () {},
-          size: 28,
         ),
       ],
     );
   }
 }
 
-/// Isolated progress bar widget - only rebuilds when position/duration change.
-class _ProgressBar extends ConsumerWidget {
+/// Barra de progreso aislada: solo ella se reconstruye con la posición.
+///
+/// Mientras el usuario arrastra, muestra el valor del arrastre y hace UN solo
+/// `seek` al soltar (antes hacía un seek por cada movimiento del dedo).
+class _ProgressBar extends ConsumerStatefulWidget {
   const _ProgressBar();
+
+  @override
+  ConsumerState<_ProgressBar> createState() => _ProgressBarState();
+}
+
+class _ProgressBarState extends ConsumerState<_ProgressBar> {
+  double? _dragValue; // 0..1 mientras se arrastra
 
   String _formatDuration(Duration d) {
     final minutes = d.inMinutes;
@@ -296,7 +322,7 @@ class _ProgressBar extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final position = ref.watch(
       audioPlayerServiceProvider.select((s) => s.position),
     );
@@ -307,6 +333,10 @@ class _ProgressBar extends ConsumerWidget {
     final progress = duration.inMilliseconds > 0
         ? position.inMilliseconds / duration.inMilliseconds
         : 0.0;
+    final value = (_dragValue ?? progress).clamp(0.0, 1.0);
+    final shownPosition = _dragValue != null
+        ? Duration(milliseconds: (value * duration.inMilliseconds).round())
+        : position;
 
     return Column(
       children: [
@@ -314,21 +344,27 @@ class _ProgressBar extends ConsumerWidget {
           data: SliderThemeData(
             trackHeight: 4,
             thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-            overlayShape:
-                const RoundSliderOverlayShape(overlayRadius: 14),
+            overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
             activeTrackColor: AppTheme.primary,
             inactiveTrackColor: Colors.white24,
             thumbColor: AppTheme.primary,
             overlayColor: AppTheme.primary.withValues(alpha: 0.2),
           ),
           child: Slider(
-            value: progress.clamp(0.0, 1.0),
-            onChanged: (v) {
-              ref.read(audioPlayerServiceProvider.notifier).seek(
+            value: value,
+            semanticFormatterCallback: (v) => _formatDuration(
+              Duration(milliseconds: (v * duration.inMilliseconds).round()),
+            ),
+            onChanged: duration == Duration.zero
+                ? null
+                : (v) => setState(() => _dragValue = v),
+            onChangeEnd: (v) async {
+              await ref.read(audioPlayerServiceProvider.notifier).seek(
                     Duration(
-                        milliseconds:
-                            (v * duration.inMilliseconds).round()),
+                      milliseconds: (v * duration.inMilliseconds).round(),
+                    ),
                   );
+              if (mounted) setState(() => _dragValue = null);
             },
           ),
         ),
@@ -338,18 +374,12 @@ class _ProgressBar extends ConsumerWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                _formatDuration(position),
-                style: const TextStyle(
-                  color: Colors.white70,
-                  fontSize: 12,
-                ),
+                _formatDuration(shownPosition),
+                style: const TextStyle(color: Colors.white70, fontSize: 12),
               ),
               Text(
                 _formatDuration(duration),
-                style: const TextStyle(
-                  color: Colors.white70,
-                  fontSize: 12,
-                ),
+                style: const TextStyle(color: Colors.white70, fontSize: 12),
               ),
             ],
           ),
@@ -359,30 +389,42 @@ class _ProgressBar extends ConsumerWidget {
   }
 }
 
-/// Botón de control redondo.
+/// Botón de control redondo (mínimo 48x48). Con [onTap] nulo se ve apagado
+/// y no responde.
 class _ControlButton extends StatelessWidget {
   final IconData icon;
-  final VoidCallback onTap;
+  final String tooltip;
+  final VoidCallback? onTap;
   final double size;
 
   const _ControlButton({
     required this.icon,
+    required this.tooltip,
     required this.onTap,
     this.size = 32,
   });
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: size + 16,
-        height: size + 16,
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.1),
-          shape: BoxShape.circle,
+    final enabled = onTap != null;
+    return Tooltip(
+      message: tooltip,
+      child: InkResponse(
+        onTap: onTap,
+        radius: (size + 16) / 2,
+        child: Container(
+          width: size + 16,
+          height: size + 16,
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: enabled ? 0.1 : 0.04),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(
+            icon,
+            color: enabled ? Colors.white : Colors.white30,
+            size: size,
+          ),
         ),
-        child: Icon(icon, color: Colors.white, size: size),
       ),
     );
   }

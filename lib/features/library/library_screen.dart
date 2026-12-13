@@ -7,6 +7,7 @@ import 'package:audi_rep/features/library/library_provider.dart';
 import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
 import 'package:audi_rep/features/library/widgets/song_detail_sheet.dart';
 import 'package:audi_rep/features/player/audio_player_service.dart';
+import 'package:audi_rep/features/player/widgets/mini_player.dart';
 import 'package:audi_rep/features/playlists/playlists_screen.dart';
 import 'package:audi_rep/features/search/search_screen.dart';
 import 'package:audi_rep/features/settings/settings_screen.dart';
@@ -38,9 +39,11 @@ class LibraryScreen extends ConsumerStatefulWidget {
 class _LibraryScreenState extends ConsumerState<LibraryScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late TabController _tabController;
-  int _selectedIndex = 0;
   bool _initialScanDone = false;
   bool _scanInProgress = false;
+
+  /// null = aún preguntando; true/false = resultado del permiso de audio.
+  bool? _permissionGranted;
   SortOrder _sortOrder = SortOrder.titleAsc;
   bool _isGridView = false;
 
@@ -67,9 +70,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     if (_initialScanDone || _scanInProgress) return;
     _scanInProgress = true;
     try {
-      final permissions = ref.read(permissionsServiceProvider);
-      final granted = await permissions.requestAudioStoragePermission(context);
-      if (!granted || !mounted) return;
+      var granted = false;
+      try {
+        granted = await ref
+            .read(permissionsServiceProvider)
+            .requestAudioStoragePermission(context);
+      } catch (_) {
+        granted = false; // plugin no disponible (p. ej. en pruebas)
+      }
+      if (!mounted) return;
+      setState(() => _permissionGranted = granted);
+      if (!granted) return;
       _initialScanDone = true;
 
       final notifier = ref.read(libraryProvider.notifier);
@@ -166,13 +177,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
                   ),
                 ),
                 const SizedBox(height: 4),
-                const Text(
-                  'Biblioteca',
-                  style: TextStyle(
-                    color: AppTheme.textPrimary,
-                    fontSize: 28,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -1,
+                const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Biblioteca',
+                    style: TextStyle(
+                      color: AppTheme.textPrimary,
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -1,
+                    ),
                   ),
                 ),
               ],
@@ -181,26 +196,29 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
           // Search
           _HeaderButton(
             icon: Icons.search_rounded,
+            tooltip: 'Buscar',
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const SearchScreen()),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 2),
           // Favorites shortcut
           _HeaderButton(
             icon: Icons.favorite_rounded,
+            tooltip: 'Favoritos',
             color: favorites.isNotEmpty ? Colors.redAccent : AppTheme.textSecondary,
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const FavoritesScreen()),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 2),
           // Sort
           _HeaderButton(
             icon: Icons.sort_rounded,
+            tooltip: 'Ordenar y vista',
             onTap: _showSortMenu,
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 2),
           // Scan indicator / refresh
           if (isScanning)
             const SizedBox(
@@ -217,6 +235,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
           else
             _HeaderButton(
               icon: Icons.refresh_rounded,
+              tooltip: 'Buscar música nueva',
               onTap: () =>
                   ref.read(libraryProvider.notifier).rescanDevice(),
             ),
@@ -267,7 +286,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     }
 
     if (songs.isEmpty) {
-      return isScanning ? _buildScanningState() : _buildEmptyState();
+      if (_permissionGranted == false) return _buildPermissionState();
+      return (isScanning || _permissionGranted == null)
+          ? _buildScanningState()
+          : _buildEmptyState();
     }
 
     return TabBarView(
@@ -565,51 +587,121 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     );
   }
 
-  // ────────────────────────── Bottom Nav ──────────────────────────
-
-  Widget _buildBottomNav() {
-    return Container(
-      decoration: const BoxDecoration(
-        color: Color(0xFF0F0F1A),
-        border: Border(
-          top: BorderSide(color: AppTheme.cardDark, width: 1),
+  Widget _buildPermissionState() {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: AppTheme.primary.withValues(alpha: 0.1),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.lock_outline_rounded,
+                size: 56,
+                color: AppTheme.primary,
+              ),
+            ),
+            const SizedBox(height: 24),
+            const Text(
+              'Necesitamos acceso a tu música',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: AppTheme.textPrimary,
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Concede el permiso de audio para que AudiRep pueda encontrar '
+              'y reproducir las canciones de tu dispositivo.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: AppTheme.textSecondary,
+                fontSize: 14,
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 24),
+            ElevatedButton.icon(
+              onPressed: () => _autoScan(),
+              icon: const Icon(Icons.lock_open_rounded),
+              label: const Text('Permitir acceso'),
+            ),
+          ],
         ),
       ),
-      child: BottomNavigationBar(
-        currentIndex: _selectedIndex,
-        onTap: (index) {
-          setState(() => _selectedIndex = index);
-          if (index == 1) {
-            Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const EqualizerScreen()),
-            );
-          } else if (index == 3) {
-            Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const SettingsScreen()),
-            );
-          }
-        },
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.library_music_rounded),
-            label: 'Biblioteca',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.equalizer_rounded),
-            label: 'Ecualizador',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.graphic_eq_rounded),
-            label: 'Ondas',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.settings_rounded),
-            label: 'Ajustes',
-          ),
-        ],
-      ),
+    );
+  }
+
+  // ────────────────────────── Bottom Nav ──────────────────────────
+
+  void _onNavSelected(int index) {
+    switch (index) {
+      case 1:
+        Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const EqualizerScreen()),
+        );
+      case 2:
+        final song = ref.read(audioPlayerServiceProvider).currentSong;
+        if (song == null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Reproduce una canción para ver las ondas'),
+            ),
+          );
+        } else {
+          Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => VisualizerScreen(song: song)),
+          );
+        }
+      case 3:
+        Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const SettingsScreen()),
+        );
+    }
+  }
+
+  Widget _buildBottomNav() {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const MiniPlayer(),
+        // Esta pantalla ES "Biblioteca": las demás destinos se abren encima,
+        // por eso el índice seleccionado es siempre 0.
+        NavigationBar(
+          selectedIndex: 0,
+          height: 64,
+          backgroundColor: const Color(0xFF0F0F1A),
+          surfaceTintColor: Colors.transparent,
+          indicatorColor: AppTheme.primary.withValues(alpha: 0.2),
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+          onDestinationSelected: _onNavSelected,
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.library_music_rounded),
+              label: 'Biblioteca',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.equalizer_rounded),
+              label: 'Ecualizador',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.graphic_eq_rounded),
+              label: 'Ondas',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.settings_rounded),
+              label: 'Ajustes',
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -618,27 +710,40 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
 
 class _HeaderButton extends StatelessWidget {
   final IconData icon;
+  final String tooltip;
   final Color color;
   final VoidCallback onTap;
 
   const _HeaderButton({
     required this.icon,
+    required this.tooltip,
     required this.onTap,
     this.color = AppTheme.textSecondary,
   });
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: AppTheme.cardDark,
-          borderRadius: BorderRadius.circular(12),
+    // Área táctil de 48x48 (mínimo recomendado) con aspecto de 40x40.
+    return Tooltip(
+      message: tooltip,
+      child: InkResponse(
+        onTap: onTap,
+        radius: 24,
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: Center(
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: AppTheme.cardDark,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, color: color, size: 20),
+            ),
+          ),
         ),
-        child: Icon(icon, color: color, size: 20),
       ),
     );
   }
@@ -664,8 +769,8 @@ class _SongsTab extends ConsumerWidget {
     if (isGridView) {
       return GridView.builder(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 80),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 200, // 2 columnas en móvil, más en tablet
           childAspectRatio: 0.75,
           crossAxisSpacing: 12,
           mainAxisSpacing: 12,
@@ -691,10 +796,15 @@ class _SongsTab extends ConsumerWidget {
       );
     }
 
+    // Altura fija (rápida), pero crece si el usuario amplió el texto del
+    // sistema: 52 (carátula) + 12*2 (padding) + 8 (margen) = 84 a escala 1.0.
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final extraHeight = (38 * textScale - 52).clamp(0.0, 80.0);
+
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 80),
       itemCount: songs.length,
-      itemExtent: 84, // 52 (carátula) + 12*2 (padding) + 8 (margen inferior)
+      itemExtent: 84 + extraHeight,
       itemBuilder: (context, index) {
         final song = songs[index];
         return _SongTile(
@@ -787,19 +897,19 @@ class _SongTile extends ConsumerWidget {
               ),
             ),
             // Favorite heart
-            GestureDetector(
-              onTap: () =>
+            IconButton(
+              tooltip:
+                  isFavorite ? 'Quitar de favoritos' : 'Agregar a favoritos',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 48),
+              onPressed: () =>
                   ref.read(libraryProvider.notifier).toggleFavorite(song.id),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Icon(
-                  isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                  color: isFavorite ? Colors.redAccent : AppTheme.textSecondary,
-                  size: 20,
-                ),
+              icon: Icon(
+                isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                color: isFavorite ? Colors.redAccent : AppTheme.textSecondary,
+                size: 20,
               ),
             ),
-            const SizedBox(width: 4),
             Text(
               _formatDuration(song.durationMs),
               style: const TextStyle(
@@ -807,17 +917,16 @@ class _SongTile extends ConsumerWidget {
                 fontSize: 12,
               ),
             ),
-            const SizedBox(width: 4),
             // More options
-            GestureDetector(
-              onTap: onMoreTap,
-              child: const Padding(
-                padding: EdgeInsets.all(4),
-                child: Icon(
-                  Icons.more_vert_rounded,
-                  color: AppTheme.textSecondary,
-                  size: 20,
-                ),
+            IconButton(
+              tooltip: 'Más opciones',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 40, minHeight: 48),
+              onPressed: onMoreTap,
+              icon: const Icon(
+                Icons.more_vert_rounded,
+                color: AppTheme.textSecondary,
+                size: 20,
               ),
             ),
           ],
@@ -931,11 +1040,7 @@ class _AlbumsTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final albums = <String, List<Song>>{};
-    for (final s in songs) {
-      final album = s.album ?? 'Sin álbum';
-      albums.putIfAbsent(album, () => []).add(s);
-    }
+    final albums = ref.watch(albumGroupsProvider);
 
     if (albums.isEmpty) return const SizedBox.shrink();
 
@@ -943,8 +1048,8 @@ class _AlbumsTab extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 80),
       itemCount: albums.length,
       itemBuilder: (context, index) {
-        final albumName = albums.keys.elementAt(index);
-        final albumSongs = albums[albumName]!;
+        final albumName = albums[index].key;
+        final albumSongs = albums[index].value;
         final firstSong = albumSongs.first;
 
         return GestureDetector(
@@ -1021,10 +1126,7 @@ class _ArtistsTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final artists = <String, List<Song>>{};
-    for (final s in songs) {
-      artists.putIfAbsent(s.artist, () => []).add(s);
-    }
+    final artists = ref.watch(artistGroupsProvider);
 
     if (artists.isEmpty) return const SizedBox.shrink();
 
@@ -1032,8 +1134,8 @@ class _ArtistsTab extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 80),
       itemCount: artists.length,
       itemBuilder: (context, index) {
-        final artistName = artists.keys.elementAt(index);
-        final artistSongs = artists[artistName]!;
+        final artistName = artists[index].key;
+        final artistSongs = artists[index].value;
 
         return GestureDetector(
           onTap: () {

@@ -145,6 +145,33 @@ final favoriteIdsProvider = Provider<Set<String>>((ref) {
   return ref.watch(favoritesProvider).map((s) => s.id).toSet();
 });
 
+/// Álbumes y artistas agrupados y ordenados UNA vez por cambio de biblioteca
+/// (antes se reagrupaba toda la lista en cada rebuild de la pestaña).
+List<MapEntry<String, List<Song>>> _groupSongs(
+  List<Song> songs,
+  String Function(Song) keyOf,
+) {
+  final map = <String, List<Song>>{};
+  for (final s in songs) {
+    map.putIfAbsent(keyOf(s), () => []).add(s);
+  }
+  final entries = map.entries.toList()
+    ..sort((a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase()));
+  return entries;
+}
+
+final albumGroupsProvider = Provider<List<MapEntry<String, List<Song>>>>((ref) {
+  return _groupSongs(
+    ref.watch(librarySongsProvider),
+    (s) => s.album ?? 'Sin álbum',
+  );
+});
+
+final artistGroupsProvider =
+    Provider<List<MapEntry<String, List<Song>>>>((ref) {
+  return _groupSongs(ref.watch(librarySongsProvider), (s) => s.artist);
+});
+
 final searchResultsProvider = Provider<List<Song>>((ref) {
   return ref.watch(libraryProvider).searchResults;
 });
