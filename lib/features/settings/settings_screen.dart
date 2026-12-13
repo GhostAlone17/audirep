@@ -1,4 +1,6 @@
 import 'package:audi_rep/core/providers/theme_provider.dart';
+import 'package:audi_rep/features/player/gapless_config.dart';
+import 'package:audi_rep/features/settings/playback_settings_section.dart';
 import 'package:audi_rep/features/settings/sleep_timer_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -38,7 +40,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const Divider(),
 
           // Sección: Reproducción
-          _SectionHeader(title: 'Reproducción'),
+          const PlaybackSettingsSection(),
+          const Divider(),
           ListTile(
             title: const Text('Sleep Timer'),
             subtitle: Text(
