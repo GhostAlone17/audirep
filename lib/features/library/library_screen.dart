@@ -2,15 +2,32 @@ import 'package:audi_rep/core/permissions/permissions_service.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/domain/entities/song.dart';
 import 'package:audi_rep/features/equalizer/equalizer_screen.dart';
+import 'package:audi_rep/features/favorites/favorites_screen.dart';
 import 'package:audi_rep/features/library/library_provider.dart';
 import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
+import 'package:audi_rep/features/library/widgets/song_detail_sheet.dart';
 import 'package:audi_rep/features/player/audio_player_service.dart';
+import 'package:audi_rep/features/playlists/playlists_screen.dart';
+import 'package:audi_rep/features/search/search_screen.dart';
 import 'package:audi_rep/features/settings/settings_screen.dart';
 import 'package:audi_rep/features/visualizer/visualizer_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Pantalla principal de la biblioteca con pestañas y escaneo automático.
+/// Ordenamiento disponible.
+enum SortOrder {
+  titleAsc,
+  titleDesc,
+  artistAsc,
+  artistDesc,
+  dateNewest,
+  dateOldest,
+  durationShort,
+  durationLong,
+}
+
+/// Pantalla principal de la biblioteca con pestañas, escaneo automático,
+/// favoritos, playlists y búsqueda avanzada.
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key});
 
@@ -23,17 +40,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   late TabController _tabController;
   int _selectedIndex = 0;
   bool _initialScanDone = false;
+  SortOrder _sortOrder = SortOrder.titleAsc;
+  bool _isGridView = false;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 5, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _autoScan());
   }
 
-  /// Escaneo automático al abrir la app: pide permisos y carga la biblioteca.
-  /// Los resultados quedan guardados en Drift, así que en sucesivas aperturas
-  /// se muestran instantáneamente mientras se actualiza en segundo plano.
   Future<void> _autoScan() async {
     if (_initialScanDone) return;
     _initialScanDone = true;
@@ -43,12 +59,44 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     if (!granted || !mounted) return;
 
     final notifier = ref.read(libraryProvider.notifier);
-
-    // 1) Carga inmediata desde la base de datos local (persistida).
     await notifier.loadFromDatabase();
-
-    // 2) Escaneo completo del dispositivo en segundo plano.
     if (mounted) await notifier.rescanDevice();
+  }
+
+  List<Song> _sortSongs(List<Song> songs) {
+    final sorted = List<Song>.from(songs);
+    switch (_sortOrder) {
+      case SortOrder.titleAsc:
+        sorted.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+      case SortOrder.titleDesc:
+        sorted.sort((a, b) => b.title.toLowerCase().compareTo(a.title.toLowerCase()));
+      case SortOrder.artistAsc:
+        sorted.sort((a, b) => a.artist.toLowerCase().compareTo(b.artist.toLowerCase()));
+      case SortOrder.artistDesc:
+        sorted.sort((a, b) => b.artist.toLowerCase().compareTo(a.artist.toLowerCase()));
+      case SortOrder.dateNewest:
+        sorted.sort((a, b) => b.dateAdded.compareTo(a.dateAdded));
+      case SortOrder.dateOldest:
+        sorted.sort((a, b) => a.dateAdded.compareTo(b.dateAdded));
+      case SortOrder.durationShort:
+        sorted.sort((a, b) => a.durationMs.compareTo(b.durationMs));
+      case SortOrder.durationLong:
+        sorted.sort((a, b) => b.durationMs.compareTo(a.durationMs));
+    }
+    return sorted;
+  }
+
+  String get _sortLabel {
+    switch (_sortOrder) {
+      case SortOrder.titleAsc: return 'Título A-Z';
+      case SortOrder.titleDesc: return 'Título Z-A';
+      case SortOrder.artistAsc: return 'Artista A-Z';
+      case SortOrder.artistDesc: return 'Artista Z-A';
+      case SortOrder.dateNewest: return 'Más recientes';
+      case SortOrder.dateOldest: return 'Más antiguas';
+      case SortOrder.durationShort: return 'Más cortas';
+      case SortOrder.durationLong: return 'Más largas';
+    }
   }
 
   @override
@@ -62,15 +110,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     final songs = ref.watch(librarySongsProvider);
     final isScanning = ref.watch(libraryScanningProvider);
     final error = ref.watch(libraryProvider).error;
+    final favorites = ref.watch(favoritesProvider);
 
     return Scaffold(
       body: SafeArea(
         child: Column(
           children: [
-            _buildHeader(songs, isScanning),
+            _buildHeader(songs, isScanning, favorites),
             _buildTabs(),
             Expanded(
-              child: _buildBody(songs, isScanning, error),
+              child: _buildBody(songs, isScanning, error, favorites),
             ),
           ],
         ),
@@ -81,7 +130,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
 
   // ──────────────────────────── Header ────────────────────────────
 
-  Widget _buildHeader(List<Song> songs, bool isScanning) {
+  Widget _buildHeader(List<Song> songs, bool isScanning, List<Song> favorites) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
       child: Row(
@@ -111,16 +160,30 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
               ],
             ),
           ),
-          // Botón de búsqueda
+          // Search
           _HeaderButton(
             icon: Icons.search_rounded,
-            onTap: () => showSearch(
-              context: context,
-              delegate: _LibrarySearchDelegate(songs),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const SearchScreen()),
             ),
           ),
           const SizedBox(width: 8),
-          // Indicador de escaneo / botón recargar
+          // Favorites shortcut
+          _HeaderButton(
+            icon: Icons.favorite_rounded,
+            color: favorites.isNotEmpty ? Colors.redAccent : AppTheme.textSecondary,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const FavoritesScreen()),
+            ),
+          ),
+          const SizedBox(width: 8),
+          // Sort
+          _HeaderButton(
+            icon: Icons.sort_rounded,
+            onTap: _showSortMenu,
+          ),
+          const SizedBox(width: 8),
+          // Scan indicator / refresh
           if (isScanning)
             const SizedBox(
               width: 40,
@@ -155,6 +218,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       ),
       child: TabBar(
         controller: _tabController,
+        isScrollable: true,
+        tabAlignment: TabAlignment.start,
         indicator: BoxDecoration(
           color: AppTheme.primary,
           borderRadius: BorderRadius.circular(12),
@@ -163,10 +228,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
         dividerColor: Colors.transparent,
         labelColor: Colors.white,
         unselectedLabelColor: AppTheme.textSecondary,
+        labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+        unselectedLabelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
         tabs: const [
           Tab(text: 'Canciones'),
           Tab(text: 'Álbumes'),
           Tab(text: 'Artistas'),
+          Tab(text: 'Favoritos'),
+          Tab(text: 'Playlists'),
         ],
       ),
     );
@@ -174,7 +243,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
 
   // ──────────────────────────── Body ──────────────────────────────
 
-  Widget _buildBody(List<Song> songs, bool isScanning, String? error) {
+  Widget _buildBody(List<Song> songs, bool isScanning, String? error, List<Song> favorites) {
     if (error != null && error.isNotEmpty) {
       return _buildErrorState(error);
     }
@@ -186,11 +255,158 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     return TabBarView(
       controller: _tabController,
       children: [
-        _SongsTab(songs: songs),
+        _SongsTab(songs: _sortSongs(songs), isGridView: _isGridView, sortOrder: _sortOrder),
         _AlbumsTab(songs: songs),
         _ArtistsTab(songs: songs),
+        _FavoritesTab(favorites: favorites),
+        _PlaylistsTab(),
       ],
     );
+  }
+
+  void _showSortMenu() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppTheme.surfaceDark,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) => Container(
+        padding: const EdgeInsets.fromLTRB(24, 20, 24, 40),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppTheme.textSecondary.withValues(alpha: 0.3),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            const Text(
+              'Ordenar por',
+              style: TextStyle(
+                color: AppTheme.textPrimary,
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 16),
+            // View mode toggle
+            Row(
+              children: [
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () => setState(() => _isGridView = false),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      decoration: BoxDecoration(
+                        color: !_isGridView ? AppTheme.primary : AppTheme.cardDark,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Center(
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.list_rounded,
+                              color: !_isGridView ? Colors.white : AppTheme.textSecondary,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Lista',
+                              style: TextStyle(
+                                color: !_isGridView ? Colors.white : AppTheme.textSecondary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () => setState(() => _isGridView = true),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      decoration: BoxDecoration(
+                        color: _isGridView ? AppTheme.primary : AppTheme.cardDark,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Center(
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.grid_view_rounded,
+                              color: _isGridView ? Colors.white : AppTheme.textSecondary,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Cuadrícula',
+                              style: TextStyle(
+                                color: _isGridView ? Colors.white : AppTheme.textSecondary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            ...SortOrder.values.map((order) => ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    _sortOrder == order
+                        ? Icons.radio_button_checked_rounded
+                        : Icons.radio_button_off_rounded,
+                    color: _sortOrder == order ? AppTheme.primary : AppTheme.textSecondary,
+                    size: 22,
+                  ),
+                  title: Text(
+                    _getSortLabel(order),
+                    style: TextStyle(
+                      color: _sortOrder == order ? AppTheme.primary : AppTheme.textPrimary,
+                      fontWeight:
+                          _sortOrder == order ? FontWeight.w600 : FontWeight.w400,
+                    ),
+                  ),
+                  onTap: () {
+                    setState(() => _sortOrder = order);
+                    Navigator.pop(context);
+                  },
+                )),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _getSortLabel(SortOrder order) {
+    switch (order) {
+      case SortOrder.titleAsc: return 'Título (A-Z)';
+      case SortOrder.titleDesc: return 'Título (Z-A)';
+      case SortOrder.artistAsc: return 'Artista (A-Z)';
+      case SortOrder.artistDesc: return 'Artista (Z-A)';
+      case SortOrder.dateNewest: return 'Más recientes primero';
+      case SortOrder.dateOldest: return 'Más antiguas primero';
+      case SortOrder.durationShort: return 'Duración (corta-larga)';
+      case SortOrder.durationLong: return 'Duración (larga-corta)';
+    }
   }
 
   Widget _buildScanningState() {
@@ -216,7 +432,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
             ),
           ),
           const SizedBox(height: 8),
-          Text(
+          const Text(
             'Esto solo toma unos segundos',
             style: TextStyle(
               color: AppTheme.textSecondary,
@@ -384,9 +600,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
 
 class _HeaderButton extends StatelessWidget {
   final IconData icon;
+  final Color color;
   final VoidCallback onTap;
 
-  const _HeaderButton({required this.icon, required this.onTap});
+  const _HeaderButton({
+    required this.icon,
+    required this.onTap,
+    this.color = AppTheme.textSecondary,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -399,7 +620,7 @@ class _HeaderButton extends StatelessWidget {
           color: AppTheme.cardDark,
           borderRadius: BorderRadius.circular(12),
         ),
-        child: Icon(icon, color: AppTheme.textSecondary, size: 20),
+        child: Icon(icon, color: color, size: 20),
       ),
     );
   }
@@ -409,11 +630,48 @@ class _HeaderButton extends StatelessWidget {
 
 class _SongsTab extends ConsumerWidget {
   final List<Song> songs;
-  const _SongsTab({required this.songs});
+  final bool isGridView;
+  final SortOrder sortOrder;
+
+  const _SongsTab({
+    required this.songs,
+    required this.isGridView,
+    required this.sortOrder,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (songs.isEmpty) return const SizedBox.shrink();
+
+    if (isGridView) {
+      return GridView.builder(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 80),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          childAspectRatio: 0.75,
+          crossAxisSpacing: 12,
+          mainAxisSpacing: 12,
+        ),
+        itemCount: songs.length,
+        itemBuilder: (context, index) {
+          final song = songs[index];
+          return _SongGridTile(
+            song: song,
+            onTap: () {
+              ref
+                  .read(audioPlayerServiceProvider.notifier)
+                  .playSongFromQueue(songs, index);
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => VisualizerScreen(song: song),
+                ),
+              );
+            },
+            onLongPress: () => SongDetailSheet.show(context, song),
+          );
+        },
+      );
+    }
 
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 80),
@@ -432,6 +690,8 @@ class _SongsTab extends ConsumerWidget {
               ),
             );
           },
+          onLongPress: () => SongDetailSheet.show(context, song),
+          onMoreTap: () => SongDetailSheet.show(context, song),
         );
       },
     );
@@ -440,11 +700,18 @@ class _SongsTab extends ConsumerWidget {
 
 // ──────────────────────────── Song Tile ────────────────────────────
 
-class _SongTile extends StatelessWidget {
+class _SongTile extends ConsumerWidget {
   final Song song;
   final VoidCallback onTap;
+  final VoidCallback onLongPress;
+  final VoidCallback onMoreTap;
 
-  const _SongTile({required this.song, required this.onTap});
+  const _SongTile({
+    required this.song,
+    required this.onTap,
+    required this.onLongPress,
+    required this.onMoreTap,
+  });
 
   String _formatDuration(int ms) {
     final duration = Duration(milliseconds: ms);
@@ -454,9 +721,13 @@ class _SongTile extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final favorites = ref.watch(favoritesProvider);
+    final isFavorite = favorites.any((f) => f.id == song.id);
+
     return GestureDetector(
       onTap: onTap,
+      onLongPress: onLongPress,
       child: Container(
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.all(12),
@@ -495,6 +766,20 @@ class _SongTile extends StatelessWidget {
                 ],
               ),
             ),
+            // Favorite heart
+            GestureDetector(
+              onTap: () =>
+                  ref.read(libraryProvider.notifier).toggleFavorite(song.id),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Icon(
+                  isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                  color: isFavorite ? Colors.redAccent : AppTheme.textSecondary,
+                  size: 20,
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
             Text(
               _formatDuration(song.durationMs),
               style: const TextStyle(
@@ -502,11 +787,113 @@ class _SongTile extends StatelessWidget {
                 fontSize: 12,
               ),
             ),
-            const SizedBox(width: 8),
-            const Icon(
-              Icons.play_circle_fill_rounded,
-              color: AppTheme.primary,
-              size: 32,
+            const SizedBox(width: 4),
+            // More options
+            GestureDetector(
+              onTap: onMoreTap,
+              child: const Padding(
+                padding: EdgeInsets.all(4),
+                child: Icon(
+                  Icons.more_vert_rounded,
+                  color: AppTheme.textSecondary,
+                  size: 20,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ──────────────────────────── Song Grid Tile ────────────────────────
+
+class _SongGridTile extends ConsumerWidget {
+  final Song song;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+
+  const _SongGridTile({
+    required this.song,
+    required this.onTap,
+    required this.onLongPress,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final favorites = ref.watch(favoritesProvider);
+    final isFavorite = favorites.any((f) => f.id == song.id);
+
+    return GestureDetector(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: Container(
+        decoration: BoxDecoration(
+          color: AppTheme.cardDark,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Album art
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  AlbumArtWidget(
+                    audioId: int.tryParse(song.id) ?? 0,
+                    size: double.infinity,
+                  ),
+                  // Favorite badge
+                  if (isFavorite)
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.5),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.favorite_rounded,
+                          color: Colors.redAccent,
+                          size: 16,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            // Info
+            Padding(
+              padding: const EdgeInsets.all(10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    song.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppTheme.textPrimary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    song.artist,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppTheme.textSecondary,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -550,6 +937,8 @@ class _AlbumsTab extends ConsumerWidget {
               ),
             );
           },
+          onLongPress: () =>
+              SongDetailSheet.show(context, firstSong, queue: albumSongs, queueIndex: 0),
           child: Container(
             margin: const EdgeInsets.only(bottom: 8),
             padding: const EdgeInsets.all(12),
@@ -702,68 +1091,128 @@ class _ArtistsTab extends ConsumerWidget {
   }
 }
 
-// ──────────────────────────── Search ───────────────────────────────
+// ──────────────────────────── Favorites Tab ────────────────────────
 
-class _LibrarySearchDelegate extends SearchDelegate<String> {
-  final List<Song> allSongs;
-
-  _LibrarySearchDelegate(this.allSongs);
-
-  @override
-  List<Widget> buildActions(BuildContext context) {
-    return [
-      IconButton(
-        icon: const Icon(Icons.clear_rounded),
-        onPressed: () => query = '',
-      ),
-    ];
-  }
+class _FavoritesTab extends ConsumerWidget {
+  final List<Song> favorites;
+  const _FavoritesTab({required this.favorites});
 
   @override
-  Widget buildLeading(BuildContext context) {
-    return IconButton(
-      icon: const Icon(Icons.arrow_back_rounded),
-      onPressed: () => close(context, ''),
-    );
-  }
-
-  List<Song> _filter() {
-    return allSongs
-        .where((s) =>
-            s.title.toLowerCase().contains(query.toLowerCase()) ||
-            s.artist.toLowerCase().contains(query.toLowerCase()))
-        .toList();
-  }
-
-  Widget _buildResults(BuildContext context) {
-    final results = _filter();
-    if (results.isEmpty) {
-      return const Center(
-        child: Text(
-          'Sin resultados',
-          style: TextStyle(color: AppTheme.textSecondary),
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (favorites.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.redAccent.withValues(alpha: 0.1),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.favorite_border_rounded,
+                size: 48,
+                color: Colors.redAccent,
+              ),
+            ),
+            const SizedBox(height: 20),
+            const Text(
+              'Sin favoritos',
+              style: TextStyle(
+                color: AppTheme.textPrimary,
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Toca el corazón en cualquier canción',
+              style: TextStyle(
+                color: AppTheme.textSecondary,
+                fontSize: 14,
+              ),
+            ),
+          ],
         ),
       );
     }
+
     return ListView.builder(
-      padding: const EdgeInsets.all(20),
-      itemCount: results.length,
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 80),
+      itemCount: favorites.length,
       itemBuilder: (context, index) {
-        final song = results[index];
-        return ListTile(
-          title: Text(song.title,
-              style: const TextStyle(color: AppTheme.textPrimary)),
-          subtitle: Text(song.artist,
-              style: const TextStyle(color: AppTheme.textSecondary)),
-          onTap: () => close(context, song.id),
+        final song = favorites[index];
+        return _SongTile(
+          song: song,
+          onTap: () {
+            ref
+                .read(audioPlayerServiceProvider.notifier)
+                .playSongFromQueue(favorites, index);
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => VisualizerScreen(song: song),
+              ),
+            );
+          },
+          onLongPress: () => SongDetailSheet.show(context, song),
+          onMoreTap: () => SongDetailSheet.show(context, song),
         );
       },
     );
   }
+}
 
-  @override
-  Widget buildResults(BuildContext context) => _buildResults(context);
+// ──────────────────────────── Playlists Tab ────────────────────────
 
+class _PlaylistsTab extends ConsumerWidget {
   @override
-  Widget buildSuggestions(BuildContext context) => _buildResults(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: AppTheme.primary.withValues(alpha: 0.1),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.queue_music_rounded,
+              size: 48,
+              color: AppTheme.primary,
+            ),
+          ),
+          const SizedBox(height: 20),
+          const Text(
+            'Gestiona tus playlists',
+            style: TextStyle(
+              color: AppTheme.textPrimary,
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Crea, edita y organiza\ncolecciones de música',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: AppTheme.textSecondary,
+              fontSize: 14,
+              height: 1.5,
+            ),
+          ),
+          const SizedBox(height: 24),
+          ElevatedButton.icon(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const PlaylistsScreen()),
+            ),
+            icon: const Icon(Icons.open_in_new_rounded, size: 18),
+            label: const Text('Abrir playlists'),
+          ),
+        ],
+      ),
+    );
+  }
 }

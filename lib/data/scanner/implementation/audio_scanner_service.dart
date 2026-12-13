@@ -1,6 +1,7 @@
 import 'package:audi_rep/data/local/app_database.dart';
 import 'package:audi_rep/data/local/dao/song_dao.dart';
 import 'package:audi_rep/data/scanner/implementation/on_audio_query_repository.dart';
+import 'package:audi_rep/data/scanner/interfaces/song_repository.dart';
 import 'package:audi_rep/domain/entities/song.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -13,14 +14,14 @@ final songDaoProvider = Provider<SongDao>((ref) {
   return SongDao(db);
 });
 
-final songRepositoryProvider = Provider<OnAudioQuerySongRepository>((ref) {
+final songRepositoryProvider = Provider<SongRepository>((ref) {
   final dao = ref.watch(songDaoProvider);
   final db = ref.watch(appDatabaseProvider);
   return OnAudioQuerySongRepository(dao, db);
 });
 
 class AudioScannerService {
-  final OnAudioQuerySongRepository _repository;
+  final SongRepository _repository;
 
   AudioScannerService(this._repository);
 

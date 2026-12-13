@@ -8,20 +8,28 @@ import 'package:audi_rep/data/local/tables/player_history_table.dart';
 
 part 'app_database.g.dart';
 
-@DriftDatabase(tables: [AudioTracks, PlayerHistory])
+@DriftDatabase(tables: [AudioTracks, PlayerHistory, Playlists, PlaylistSongs])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   @override
   int get schemaVersion => 1;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onCreate: (m) async {
+          await m.createAll();
+        },
+        onUpgrade: (m, from, to) async {
+          // Future migrations here
+        },
+      );
 }
 
 LazyDatabase _openConnection() {
   return LazyDatabase(() async {
     final dbFolder = await getApplicationDocumentsDirectory();
     final file = File(p.join(dbFolder.path, 'audi_rep.db'));
-    // Use NativeDatabase directly (not createInBackground) to avoid
-    // "database is locked" errors from concurrent isolate access.
     return NativeDatabase(file);
   });
 }

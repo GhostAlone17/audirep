@@ -10,8 +10,6 @@ class OnAudioQuerySongRepository implements SongRepository {
 
   @override
   Future<List<Song>> scanFullLibrary() async {
-    // En producción, usar on_audio_query aquí
-    // Por ahora devolvemos lista vacía
     return _dao.getAllSongs().then((dt) => dt.map(_toDomain).toList());
   }
 
@@ -34,6 +32,24 @@ class OnAudioQuerySongRepository implements SongRepository {
   }
 
   @override
+  Future<List<Song>> searchSongsFiltered({
+    String? query,
+    String? field,
+    bool? favoriteOnly,
+    int? minDurationMs,
+    int? maxDurationMs,
+  }) async {
+    final dt = await _dao.searchSongsFiltered(
+      query: query,
+      field: field,
+      favoriteOnly: favoriteOnly,
+      minDurationMs: minDurationMs,
+      maxDurationMs: maxDurationMs,
+    );
+    return dt.map(_toDomain).toList();
+  }
+
+  @override
   Future<List<Song>> getSongsByAlbum(String album) async {
     final dt = await _dao.getSongsByAlbum(album);
     return dt.map(_toDomain).toList();
@@ -45,6 +61,80 @@ class OnAudioQuerySongRepository implements SongRepository {
     return dt.map(_toDomain).toList();
   }
 
+  @override
+  Future<List<Song>> getFavoriteSongs() async {
+    final dt = await _dao.getFavoriteSongs();
+    return dt.map(_toDomain).toList();
+  }
+
+  @override
+  Future<void> toggleFavorite(String audioId) => _dao.toggleFavorite(audioId);
+
+  @override
+  Future<void> incrementPlayCount(String audioId) =>
+      _dao.incrementPlayCount(audioId);
+
+  @override
+  Future<List<Song>> getMostPlayed({int limit = 20}) async {
+    final dt = await _dao.getMostPlayed(limit: limit);
+    return dt.map(_toDomain).toList();
+  }
+
+  @override
+  Future<List<Song>> getRecentlyAdded({int limit = 20}) async {
+    final dt = await _dao.getRecentlyAdded(limit: limit);
+    return dt.map(_toDomain).toList();
+  }
+
+  // ─── Playlists ───
+
+  @override
+  Future<List<PlaylistInfo>> getAllPlaylists() async {
+    final playlists = await _dao.getAllPlaylists();
+    final result = <PlaylistInfo>[];
+    for (final p in playlists) {
+      final count = await _dao.getPlaylistSongCount(p.id);
+      result.add(PlaylistInfo(
+        id: p.id,
+        name: p.name,
+        description: p.description,
+        createdAt: p.createdAt,
+        updatedAt: p.updatedAt,
+        songCount: count,
+      ));
+    }
+    return result;
+  }
+
+  @override
+  Future<int> createPlaylist(String name, {String? description}) =>
+      _dao.createPlaylist(name, description: description);
+
+  @override
+  Future<void> updatePlaylist(int id, {String? name, String? description}) =>
+      _dao.updatePlaylist(id, name: name, description: description);
+
+  @override
+  Future<void> deletePlaylist(int id) => _dao.deletePlaylist(id);
+
+  @override
+  Future<void> addSongToPlaylist(int playlistId, String audioId) =>
+      _dao.addSongToPlaylist(playlistId, audioId);
+
+  @override
+  Future<void> removeSongFromPlaylist(int playlistId, String audioId) =>
+      _dao.removeSongFromPlaylist(playlistId, audioId);
+
+  @override
+  Future<List<Song>> getSongsInPlaylist(int playlistId) async {
+    final dt = await _dao.getSongsInPlaylist(playlistId);
+    return dt.map(_toDomain).toList();
+  }
+
+  @override
+  Future<int> getPlaylistSongCount(int playlistId) =>
+      _dao.getPlaylistSongCount(playlistId);
+
   Song _toDomain(AudioTrack t) {
     return Song(
       id: t.audioId,
@@ -55,6 +145,7 @@ class OnAudioQuerySongRepository implements SongRepository {
       data: t.data,
       durationMs: t.durationMs,
       dateAdded: t.dateAdded,
+      trackNumber: t.playCount,
     );
   }
 }
