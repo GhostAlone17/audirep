@@ -1,6 +1,7 @@
 import 'package:audi_rep/domain/entities/song.dart';
 import 'package:audi_rep/features/player/audio_player_service.dart';
 import 'package:audi_rep/features/visualizer/visualizer_painter.dart';
+import 'package:audi_rep/features/visualizer/visualizer_style.dart';
 import 'package:audi_rep/features/visualizer/styles/bars_style.dart';
 import 'package:audi_rep/features/visualizer/styles/radial_style.dart';
 import 'package:audi_rep/features/visualizer/styles/particles_style.dart';
@@ -23,7 +24,8 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final audioService = ref.watch(audioPlayerServiceProvider);
+    final audioService = ref.read(audioPlayerServiceProvider.notifier);
+    final audioState = ref.watch(audioPlayerServiceProvider);
     final size = MediaQuery.of(context).size;
     final isSmallScreen = size.height < 600;
 
@@ -37,21 +39,16 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
                 // Visualizador
                 Center(
                   child: RepaintBoundary(
-                    child: AnimatedBuilder(
-                      animation: audioService,
-                      builder: (context, child) {
-                        return StreamBuilder<List<double>>(
-                          stream: audioService.visualizerStream,
-                          builder: (context, snapshot) {
-                            final data = snapshot.data ?? List.filled(32, 0.0);
-                            return CustomPaint(
-                              size: Size.infinite,
-                              painter: VisualizerPainter(
-                                style: _getStyle(_styleIndex),
-                                data: data,
-                              ),
-                            );
-                          },
+                    child: StreamBuilder<List<double>>(
+                      stream: audioService.visualizerStream,
+                      builder: (context, snapshot) {
+                        final data = snapshot.data ?? List.filled(32, 0.0);
+                        return CustomPaint(
+                          size: Size.infinite,
+                          painter: VisualizerPainter(
+                            style: _getStyle(_styleIndex),
+                            data: data,
+                          ),
                         );
                       },
                     ),
@@ -143,7 +140,7 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
                       const SizedBox(width: 8),
                       IconButton(
                         icon: Icon(
-                          audioService.isPlaying ? Icons.pause : Icons.play_arrow,
+                          audioState.isPlaying ? Icons.pause : Icons.play_arrow,
                           color: Colors.white,
                           size: isSmallScreen ? 40 : 48,
                         ),

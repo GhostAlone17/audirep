@@ -52,24 +52,24 @@ class AudioPlugin(private val binaryMessenger: BinaryMessenger) {
                         range?.let { listOf(it.first().toInt(), it.last().toInt()) })
                 }
                 "setEqualizerBand" -> {
-                    val band = call.argument<Int>("band") ?: 0
-                    val level = call.argument<Short>("level") ?: 0
+                    val band = (call.argument<Int>("band") ?: 0).toShort()
+                    val level = (call.argument<Int>("level") ?: 0).toShort()
                     equalizer?.setBandLevel(band, level)
                     result.success(null)
                 }
                 "setBassBoostEnabled" -> {
                     val enabled = call.argument<Boolean>("enabled") ?: false
-                    bassBoost?.isEnabled = enabled
+                    bassBoost?.enabled = enabled
                     result.success(null)
                 }
                 "setBassBoostStrength" -> {
-                    val strength = call.argument<Short>("strength") ?: 0
-                    bassBoost?.strength = strength
+                    val strength = (call.argument<Int>("strength") ?: 0).toShort()
+                    bassBoost?.setStrength(strength)
                     result.success(null)
                 }
                 "setVirtualizerEnabled" -> {
                     val enabled = call.argument<Boolean>("enabled") ?: false
-                    virtualizer?.isEnabled = enabled
+                    virtualizer?.enabled = enabled
                     result.success(null)
                 }
                 "startVisualizer" -> {
@@ -106,7 +106,7 @@ class AudioPlugin(private val binaryMessenger: BinaryMessenger) {
 
     private fun initEqualizerEffect() {
         equalizer = Equalizer(0, audioSessionId)
-        equalizer?.isEnabled = true
+        equalizer?.enabled = true
     }
 
     private fun initBassBoost() {

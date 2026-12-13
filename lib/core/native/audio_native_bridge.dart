@@ -102,7 +102,9 @@ class AudioNativeBridge {
 
   void _startListening() {
     if (_subscription != null) return;
-    _visualizerStream = _eventChannel.receiveBroadcastStream();
+    _visualizerStream = _eventChannel
+        .receiveBroadcastStream()
+        .map((data) => (data as List).cast<double>());
     _subscription = _visualizerStream?.listen(
       (data) {},
       onError: (e) {},

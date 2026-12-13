@@ -1,3 +1,5 @@
+import 'package:audi_rep/domain/entities/song.dart';
+
 /// Interfaz del repositorio de canciones.
 ///
 /// El dominio y la UI nunca dependen de `on_audio_query` directamente.

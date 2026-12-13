@@ -26,7 +26,7 @@ class SongDao extends DatabaseAccessor<AppDatabase> with _$SongDaoMixin {
     return (select(audioTracks)..where((t) => t.artist.equals(artist))).get();
   }
 
-  Future<void> insertTracks(List<AudioTrackCompanion> tracks) async {
+  Future<void> insertTracks(List<AudioTracksCompanion> tracks) async {
     await batch((batch) {
       for (final track in tracks) {
         batch.insert(audioTracks, track, mode: InsertMode.replace);

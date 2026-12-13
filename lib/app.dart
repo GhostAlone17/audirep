@@ -1,3 +1,4 @@
+import 'package:audi_rep/core/providers/theme_provider.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/features/library/library_screen.dart';
 import 'package:flutter/material.dart';

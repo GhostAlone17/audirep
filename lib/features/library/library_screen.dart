@@ -104,7 +104,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
             label: 'Ecualizador',
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.wave_panorama),
+            icon: Icon(Icons.graphic_eq),
             label: 'Ondas',
           ),
           BottomNavigationBarItem(

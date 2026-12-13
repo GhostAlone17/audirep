@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:audi_rep/features/player/audio_player_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Modos del sleep timer.
@@ -35,9 +36,10 @@ class SleepTimerState {
 
 /// Controlador del sleep timer.
 class SleepTimerNotifier extends StateNotifier<SleepTimerState> {
+  final Ref _ref;
   Timer? _timer;
 
-  SleepTimerNotifier() : super(const SleepTimerState());
+  SleepTimerNotifier(this._ref) : super(const SleepTimerState());
 
   /// Inicia el sleep timer con un modo predefinido.
   void start(SleepTimerMode mode) {
@@ -82,7 +84,7 @@ class SleepTimerNotifier extends StateNotifier<SleepTimerState> {
           endTime: null,
         );
         // Disparar acción de parada en el provider del player
-        ref.read(audioPlayerServiceProvider.notifier).stop();
+        _ref.read(audioPlayerServiceProvider.notifier).stop();
       } else {
         state = state.copyWith(remaining: remaining);
       }
@@ -112,7 +114,7 @@ class SleepTimerNotifier extends StateNotifier<SleepTimerState> {
         if (rem.inSeconds <= 0) {
           timer.cancel();
           state = const SleepTimerState();
-          ref.read(audioPlayerServiceProvider.notifier).stop();
+          _ref.read(audioPlayerServiceProvider.notifier).stop();
         } else {
           state = state.copyWith(remaining: rem);
         }
@@ -129,5 +131,5 @@ class SleepTimerNotifier extends StateNotifier<SleepTimerState> {
 
 final sleepTimerProvider =
     StateNotifierProvider<SleepTimerNotifier, SleepTimerState>((ref) {
-  return SleepTimerNotifier();
+  return SleepTimerNotifier(ref);
 });

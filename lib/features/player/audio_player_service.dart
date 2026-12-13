@@ -1,6 +1,5 @@
 import 'package:audi_rep/core/native/audio_native_bridge.dart';
 import 'package:audi_rep/domain/entities/song.dart';
-import 'package:audio_session/audio_session.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
 
@@ -64,8 +63,7 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState> {
     await _player.setAsset(song.data);
     await _player.play();
 
-    final session = await AudioSession.instance;
-    _androidSessionId = session.androidAudioSessionId;
+    _androidSessionId = _player.androidAudioSessionId;
 
     if (_androidSessionId != null) {
       await _native.setAudioSessionId(_androidSessionId!);
@@ -73,6 +71,22 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState> {
     }
 
     state = state.copyWith(currentSong: song, isPlaying: true);
+  }
+
+  /// Reproduce una lista de canciones desde un índice.
+  Future<void> playSongFromQueue(List<Song> songs, int index) async {
+    if (index < 0 || index >= songs.length) return;
+    await play(songs[index]);
+  }
+
+  /// Canción anterior en la cola.
+  Future<void> previous() async {
+    // TODO: implementar cola real cuando se agregue playlist
+  }
+
+  /// Canción siguiente en la cola.
+  Future<void> next() async {
+    // TODO: implementar cola real cuando se agregue playlist
   }
 
   /// Pausa / reanuda.

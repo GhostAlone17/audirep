@@ -1,24 +1,6 @@
-import 'package:audi_rep/data/local/app_database.dart';
-import 'package:audi_rep/data/local/dao/song_dao.dart';
 import 'package:audi_rep/data/scanner/implementation/audio_scanner_service.dart';
-import 'package:audi_rep/data/scanner/implementation/on_audio_query_repository.dart';
 import 'package:audi_rep/domain/entities/song.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-final appDatabaseProvider = Provider<AppDatabase>((ref) {
-  return AppDatabase();
-});
-
-final songDaoProvider = Provider<SongDao>((ref) {
-  final db = ref.watch(appDatabaseProvider);
-  return SongDao(db);
-});
-
-final songRepositoryProvider = Provider<OnAudioQuerySongRepository>((ref) {
-  final dao = ref.watch(songDaoProvider);
-  final db = ref.watch(appDatabaseProvider);
-  return OnAudioQuerySongRepository(dao, db);
-});
 
 class LibraryState {
   final List<Song> songs;
