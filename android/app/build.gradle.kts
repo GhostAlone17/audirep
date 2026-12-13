@@ -46,3 +46,11 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+// Gradle 9 + AGP 9 race condition: strip tasks rename temp files before
+// Gradle can hash them. Disable them and strip manually post-build.
+tasks.configureEach {
+    if (name.contains("stripReleaseDebugSymbols") || name.contains("extractReleaseNativeSymbolTables")) {
+        enabled = false
+    }
+}
