@@ -1,7 +1,8 @@
 import 'package:audi_rep/features/visualizer/visualizer_style.dart';
 import 'package:flutter/material.dart';
 
-/// Estilo osciloscopio: línea suave tipo onda sinusoidal.
+/// Estilo osciloscopio: línea suave que oscila según el espectro y queda
+/// plana en silencio.
 class OscilloscopeStyle extends VisualizerStyle {
   @override
   String get name => 'Osciloscopio';
@@ -11,12 +12,12 @@ class OscilloscopeStyle extends VisualizerStyle {
 
   OscilloscopeStyle({
     this.color = const Color(0xFF6C5CE7),
-    this.strokeWidth = 2.0,
+    this.strokeWidth = 2.5,
   });
 
   @override
   void paint(Canvas canvas, Size size, List<double> data) {
-    if (data.isEmpty) return;
+    if (data.length < 2) return;
 
     final paint = Paint()
       ..color = color
@@ -24,26 +25,23 @@ class OscilloscopeStyle extends VisualizerStyle {
       ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round;
 
-    final path = Path();
     final centerY = size.height / 2;
-    final points = data.length;
-    final amplitude = size.height * 0.35;
+    final amplitude = size.height * 0.45;
+    final step = size.width / (data.length - 1);
 
-    for (int i = 0; i < points; i++) {
-      final x = (i / (points - 1)) * size.width;
+    Offset point(int i) {
       final value = data[i].clamp(0.0, 1.0);
-      final y = centerY - (value - 0.5) * amplitude * 2;
-
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        // Curva suave con cuadráticas.
-        final prevX = ((i - 1) / (points - 1)) * size.width;
-        final midX = (prevX + x) / 2;
-        path.quadraticBezierTo(midX, path.computeMetrics().isEmpty ? y : y, x, y);
-      }
+      final sign = i.isEven ? 1 : -1;
+      return Offset(i * step, centerY - sign * value * amplitude);
     }
 
+    final path = Path()..moveTo(0, point(0).dy);
+    for (var i = 1; i < data.length; i++) {
+      final a = point(i - 1);
+      final b = point(i);
+      final midX = (a.dx + b.dx) / 2;
+      path.cubicTo(midX, a.dy, midX, b.dy, b.dx, b.dy);
+    }
     canvas.drawPath(path, paint);
   }
 }

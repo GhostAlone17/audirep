@@ -1,3 +1,4 @@
+import 'package:audi_rep/core/search/song_search.dart';
 import 'package:audi_rep/data/local/app_database.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:on_audio_query/on_audio_query.dart' show OnAudioQuery, SongModel;
@@ -92,9 +93,7 @@ class OnAudioQuerySongRepository implements SongRepository {
 
   @override
   Future<List<Song>> searchSongs(String query) async {
-    if (query.trim().isEmpty) return await getAllSongs();
-    final dt = await _dao.searchSongs(query);
-    return dt.map(_toDomain).toList();
+    return searchByRelevance(await getAllSongs(), query);
   }
 
   @override
@@ -105,14 +104,18 @@ class OnAudioQuerySongRepository implements SongRepository {
     int? minDurationMs,
     int? maxDurationMs,
   }) async {
+    // La BD filtra favoritos y duración; el texto se compara en Dart para
+    // ignorar acentos y errores de tecleo.
     final dt = await _dao.searchSongsFiltered(
-      query: query,
-      field: field,
       favoriteOnly: favoriteOnly,
       minDurationMs: minDurationMs,
       maxDurationMs: maxDurationMs,
     );
-    return dt.map(_toDomain).toList();
+    return searchByRelevance(
+      dt.map(_toDomain).toList(),
+      query ?? '',
+      field: field,
+    );
   }
 
   @override
@@ -208,6 +211,7 @@ class OnAudioQuerySongRepository implements SongRepository {
       durationMs: t.durationMs,
       dateAdded: t.dateAdded,
       trackNumber: t.playCount,
+      dateModified: t.dateModified,
     );
   }
 }

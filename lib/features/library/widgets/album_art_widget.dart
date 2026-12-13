@@ -1,8 +1,14 @@
+import 'dart:typed_data';
+
+import 'package:audi_rep/data/local/album_art_service.dart';
 import 'package:flutter/material.dart';
 
-class AlbumArtWidget extends StatelessWidget {
+/// Carátula de una canción; si el archivo no tiene, un degradado con icono.
+class AlbumArtWidget extends StatefulWidget {
   final int audioId;
   final int? albumId;
+
+  /// Lado en píxeles lógicos; `double.infinity` para llenar el espacio.
   final double size;
 
   const AlbumArtWidget({
@@ -13,28 +19,95 @@ class AlbumArtWidget extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    // Precomputed gradient colors based on ID (cached by Flutter const system)
-    final hue = ((audioId * 37) % 360).toDouble();
-    final color1 = HSVColor.fromAHSV(1.0, hue, 0.7, 0.8).toColor();
-    final color2 =
-        HSVColor.fromAHSV(1.0, (hue + 40) % 360, 0.6, 0.6).toColor();
+  State<AlbumArtWidget> createState() => _AlbumArtWidgetState();
+}
 
-    return Container(
+class _AlbumArtWidgetState extends State<AlbumArtWidget> {
+  Future<Uint8List?>? _artwork;
+  int? _pixels;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(AlbumArtWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.audioId != widget.audioId ||
+        oldWidget.size != widget.size) {
+      _pixels = null;
+      _load();
+    }
+  }
+
+  /// Pide miniaturas pequeñas para listas y grandes solo para el reproductor.
+  void _load() {
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    final wanted = widget.size.isFinite ? widget.size * ratio : 800.0;
+    final pixels = wanted <= 200
+        ? 200
+        : wanted <= 400
+            ? 400
+            : 800;
+    if (pixels == _pixels) return;
+    _pixels = pixels;
+    _artwork = AlbumArtService.instance.artwork(widget.audioId, pixels);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = widget.size;
+    final radius = BorderRadius.circular(size.isFinite ? size * 0.22 : 16);
+
+    return SizedBox(
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [color1, color2],
+      child: ClipRRect(
+        borderRadius: radius,
+        child: FutureBuilder<Uint8List?>(
+          // Al reciclar filas no debe verse la carátula de la canción anterior.
+          key: ValueKey(widget.audioId),
+          future: _artwork,
+          builder: (context, snapshot) {
+            final bytes = snapshot.data;
+            if (bytes == null) return _placeholder();
+            return Image.memory(
+              bytes,
+              width: double.infinity,
+              height: double.infinity,
+              fit: BoxFit.cover,
+              gaplessPlayback: true,
+              errorBuilder: (_, __, ___) => _placeholder(),
+            );
+          },
         ),
-        borderRadius: BorderRadius.circular(size * 0.22),
       ),
-      child: Icon(
-        Icons.music_note_rounded,
-        color: Colors.white.withValues(alpha: 0.9),
-        size: size * 0.45,
+    );
+  }
+
+  Widget _placeholder() {
+    final hue = ((widget.audioId * 37) % 360).toDouble();
+    return LayoutBuilder(
+      builder: (context, constraints) => DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              HSVColor.fromAHSV(1.0, hue, 0.7, 0.8).toColor(),
+              HSVColor.fromAHSV(1.0, (hue + 40) % 360, 0.6, 0.6).toColor(),
+            ],
+          ),
+        ),
+        child: Center(
+          child: Icon(
+            Icons.music_note_rounded,
+            color: Colors.white.withValues(alpha: 0.9),
+            size: constraints.biggest.shortestSide * 0.45,
+          ),
+        ),
       ),
     );
   }

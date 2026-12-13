@@ -1,45 +1,40 @@
 import 'package:audi_rep/features/visualizer/visualizer_style.dart';
 import 'package:flutter/material.dart';
 
-/// Estilo clásico de barras (espectro).
+/// Estilo clásico de barras (espectro): ocupa todo el ancho y crece desde la
+/// parte inferior de su área.
 class BarsStyle extends VisualizerStyle {
   @override
   String get name => 'Barras';
 
   final Color color;
-  final double barWidth;
   final double spacing;
 
   BarsStyle({
     this.color = const Color(0xFF6C5CE7),
-    this.barWidth = 4.0,
-    this.spacing = 2.0,
+    this.spacing = 3.0,
   });
 
   @override
   void paint(Canvas canvas, Size size, List<double> data) {
     if (data.isEmpty) return;
 
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
+    final paint = Paint()..color = color;
+    final count = data.length;
+    final barWidth = (size.width - spacing * (count - 1)) / count;
+    if (barWidth <= 0) return;
+    final radius = Radius.circular(barWidth / 2);
+    const idleHeight = 3.0;
 
-    final availableWidth = size.width;
-    final totalBarWidth = barWidth + spacing;
-    final count = (availableWidth / totalBarWidth).floor().clamp(1, data.length);
-
-    final centerY = size.height / 2;
-    const maxBarHeightFactor = 0.8;
-
-    for (int i = 0; i < count; i++) {
-      final value = data[i % data.length].clamp(0.0, 1.0);
-      final barHeight = size.height * maxBarHeightFactor * value;
-
-      final x = i * totalBarWidth;
-      final y = centerY - barHeight / 2;
-
-      canvas.drawRect(
-        Rect.fromLTWH(x, y, barWidth, barHeight),
+    for (var i = 0; i < count; i++) {
+      final value = data[i].clamp(0.0, 1.0);
+      final height = idleHeight + (size.height - idleHeight) * value;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(
+              i * (barWidth + spacing), size.height - height, barWidth, height),
+          radius,
+        ),
         paint,
       );
     }

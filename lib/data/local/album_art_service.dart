@@ -1,33 +1,49 @@
-import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:path/path.dart' as p;
+import 'package:on_audio_query/on_audio_query.dart'
+    show ArtworkFormat, ArtworkType, OnAudioQuery;
 
+/// Carátulas incrustadas en los archivos, leídas del MediaStore.
+///
+/// Guarda en memoria las últimas usadas para que desplazar la lista no vuelva
+/// a pedirlas al sistema.
 class AlbumArtService {
-  static final Map<String, String> _cachePath = {};
+  AlbumArtService._();
 
-  Future<String?> getArtworkPath({
-    required int audioId,
-    String? albumId,
-  }) async {
-    final key = '$audioId-${albumId ?? 'unknown'}';
-    if (_cachePath.containsKey(key)) {
-      return _cachePath[key];
-    }
+  static final AlbumArtService instance = AlbumArtService._();
 
-    // Intentar obtener desde la URI guardada en Drift
-    // Por ahora retornamos null si no hay cache
-    return null;
+  static const int _maxEntries = 150;
+
+  final OnAudioQuery _query = OnAudioQuery();
+  final Map<String, Future<Uint8List?>> _cache = {};
+
+  /// [pixels] es el lado de la imagen pedida.
+  Future<Uint8List?> artwork(int audioId, int pixels) {
+    final key = '$audioId-$pixels';
+    final cached = _cache.remove(key);
+    final future = cached ?? _load(audioId, pixels);
+    _cache[key] = future; // al final = usada más recientemente
+    if (_cache.length > _maxEntries) _cache.remove(_cache.keys.first);
+    return future;
   }
 
-  Future<void> clearCache() async {
-    _cachePath.clear();
-    final appDir = await getApplicationDocumentsDirectory();
-    final cacheDir = Directory(p.join(appDir.path, 'artwork_cache'));
-    if (cacheDir.existsSync()) {
-      cacheDir.deleteSync(recursive: true);
+  Future<Uint8List?> _load(int audioId, int pixels) async {
+    try {
+      final bytes = await _query.queryArtwork(
+        audioId,
+        ArtworkType.AUDIO,
+        format: ArtworkFormat.JPEG,
+        size: pixels,
+        quality: 90,
+      );
+      return (bytes == null || bytes.isEmpty) ? null : bytes;
+    } catch (_) {
+      return null; // sin permiso o sin plugin: se usa el icono por defecto
     }
   }
+
+  void clearCache() => _cache.clear();
 }
 
-final albumArtServiceProvider = Provider((ref) => AlbumArtService());
+final albumArtServiceProvider = Provider((ref) => AlbumArtService.instance);

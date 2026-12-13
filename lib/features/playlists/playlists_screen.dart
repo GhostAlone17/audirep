@@ -2,6 +2,7 @@ import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/data/scanner/implementation/audio_scanner_service.dart';
 import 'package:audi_rep/data/scanner/interfaces/song_repository.dart';
 import 'package:audi_rep/domain/entities/song.dart';
+import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
 import 'package:audi_rep/features/player/audio_player_service.dart';
 import 'package:audi_rep/features/visualizer/visualizer_screen.dart';
 import 'package:flutter/material.dart';
@@ -773,6 +774,12 @@ class _PlaylistSongTile extends StatelessWidget {
                   fontSize: 14,
                 ),
               ),
+            ),
+            const SizedBox(width: 8),
+            AlbumArtWidget(
+              key: ValueKey(song.id),
+              audioId: int.tryParse(song.id) ?? 0,
+              size: 40,
             ),
             const SizedBox(width: 12),
             // Info

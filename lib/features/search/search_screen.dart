@@ -80,7 +80,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
     return Scaffold(
       body: SafeArea(
-        child: Column(
+        child: LayoutBuilder(
+          builder: (context, constraints) => Column(
           children: [
             // Search bar
             Padding(
@@ -176,12 +177,18 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             ),
 
             // Filters panel
-            AnimatedSize(
-              duration: const Duration(milliseconds: 200),
-              curve: Curves.easeInOut,
-              child: _showFilters
-                  ? _buildFiltersPanel()
-                  : const SizedBox(width: double.infinity),
+            // Con el teclado abierto queda poco alto: el panel se desplaza.
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: constraints.maxHeight * 0.65,
+              ),
+              child: AnimatedSize(
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeInOut,
+                child: _showFilters
+                    ? SingleChildScrollView(child: _buildFiltersPanel())
+                    : const SizedBox(width: double.infinity),
+              ),
             ),
 
             // Results
@@ -193,6 +200,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       : _buildResults(results),
             ),
           ],
+          ),
         ),
       ),
     );
@@ -385,8 +393,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   Widget _buildInitialSuggestions() {
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+      child: SingleChildScrollView(
+        child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Container(
             padding: const EdgeInsets.all(20),
@@ -418,14 +427,16 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             ),
           ),
         ],
+        ),
       ),
     );
   }
 
   Widget _buildNoResults() {
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+      child: SingleChildScrollView(
+        child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Container(
             padding: const EdgeInsets.all(20),
@@ -459,6 +470,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             ),
           ),
         ],
+        ),
       ),
     );
   }

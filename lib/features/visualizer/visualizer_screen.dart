@@ -1,15 +1,22 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:audi_rep/core/permissions/permissions_service.dart';
+import 'package:audi_rep/core/preferences/app_preferences.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/domain/entities/song.dart';
+import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
 import 'package:audi_rep/features/player/audio_player_service.dart';
-import 'package:audi_rep/features/visualizer/visualizer_painter.dart';
+import 'package:audi_rep/features/visualizer/live_visualizer.dart';
 import 'package:audi_rep/features/visualizer/visualizer_style.dart';
 import 'package:audi_rep/features/visualizer/styles/bars_style.dart';
 import 'package:audi_rep/features/visualizer/styles/radial_style.dart';
 import 'package:audi_rep/features/visualizer/styles/particles_style.dart';
 import 'package:audi_rep/features/visualizer/styles/oscilloscope_style.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 /// Pantalla del visualizador de audio con controles modernos.
 class VisualizerScreen extends ConsumerStatefulWidget {
@@ -21,14 +28,36 @@ class VisualizerScreen extends ConsumerStatefulWidget {
   ConsumerState<VisualizerScreen> createState() => _VisualizerScreenState();
 }
 
+/// Orientación de la pantalla de ondas.
+enum OrientationLock {
+  auto('Giro automático', Icons.screen_rotation_rounded, []),
+  portrait('Fija en vertical', Icons.stay_current_portrait_rounded, [
+    DeviceOrientation.portraitUp,
+  ]),
+  landscape('Fija en horizontal', Icons.stay_current_landscape_rounded, [
+    DeviceOrientation.landscapeLeft,
+    DeviceOrientation.landscapeRight,
+  ]);
+
+  const OrientationLock(this.label, this.icon, this.orientations);
+
+  final String label;
+  final IconData icon;
+
+  /// Lista vacía = lo que diga el sistema.
+  final List<DeviceOrientation> orientations;
+}
+
 class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
+  static const String _styleKey = 'visualizer.style';
+  static const String _orientationKey = 'visualizer.orientation';
+  static const Duration _controlsTimeout = Duration(seconds: 4);
+
   int _styleIndex = 0;
-  static const List<String> _styleNames = [
-    'Barras',
-    'Radial',
-    'Partículas',
-    'Osciloscopio',
-  ];
+  OrientationLock _lock = OrientationLock.auto;
+  bool _fullscreen = false;
+  bool _showControls = true;
+  Timer? _hideTimer;
 
   // Cache styles so they persist across rebuilds (particles keep state).
   late final List<VisualizerStyle> _styles = [
@@ -38,19 +67,100 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
     OscilloscopeStyle(),
   ];
 
+  late final AudioPlayerService _player;
+
   @override
   void initState() {
     super.initState();
+    _player = ref.read(audioPlayerServiceProvider.notifier);
+    unawaited(_keepScreenOn(true));
+    unawaited(_restorePreferences());
     // El Visualizer de Android requiere RECORD_AUDIO. Sin permiso la pantalla
     // sigue funcionando (barras en reposo), solo que sin datos de audio.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final granted = await ref
           .read(permissionsServiceProvider)
           .requestMicrophonePermission(context);
-      if (granted && mounted) {
-        await ref.read(audioPlayerServiceProvider.notifier).startVisualizer();
-      }
+      if (granted && mounted) await _player.startVisualizer();
     });
+  }
+
+  @override
+  void dispose() {
+    _hideTimer?.cancel();
+    unawaited(_keepScreenOn(false));
+    unawaited(_player.stopVisualizer());
+    // El resto de la app vuelve a su comportamiento normal.
+    SystemChrome.setPreferredOrientations(const []);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    super.dispose();
+  }
+
+  Future<void> _keepScreenOn(bool on) async {
+    try {
+      await WakelockPlus.toggle(enable: on);
+    } catch (_) {} // plugin no disponible (pruebas)
+  }
+
+  Future<void> _restorePreferences() async {
+    final prefs = ref.read(appPreferencesProvider);
+    final style = await prefs.getString(_styleKey);
+    final lock = await prefs.getString(_orientationKey);
+    if (!mounted) return;
+    setState(() {
+      final index = _styles.indexWhere((s) => s.name == style);
+      if (index >= 0) _styleIndex = index;
+      _lock = OrientationLock.values.asNameMap()[lock] ?? OrientationLock.auto;
+    });
+    if (_fullscreen) SystemChrome.setPreferredOrientations(_lock.orientations);
+  }
+
+  void _selectStyle(int index) {
+    setState(() => _styleIndex = index);
+    ref.read(appPreferencesProvider).setString(_styleKey, _styles[index].name);
+    _restartHideTimer();
+  }
+
+  void _cycleOrientation() {
+    final next = OrientationLock
+        .values[(_lock.index + 1) % OrientationLock.values.length];
+    setState(() => _lock = next);
+    SystemChrome.setPreferredOrientations(next.orientations);
+    ref.read(appPreferencesProvider).setString(_orientationKey, next.name);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(next.label),
+        duration: const Duration(seconds: 1),
+      ));
+    _restartHideTimer();
+  }
+
+  void _setFullscreen(bool value) {
+    setState(() {
+      _fullscreen = value;
+      _showControls = true;
+    });
+    SystemChrome.setEnabledSystemUIMode(
+      value ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+    );
+    SystemChrome.setPreferredOrientations(
+      value ? _lock.orientations : const [],
+    );
+    _restartHideTimer();
+  }
+
+  void _restartHideTimer() {
+    _hideTimer?.cancel();
+    if (!_fullscreen) return;
+    _hideTimer = Timer(_controlsTimeout, () {
+      if (mounted) setState(() => _showControls = false);
+    });
+  }
+
+  void _toggleControls() {
+    setState(() => _showControls = !_showControls);
+    if (_showControls) _restartHideTimer();
   }
 
   @override
@@ -78,26 +188,160 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
       audioPlayerServiceProvider.select((s) => s.hasNext),
     );
 
-    return Scaffold(
-      backgroundColor: AppTheme.bgDark,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          // Visualizador de fondo (RepaintBoundary isolates it)
-          RepaintBoundary(child: _buildVisualizer()),
+    return PopScope(
+      canPop: !_fullscreen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _setFullscreen(false);
+      },
+      child: Scaffold(
+        backgroundColor: AppTheme.bgDark,
+        body: _fullscreen
+            ? _buildFullscreen(song, isPlaying, hasNext)
+            : _buildNormal(song, isPlaying, hasNext),
+      ),
+    );
+  }
 
-          // Overlay de información y controles
-          SafeArea(
-            child: Column(
+  Widget _buildNormal(Song song, bool isPlaying, bool hasNext) {
+    return SafeArea(
+      child: OrientationBuilder(
+        builder: (context, orientation) {
+          final controls = _buildBottomControls(
+            isPlaying: isPlaying,
+            hasNext: hasNext,
+            song: song,
+          );
+          if (orientation == Orientation.landscape) {
+            return Column(
               children: [
-                _buildHeader(context, song),
-                const Spacer(),
-                _buildBottomControls(
-                  isPlaying: isPlaying,
-                  hasNext: hasNext,
-                  song: song,
+                _buildHeader(),
+                Expanded(
+                  child: Row(
+                    children: [
+                      Expanded(child: _buildStage(song, isPlaying)),
+                      Expanded(
+                        child: Center(
+                          child: SingleChildScrollView(child: controls),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
+            );
+          }
+          return Column(
+            children: [
+              _buildHeader(),
+              _buildStyleSelector(),
+              Expanded(child: _buildStage(song, isPlaying)),
+              controls,
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// Carátula y ondas. En estilo radial las ondas rodean la carátula; en los
+  /// demás la carátula va arriba y las ondas debajo.
+  Widget _buildStage(Song song, bool isPlaying) {
+    final audioId = int.tryParse(song.id) ?? 0;
+    final visualizer = LiveVisualizer(
+      stream: _player.visualizerStream,
+      style: _styles[_styleIndex],
+      isPlaying: isPlaying,
+    );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (_styles[_styleIndex] is RadialStyle) {
+            final side = constraints.biggest.shortestSide;
+            final art = side * RadialStyle.innerFactor * 2 - 16;
+            return Stack(
+              alignment: Alignment.center,
+              children: [
+                Positioned.fill(child: visualizer),
+                if (art > 0)
+                  ClipOval(
+                    child: AlbumArtWidget(
+                      key: ValueKey(audioId),
+                      audioId: audioId,
+                      size: art,
+                    ),
+                  ),
+              ],
+            );
+          }
+          final waveHeight = (constraints.maxHeight * 0.3).clamp(40.0, 160.0);
+          return Column(
+            children: [
+              Expanded(
+                child: Center(
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: AlbumArtWidget(
+                      key: ValueKey(audioId),
+                      audioId: audioId,
+                      size: double.infinity,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                height: waveHeight,
+                width: double.infinity,
+                child: visualizer,
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildFullscreen(Song song, bool isPlaying, bool hasNext) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _toggleControls,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+            child: LiveVisualizer(
+              stream: _player.visualizerStream,
+              style: _styles[_styleIndex],
+              isPlaying: isPlaying,
+            ),
+          ),
+          AnimatedOpacity(
+            opacity: _showControls ? 1 : 0,
+            duration: const Duration(milliseconds: 200),
+            child: IgnorePointer(
+              ignoring: !_showControls,
+              child: SafeArea(
+                child: Column(
+                  children: [
+                    _buildHeader(),
+                    _buildStyleSelector(),
+                    const Spacer(),
+                    Text(
+                      '${song.title} · ${song.artist}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          const TextStyle(color: Colors.white, fontSize: 14),
+                    ),
+                    const SizedBox(height: 8),
+                    _buildMainControls(isPlaying, hasNext),
+                    const SizedBox(height: 12),
+                  ],
+                ),
+              ),
             ),
           ),
         ],
@@ -105,91 +349,59 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
     );
   }
 
-  Widget _buildVisualizer() {
-    final style = _styles[_styleIndex];
-    return StreamBuilder<List<double>>(
-      stream: ref.read(audioPlayerServiceProvider.notifier).visualizerStream,
-      builder: (context, snapshot) {
-        final bars = snapshot.data ?? List.filled(32, 0.0);
-        return CustomPaint(
-          painter: VisualizerPainter(
-            data: bars,
-            style: style,
+  Widget _buildHeader() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Row(
+        children: [
+          _ControlButton(
+            icon: Icons.arrow_back_rounded,
+            tooltip: 'Volver',
+            onTap: () => Navigator.of(context).maybePop(),
+            size: 20,
           ),
-        );
-      },
+          const Spacer(),
+          if (_fullscreen) ...[
+            _ControlButton(
+              icon: _lock.icon,
+              tooltip: _lock.label,
+              onTap: _cycleOrientation,
+              size: 20,
+            ),
+            const SizedBox(width: 8),
+          ],
+          _ControlButton(
+            icon: _fullscreen
+                ? Icons.fullscreen_exit_rounded
+                : Icons.fullscreen_rounded,
+            tooltip: _fullscreen
+                ? 'Salir de pantalla completa'
+                : 'Pantalla completa',
+            onTap: () => _setFullscreen(!_fullscreen),
+            size: 20,
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _buildHeader(BuildContext context, Song song) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+  Widget _buildStyleSelector() {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: Row(
-        children: [
-          Tooltip(
-            message: 'Volver',
-            child: InkResponse(
-              onTap: () => Navigator.of(context).pop(),
-              radius: 24,
-              child: SizedBox(
-                width: 48,
-                height: 48,
-                child: Center(
-                  child: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.3),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(
-                      Icons.arrow_back_rounded,
-                      color: Colors.white,
-                      size: 20,
-                    ),
-                  ),
-                ),
-              ),
+        children: List.generate(_styles.length, (i) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: ChoiceChip(
+              label: Text(_styles[i].name),
+              selected: i == _styleIndex,
+              showCheckmark: false,
+              selectedColor: AppTheme.primary,
+              onSelected: (_) => _selectStyle(i),
             ),
-          ),
-          const Spacer(),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.3),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: List.generate(_styleNames.length, (i) {
-                final isSelected = i == _styleIndex;
-                return GestureDetector(
-                  onTap: () => setState(() => _styleIndex = i),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? AppTheme.primary
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      _styleNames[i],
-                      style: TextStyle(
-                        color: isSelected ? Colors.white : Colors.white70,
-                        fontSize: 12,
-                        fontWeight: isSelected
-                            ? FontWeight.w600
-                            : FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                );
-              }),
-            ),
-          ),
-        ],
+          );
+        }),
       ),
     );
   }
@@ -199,20 +411,10 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
     required bool hasNext,
     required Song song,
   }) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.transparent,
-            Colors.black.withValues(alpha: 0.7),
-            Colors.black.withValues(alpha: 0.9),
-          ],
-        ),
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           // Song info (static - no rebuild on position change)
           Text(
@@ -233,16 +435,13 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
             textAlign: TextAlign.center,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.white70,
-              fontSize: 15,
-            ),
+            style: const TextStyle(color: Colors.white70, fontSize: 15),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 12),
 
           // Isolated progress bar (only this rebuilds on position ticks)
           const _ProgressBar(),
-          const SizedBox(height: 24),
+          const SizedBox(height: 12),
 
           _buildMainControls(isPlaying, hasNext),
         ],
@@ -411,10 +610,10 @@ class _ControlButton extends StatelessWidget {
       message: tooltip,
       child: InkResponse(
         onTap: onTap,
-        radius: (size + 16) / 2,
+        radius: math.max(48, size + 16) / 2,
         child: Container(
-          width: size + 16,
-          height: size + 16,
+          width: math.max(48, size + 16),
+          height: math.max(48, size + 16),
           decoration: BoxDecoration(
             color: Colors.white.withValues(alpha: enabled ? 0.1 : 0.04),
             shape: BoxShape.circle,

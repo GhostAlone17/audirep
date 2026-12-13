@@ -3,50 +3,44 @@ import 'dart:math';
 import 'package:audi_rep/features/visualizer/visualizer_style.dart';
 import 'package:flutter/material.dart';
 
-/// Estilo radial: círculo alrededor de la carátula.
+/// Estilo radial: rayos alrededor de la carátula.
 class RadialStyle extends VisualizerStyle {
   @override
   String get name => 'Radial';
 
-  final Color color;
-  final Color backgroundColor;
+  /// Radio interior como fracción del lado menor del área.
+  static const double innerFactor = 0.31;
 
-  RadialStyle({
-    this.color = const Color(0xFF6C5CE7),
-    this.backgroundColor = const Color(0xFF0A0A0A),
-  });
+  final Color color;
+
+  RadialStyle({this.color = const Color(0xFF6C5CE7)});
 
   @override
   void paint(Canvas canvas, Size size, List<double> data) {
     if (data.isEmpty) return;
 
-    final center = Offset(size.width / 2, size.height / 2);
-    final baseRadius = size.width * 0.25;
+    final center = size.center(Offset.zero);
+    final side = size.shortestSide;
+    final inner = side * innerFactor;
+    final reach = side * 0.18;
+    // El espectro se refleja para que el círculo no tenga un "corte".
+    final total = data.length * 2;
 
     final paint = Paint()
       ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.0;
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = max(2.0, inner * 2 * pi / total * 0.5);
 
-    final path = Path();
-    final points = data.length;
-
-    for (int i = 0; i < points; i++) {
-      final angle = (i / points) * 2 * pi;
-      final value = data[i].clamp(0.0, 1.0);
-      final radius = baseRadius + (size.width * 0.2) * value;
-
-      final x = center.dx + radius * cos(angle);
-      final y = center.dy + radius * sin(angle);
-
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
+    for (var i = 0; i < total; i++) {
+      final band = i < data.length ? i : total - 1 - i;
+      final value = data[band].clamp(0.0, 1.0);
+      final angle = (i + 0.5) / total * 2 * pi - pi / 2;
+      final direction = Offset(cos(angle), sin(angle));
+      canvas.drawLine(
+        center + direction * inner,
+        center + direction * (inner + 2 + reach * value),
+        paint,
+      );
     }
-
-    path.close();
-    canvas.drawPath(path, paint);
   }
 }

@@ -37,7 +37,7 @@ class ParticlesStyle extends VisualizerStyle {
 
     for (final p in _particles) {
       // Actualizar posición basada en energía de graves.
-      p.y -= (bassEnergy * p.speed) * 0.02;
+      p.y -= (bassEnergy * p.speed) * 0.006;
       if (p.y < 0) p.y = 1.0;
 
       final px = p.x * size.width;

@@ -177,7 +177,7 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
                   ),
                   _MetadataChip(
                     icon: Icons.calendar_today_rounded,
-                    label: _formatDate(song.dateAdded),
+                    label: _formatDate(song.fileDate),
                   ),
                   if (song.trackNumber > 0)
                     _MetadataChip(
@@ -269,8 +269,8 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
                         label: 'Duración',
                         value: _formatDuration(song.durationMs)),
                     _DetailRow(
-                      label: 'Agregada',
-                      value: _formatDate(song.dateAdded),
+                      label: 'Archivo',
+                      value: _formatDate(song.fileDate),
                     ),
                   ],
                 ),

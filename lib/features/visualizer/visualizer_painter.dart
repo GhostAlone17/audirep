@@ -9,7 +9,9 @@ class VisualizerPainter extends CustomPainter {
   VisualizerPainter({
     required this.style,
     required this.data,
-  }) : _version = Object.hash(style.runtimeType, data.length, _dataHash(data));
+    Listenable? repaint,
+  })  : _version = Object.hash(style.runtimeType, data.length, _dataHash(data)),
+        super(repaint: repaint);
 
   /// Hash del contenido de data para comparación eficiente.
   static int _dataHash(List<double> data) {

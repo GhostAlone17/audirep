@@ -1,4 +1,5 @@
 import 'package:audi_rep/core/permissions/permissions_service.dart';
+import 'package:audi_rep/core/preferences/app_preferences.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/domain/entities/song.dart';
 import 'package:audi_rep/features/equalizer/equalizer_screen.dart';
@@ -52,7 +53,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     super.initState();
     _tabController = TabController(length: 5, vsync: this);
     WidgetsBinding.instance.addObserver(this);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _autoScan());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _restoreViewPreferences();
+      _autoScan();
+    });
   }
 
   /// Si el usuario concede el permiso desde Ajustes del sistema, al volver
@@ -103,28 +107,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       case SortOrder.artistDesc:
         sorted.sort((a, b) => b.artistLower.compareTo(a.artistLower));
       case SortOrder.dateNewest:
-        sorted.sort((a, b) => b.dateAdded.compareTo(a.dateAdded));
+        sorted.sort((a, b) => b.fileDate.compareTo(a.fileDate));
       case SortOrder.dateOldest:
-        sorted.sort((a, b) => a.dateAdded.compareTo(b.dateAdded));
+        sorted.sort((a, b) => a.fileDate.compareTo(b.fileDate));
       case SortOrder.durationShort:
         sorted.sort((a, b) => a.durationMs.compareTo(b.durationMs));
       case SortOrder.durationLong:
         sorted.sort((a, b) => b.durationMs.compareTo(a.durationMs));
     }
     return sorted;
-  }
-
-  String get _sortLabel {
-    switch (_sortOrder) {
-      case SortOrder.titleAsc: return 'Título A-Z';
-      case SortOrder.titleDesc: return 'Título Z-A';
-      case SortOrder.artistAsc: return 'Artista A-Z';
-      case SortOrder.artistDesc: return 'Artista Z-A';
-      case SortOrder.dateNewest: return 'Más recientes';
-      case SortOrder.dateOldest: return 'Más antiguas';
-      case SortOrder.durationShort: return 'Más cortas';
-      case SortOrder.durationLong: return 'Más largas';
-    }
   }
 
   @override
@@ -304,149 +295,117 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     );
   }
 
+  static const String _sortKey = 'library.sort';
+  static const String _viewKey = 'library.view';
+
+  /// Cada criterio con su versión ascendente y descendente.
+  static const List<(String, SortOrder, SortOrder)> _sortCriteria = [
+    ('Título', SortOrder.titleAsc, SortOrder.titleDesc),
+    ('Artista', SortOrder.artistAsc, SortOrder.artistDesc),
+    ('Fecha del archivo', SortOrder.dateOldest, SortOrder.dateNewest),
+    ('Duración', SortOrder.durationShort, SortOrder.durationLong),
+  ];
+
+  Future<void> _restoreViewPreferences() async {
+    final prefs = ref.read(appPreferencesProvider);
+    final sort = await prefs.getString(_sortKey);
+    final view = await prefs.getString(_viewKey);
+    if (!mounted) return;
+    setState(() {
+      _sortOrder = SortOrder.values.asNameMap()[sort] ?? _sortOrder;
+      _isGridView = view == 'grid';
+    });
+  }
+
   void _showSortMenu() {
     showModalBottomSheet(
       context: context,
       backgroundColor: AppTheme.surfaceDark,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) => Container(
-        padding: const EdgeInsets.fromLTRB(24, 20, 24, 40),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppTheme.textSecondary.withValues(alpha: 0.3),
-                  borderRadius: BorderRadius.circular(2),
-                ),
+      // Sin esto la hoja se limita a media pantalla y el contenido se corta.
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          void apply({SortOrder? order, bool? grid}) {
+            setState(() {
+              _sortOrder = order ?? _sortOrder;
+              _isGridView = grid ?? _isGridView;
+            });
+            setSheetState(() {});
+            final prefs = ref.read(appPreferencesProvider);
+            prefs.setString(_sortKey, _sortOrder.name);
+            prefs.setString(_viewKey, _isGridView ? 'grid' : 'list');
+          }
+
+          final current = _sortCriteria.firstWhere(
+            (c) => c.$2 == _sortOrder || c.$3 == _sortOrder,
+          );
+          final descending = current.$3 == _sortOrder;
+
+          Widget chip(String label, bool selected, VoidCallback onTap) {
+            return ChoiceChip(
+              label: Text(label),
+              selected: selected,
+              selectedColor: AppTheme.primary,
+              showCheckmark: false,
+              onSelected: (_) => onTap(),
+            );
+          }
+
+          Widget section(String title, List<Widget> chips) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: AppTheme.textPrimary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(spacing: 8, runSpacing: 8, children: chips),
+                ],
+              ),
+            );
+          }
+
+          return SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+            child: SizedBox(
+              width: double.infinity,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  section('Vista', [
+                    chip('Lista', !_isGridView, () => apply(grid: false)),
+                    chip('Cuadrícula', _isGridView, () => apply(grid: true)),
+                  ]),
+                  section('Ordenar por', [
+                    for (final c in _sortCriteria)
+                      chip(
+                        c.$1,
+                        c == current,
+                        () => apply(order: descending ? c.$3 : c.$2),
+                      ),
+                  ]),
+                  section('Dirección', [
+                    chip('Ascendente', !descending,
+                        () => apply(order: current.$2)),
+                    chip('Descendente', descending,
+                        () => apply(order: current.$3)),
+                  ]),
+                ],
               ),
             ),
-            const SizedBox(height: 20),
-            const Text(
-              'Ordenar por',
-              style: TextStyle(
-                color: AppTheme.textPrimary,
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 16),
-            // View mode toggle
-            Row(
-              children: [
-                Expanded(
-                  child: GestureDetector(
-                    onTap: () => setState(() => _isGridView = false),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      decoration: BoxDecoration(
-                        color: !_isGridView ? AppTheme.primary : AppTheme.cardDark,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Center(
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.list_rounded,
-                              color: !_isGridView ? Colors.white : AppTheme.textSecondary,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              'Lista',
-                              style: TextStyle(
-                                color: !_isGridView ? Colors.white : AppTheme.textSecondary,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: GestureDetector(
-                    onTap: () => setState(() => _isGridView = true),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      decoration: BoxDecoration(
-                        color: _isGridView ? AppTheme.primary : AppTheme.cardDark,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Center(
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.grid_view_rounded,
-                              color: _isGridView ? Colors.white : AppTheme.textSecondary,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              'Cuadrícula',
-                              style: TextStyle(
-                                color: _isGridView ? Colors.white : AppTheme.textSecondary,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            ...SortOrder.values.map((order) => ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(
-                    _sortOrder == order
-                        ? Icons.radio_button_checked_rounded
-                        : Icons.radio_button_off_rounded,
-                    color: _sortOrder == order ? AppTheme.primary : AppTheme.textSecondary,
-                    size: 22,
-                  ),
-                  title: Text(
-                    _getSortLabel(order),
-                    style: TextStyle(
-                      color: _sortOrder == order ? AppTheme.primary : AppTheme.textPrimary,
-                      fontWeight:
-                          _sortOrder == order ? FontWeight.w600 : FontWeight.w400,
-                    ),
-                  ),
-                  onTap: () {
-                    setState(() => _sortOrder = order);
-                    Navigator.pop(context);
-                  },
-                )),
-          ],
-        ),
+          );
+        },
       ),
     );
-  }
-
-  String _getSortLabel(SortOrder order) {
-    switch (order) {
-      case SortOrder.titleAsc: return 'Título (A-Z)';
-      case SortOrder.titleDesc: return 'Título (Z-A)';
-      case SortOrder.artistAsc: return 'Artista (A-Z)';
-      case SortOrder.artistDesc: return 'Artista (Z-A)';
-      case SortOrder.dateNewest: return 'Más recientes primero';
-      case SortOrder.dateOldest: return 'Más antiguas primero';
-      case SortOrder.durationShort: return 'Duración (corta-larga)';
-      case SortOrder.durationLong: return 'Duración (larga-corta)';
-    }
   }
 
   Widget _buildScanningState() {

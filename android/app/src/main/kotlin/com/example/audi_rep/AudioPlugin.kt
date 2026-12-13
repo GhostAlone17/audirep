@@ -10,6 +10,9 @@ import android.os.Looper
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import kotlin.math.hypot
+import kotlin.math.log10
+import kotlin.math.pow
 
 /**
  * Plugin nativo de Android para [audi_rep].
@@ -175,11 +178,13 @@ class AudioPlugin(private val binaryMessenger: BinaryMessenger) {
                     fft: ByteArray,
                     samplingRate: Int
                 ) {
-                    val bands = fftToNormalizedBands(fft)
+                    val bands = fftToNormalizedBands(fft, samplingRate)
                     sendToFlutter(bands)
                 }
             },
-            Visualizer.getMaxCaptureRate() / 2, // ~30-60 fps
+            // En la mayoría de equipos el máximo son 20 capturas/s; Flutter
+            // interpola entre capturas para animar a 60 fps.
+            Visualizer.getMaxCaptureRate(),
             false, // waveform
             true   // fft
         )
@@ -201,26 +206,41 @@ class AudioPlugin(private val binaryMessenger: BinaryMessenger) {
     }
 
     /**
-     * Convierte el array FFT crudo (bytes) en [bandCount] bandas normalizadas 0.0 - 1.0.
-     * El Visualizer de Android entrega FFT en bytes signed (-128..127); se convierten a 0..255.
+     * Convierte el FFT del [Visualizer] en 32 bandas normalizadas 0.0 - 1.0.
+     *
+     * Formato de Android: fft[0] = componente DC, fft[1] = Nyquist y después
+     * pares (real, imaginario) con signo para cada bin k. Las bandas se
+     * reparten de forma logarítmica (como oye el oído) y en decibelios.
+     *
+     * @param samplingRate frecuencia de muestreo en milihercios.
      */
-    private fun fftToNormalizedBands(fft: ByteArray): List<Double> {
+    private fun fftToNormalizedBands(fft: ByteArray, samplingRate: Int): List<Double> {
         val bandCount = 32
-        val bytesPerBand = fft.size / bandCount
-        val bands = mutableListOf<Double>()
+        val bins = fft.size / 2
+        val binHz = (samplingRate / 1000.0) / fft.size
+        if (bins < 2 || binHz <= 0.0) return List(bandCount) { 0.0 }
 
-        for (i in 0 until bandCount) {
-            var sum = 0.0
-            for (j in 0 until bytesPerBand) {
-                val index = i * bytesPerBand + j
-                if (index < fft.size) {
-                    sum += (fft[index].toInt() and 0xFF)
-                }
+        val minHz = 40.0
+        val maxHz = minOf(16000.0, binHz * (bins - 1))
+        val ratio = maxHz / minHz
+
+        return List(bandCount) { i ->
+            val from = (minHz * ratio.pow(i.toDouble() / bandCount) / binHz)
+                .toInt().coerceIn(1, bins - 1)
+            val to = (minHz * ratio.pow((i + 1.0) / bandCount) / binHz)
+                .toInt().coerceIn(from, bins - 1)
+            var peak = 0.0
+            for (k in from..to) {
+                val re = fft[2 * k].toDouble()
+                val im = fft[2 * k + 1].toDouble()
+                peak = maxOf(peak, hypot(re, im))
             }
-            val avg = sum / bytesPerBand.coerceAtLeast(1)
-            bands.add(avg / 255.0)
+            val db = 20.0 * log10(peak + 1.0)
+            // 8 dB = ruido de fondo, 42 dB = casi saturado. Los agudos tienen
+            // menos energía, así que se compensan ligeramente.
+            val level = ((db - 8.0) / 34.0) * (1.0 + 0.5 * i / bandCount)
+            level.coerceIn(0.0, 1.0)
         }
-        return bands
     }
 
     private fun sendToFlutter(data: List<Double>) {
