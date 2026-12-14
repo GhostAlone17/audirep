@@ -1,0 +1,2273 @@
+From 53b58f54cbf1ff0e505b714071a3e6b14cfe39d8 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 02:38:17 +0000
+Subject: [PATCH] feat: temas de color, ecualizador funcional y onda liquida
+ (tanda 4)
+
+- Seis paletas oscuras elegibles en Ajustes (se recuerdan)
+- Ecualizador conectado a Android: 5 bandas, 15 preajustes, curva,
+  refuerzo de graves y envolvente; se guarda y se reaplica en cada sesion
+- Onda 'Liquido' en lugar de 'Particulas'
+- Las ondas usan el color del tema
+- Pruebas: test/equalizer_test.dart y energia del liquido
+---
+ .../com/example/audi_rep/AudioPlugin.kt       |  88 ++-
+ lib/app.dart                                  |  20 +-
+ lib/core/native/audio_native_bridge.dart      |  67 +--
+ lib/core/providers/theme_provider.dart        |  31 +-
+ lib/core/theme/app_theme.dart                 | 232 ++++----
+ .../equalizer/equalizer_provider.dart         | 258 +++++---
+ lib/features/equalizer/equalizer_screen.dart  | 552 ++++++++----------
+ lib/features/library/library_screen.dart      |  20 +-
+ .../library/widgets/song_detail_sheet.dart    |   2 +-
+ lib/features/player/widgets/mini_player.dart  |   2 +-
+ .../playlists/playlist_picker_sheet.dart      |   4 +-
+ lib/features/playlists/playlists_screen.dart  |   8 +-
+ lib/features/search/search_screen.dart        |   4 +-
+ .../settings/playback_settings_section.dart   |   2 +-
+ lib/features/settings/settings_screen.dart    |  89 ++-
+ .../visualizer/styles/bars_style.dart         |   8 +-
+ .../visualizer/styles/liquid_style.dart       |  78 +++
+ .../visualizer/styles/oscilloscope_style.dart |   8 +-
+ .../visualizer/styles/particles_style.dart    |  64 --
+ .../visualizer/styles/radial_style.dart       |   8 +-
+ .../visualizer/visualizer_screen.dart         |  10 +-
+ lib/main.dart                                 |   6 +
+ test/equalizer_test.dart                      |  56 ++
+ test/visualizer_styles_test.dart              |  17 +-
+ 24 files changed, 922 insertions(+), 712 deletions(-)
+ create mode 100644 lib/features/visualizer/styles/liquid_style.dart
+ delete mode 100644 lib/features/visualizer/styles/particles_style.dart
+ create mode 100644 test/equalizer_test.dart
+
+diff --git a/android/app/src/main/kotlin/com/example/audi_rep/AudioPlugin.kt b/android/app/src/main/kotlin/com/example/audi_rep/AudioPlugin.kt
+index 2f0f3a5..8edf5e8 100644
+--- a/android/app/src/main/kotlin/com/example/audi_rep/AudioPlugin.kt
++++ b/android/app/src/main/kotlin/com/example/audi_rep/AudioPlugin.kt
+@@ -44,6 +44,13 @@ class AudioPlugin(
+     private var audioSessionId: Int = 0
+     private var noisyReceiver: BroadcastReceiver? = null
+ 
++    // Ajustes elegidos; se conservan aunque los efectos se vuelvan a crear.
++    private var eqEnabled = true
++    private var eqFrequencies: List<Int> = emptyList()
++    private var eqLevels: List<Int> = emptyList()
++    private var bassStrength = 0
++    private var surroundStrength = 0
++
+     init {
+         methodChannel.setMethodCallHandler { call, result ->
+             when (call.method) {
+@@ -67,33 +74,13 @@ class AudioPlugin(
+                     initEqualizerEffect()
+                     result.success(null)
+                 }
+-                "getEqualizerBandCount" -> {
+-                    result.success(equalizer?.numberOfBands ?: 0)
+-                }
+-                "getEqualizerBandRange" -> {
+-                    val range = equalizer?.bandLevelRange
+-                    result.success(
+-                        range?.let { listOf(it.first().toInt(), it.last().toInt()) })
+-                }
+-                "setEqualizerBand" -> {
+-                    val band = (call.argument<Int>("band") ?: 0).toShort()
+-                    val level = (call.argument<Int>("level") ?: 0).toShort()
+-                    equalizer?.setBandLevel(band, level)
+-                    result.success(null)
+-                }
+-                "setBassBoostEnabled" -> {
+-                    val enabled = call.argument<Boolean>("enabled") ?: false
+-                    bassBoost?.enabled = enabled
+-                    result.success(null)
+-                }
+-                "setBassBoostStrength" -> {
+-                    val strength = (call.argument<Int>("strength") ?: 0).toShort()
+-                    bassBoost?.setStrength(strength)
+-                    result.success(null)
+-                }
+-                "setVirtualizerEnabled" -> {
+-                    val enabled = call.argument<Boolean>("enabled") ?: false
+-                    virtualizer?.enabled = enabled
++                "setEffects" -> {
++                    eqEnabled = call.argument<Boolean>("enabled") ?: true
++                    eqFrequencies = call.argument<List<Int>>("frequencies") ?: emptyList()
++                    eqLevels = call.argument<List<Int>>("levels") ?: emptyList()
++                    bassStrength = call.argument<Int>("bass") ?: 0
++                    surroundStrength = call.argument<Int>("surround") ?: 0
++                    applyEffects()
+                     result.success(null)
+                 }
+                 "startVisualizer" -> {
+@@ -162,6 +149,50 @@ class AudioPlugin(
+         initEqualizerEffect()
+         initBassBoost()
+         initVirtualizer()
++        applyEffects()
++    }
++
++    // Cada efecto por separado: si el teléfono no soporta uno, los demás siguen.
++    private fun applyEffects() {
++        try {
++            equalizer?.let { eq ->
++                if (eqLevels.isNotEmpty() && eqLevels.size == eqFrequencies.size) {
++                    val range = eq.bandLevelRange
++                    for (band in 0 until eq.numberOfBands) {
++                        val hz = eq.getCenterFreq(band.toShort()) / 1000.0
++                        val level = levelAt(hz)
++                            .coerceIn(range[0].toInt(), range[1].toInt())
++                        eq.setBandLevel(band.toShort(), level.toShort())
++                    }
++                }
++                eq.enabled = eqEnabled
++            }
++        } catch (e: Exception) {}
++        try {
++            bassBoost?.let {
++                if (bassStrength > 0) it.setStrength(bassStrength.toShort())
++                it.enabled = eqEnabled && bassStrength > 0
++            }
++        } catch (e: Exception) {}
++        try {
++            virtualizer?.let {
++                if (surroundStrength > 0) it.setStrength(surroundStrength.toShort())
++                it.enabled = eqEnabled && surroundStrength > 0
++            }
++        } catch (e: Exception) {}
++    }
++
++    /** Nivel de la curva en [hz], interpolando en escala logarítmica. */
++    private fun levelAt(hz: Double): Int {
++        if (hz <= eqFrequencies.first()) return eqLevels.first()
++        for (i in 1 until eqFrequencies.size) {
++            if (hz <= eqFrequencies[i]) {
++                val low = eqFrequencies[i - 1].toDouble()
++                val t = log10(hz / low) / log10(eqFrequencies[i] / low)
++                return (eqLevels[i - 1] + t * (eqLevels[i] - eqLevels[i - 1])).toInt()
++            }
++        }
++        return eqLevels.last()
+     }
+ 
+     // Algunos dispositivos no soportan ciertos efectos y lanzan excepciones
+@@ -169,7 +200,8 @@ class AudioPlugin(
+     private fun initEqualizerEffect() {
+         if (equalizer != null || audioSessionId == 0) return
+         try {
+-            equalizer = Equalizer(0, audioSessionId).also { it.enabled = true }
++            equalizer = Equalizer(0, audioSessionId)
++            applyEffects()
+         } catch (e: Exception) {
+             equalizer = null
+         }
+diff --git a/lib/app.dart b/lib/app.dart
+index 4ac9b35..ac3a63a 100644
+--- a/lib/app.dart
++++ b/lib/app.dart
+@@ -1,4 +1,6 @@
++import 'package:audi_rep/core/providers/theme_provider.dart';
+ import 'package:audi_rep/core/theme/app_theme.dart';
++import 'package:audi_rep/features/equalizer/equalizer_provider.dart';
+ import 'package:audi_rep/features/library/library_screen.dart';
+ import 'package:flutter/material.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+@@ -9,15 +11,25 @@ class AudiRepApp extends ConsumerWidget {
+ 
+   @override
+   Widget build(BuildContext context, WidgetRef ref) {
+-    // La interfaz usa colores oscuros fijos (AppTheme.*Dark). Hasta migrar las
+-    // pantallas a Theme.of(context).colorScheme, la app es solo oscura.
++    ref.watch(paletteProvider);
++    // Crea el ecualizador al abrir la app, para que lo guardado se aplique
++    // sin tener que entrar en su pantalla.
++    ref.watch(equalizerProvider.select((s) => s.isInitialized));
++    // Las pantallas leen AppTheme.* directamente: al cambiar de paleta hay que
++    // repintarlas todas (sin perder la navegación ni el estado).
++    ref.listen(paletteProvider, (_, __) => _rebuildAll(context as Element));
++
+     return MaterialApp(
+       title: 'Audi Rep',
+       debugShowCheckedModeBanner: false,
+-      theme: AppTheme.lightTheme,
+-      darkTheme: AppTheme.darkTheme,
++      theme: AppTheme.darkTheme,
+       themeMode: ThemeMode.dark,
+       home: const LibraryScreen(),
+     );
+   }
++
++  static void _rebuildAll(Element element) {
++    element.markNeedsBuild();
++    element.visitChildren(_rebuildAll);
++  }
+ }
+diff --git a/lib/core/native/audio_native_bridge.dart b/lib/core/native/audio_native_bridge.dart
+index 437e93c..316bcb9 100644
+--- a/lib/core/native/audio_native_bridge.dart
++++ b/lib/core/native/audio_native_bridge.dart
+@@ -13,7 +13,7 @@ class _AudioChannels {
+ ///
+ /// Expone:
+ /// - [setAudioSessionId]: vincula ecualizador y visualizador a la sesión de `just_audio`.
+-/// - [initEqualizer], [setEqualizerBand], [setBassBoost*], [setVirtualizerEnabled]: ecualizador.
++/// - [initEqualizer], [setAudioEffects]: ecualizador, graves y envolvente.
+ /// - [startVisualizer] / [stopVisualizer]: captura de datos FFT vía `EventChannel`.
+ /// - [visualizerStream]: stream de 32 valores normalizados (0.0 - 1.0) para `CustomPainter`.
+ class AudioNativeBridge {
+@@ -60,52 +60,25 @@ class AudioNativeBridge {
+     await _methodChannel.invokeMethod('initEqualizer');
+   }
+ 
+-  /// Número de bandas disponibles del ecualizador.
+-  Future<int> getEqualizerBandCount() async {
+-    final result = await _methodChannel.invokeMethod<int>(
+-      'getEqualizerBandCount',
+-    );
+-    return result ?? 0;
+-  }
+-
+-  /// Rango [mínimo, máximo] de niveles para cada banda (milibelios).
+-  Future<List<int>> getEqualizerBandRange() async {
+-    final result = await _methodChannel.invokeMethod<List<int>>(
+-      'getEqualizerBandRange',
+-    );
+-    return result ?? [0, 1000];
+-  }
+-
+-  /// Establece el nivel de una banda del ecualizador.
+-  Future<void> setEqualizerBand(int band, int level) async {
+-    await _methodChannel.invokeMethod(
+-      'setEqualizerBand',
+-      {'band': band, 'level': level},
+-    );
+-  }
+-
+-  /// Habilita/deshabilita BassBoost.
+-  Future<void> setBassBoostEnabled(bool enabled) async {
+-    await _methodChannel.invokeMethod(
+-      'setBassBoostEnabled',
+-      {'enabled': enabled},
+-    );
+-  }
+-
+-  /// Fuerza de BassBoost (0 - 1000).
+-  Future<void> setBassBoostStrength(int strength) async {
+-    await _methodChannel.invokeMethod(
+-      'setBassBoostStrength',
+-      {'strength': strength},
+-    );
+-  }
+-
+-  /// Habilita/deshabilita Virtualizer (audio espacial).
+-  Future<void> setVirtualizerEnabled(bool enabled) async {
+-    await _methodChannel.invokeMethod(
+-      'setVirtualizerEnabled',
+-      {'enabled': enabled},
+-    );
++  /// Ajustes de sonido. El lado nativo los recuerda y los vuelve a aplicar en
++  /// cada sesión de audio nueva, y reparte la curva entre las bandas que tenga
++  /// el teléfono.
++  ///
++  /// [levels] va en milibelios; [bass] y [surround] de 0 a 1000.
++  Future<void> setAudioEffects({
++    required bool enabled,
++    required List<int> frequencies,
++    required List<int> levels,
++    required int bass,
++    required int surround,
++  }) async {
++    await _methodChannel.invokeMethod('setEffects', {
++      'enabled': enabled,
++      'frequencies': frequencies,
++      'levels': levels,
++      'bass': bass,
++      'surround': surround,
++    });
+   }
+ 
+   /// Inicia la captura de datos FFT para el visualizador.
+diff --git a/lib/core/providers/theme_provider.dart b/lib/core/providers/theme_provider.dart
+index f291107..0e314f4 100644
+--- a/lib/core/providers/theme_provider.dart
++++ b/lib/core/providers/theme_provider.dart
+@@ -1,19 +1,26 @@
+-import 'package:flutter/material.dart';
++import 'dart:async';
++
++import 'package:audi_rep/core/preferences/app_preferences.dart';
++import 'package:audi_rep/core/theme/app_theme.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ 
+-/// Proveedor del tema actual (claro / oscuro).
+-final themeModeProvider = StateNotifierProvider<ThemeModeNotifier, ThemeMode>((ref) {
+-  return ThemeModeNotifier();
+-});
++/// Tema (paleta de colores) elegido por el usuario.
++class PaletteNotifier extends StateNotifier<AppPalette> {
++  PaletteNotifier(this._prefs) : super(AppTheme.palette);
+ 
+-class ThemeModeNotifier extends StateNotifier<ThemeMode> {
+-  ThemeModeNotifier() : super(ThemeMode.dark);
++  /// Clave en preferencias; `main()` la lee antes de pintar.
++  static const String prefKey = 'theme.palette';
+ 
+-  void toggle() {
+-    state = state == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+-  }
++  final AppPreferences _prefs;
+ 
+-  void set(ThemeMode mode) {
+-    state = mode;
++  void select(AppPalette palette) {
++    AppTheme.palette = palette; // antes de avisar: la UI la lee al repintar
++    state = palette;
++    unawaited(_prefs.setString(prefKey, palette.id));
+   }
+ }
++
++final paletteProvider =
++    StateNotifierProvider<PaletteNotifier, AppPalette>((ref) {
++  return PaletteNotifier(ref.read(appPreferencesProvider));
++});
+diff --git a/lib/core/theme/app_theme.dart b/lib/core/theme/app_theme.dart
+index 2b82736..43d6043 100644
+--- a/lib/core/theme/app_theme.dart
++++ b/lib/core/theme/app_theme.dart
+@@ -1,37 +1,136 @@
+ import 'package:flutter/material.dart';
+ 
+-/// Tema de la aplicación: Material Design 3, oscuro por defecto (AMOLED friendly).
++/// Colores de un tema. El texto es el mismo en todos (todos son oscuros).
++class AppPalette {
++  final String id;
++  final String name;
++  final Color primary;
++  final Color primaryLight;
++  final Color accent;
++  final Color background;
++  final Color surface;
++  final Color card;
++  final Color cardHover;
++
++  /// Barra de navegación y mini reproductor.
++  final Color nav;
++
++  const AppPalette({
++    required this.id,
++    required this.name,
++    required this.primary,
++    required this.primaryLight,
++    required this.accent,
++    this.background = const Color(0xFF0A0A0A),
++    required this.surface,
++    required this.card,
++    required this.cardHover,
++    required this.nav,
++  });
++
++  static const AppPalette blue = AppPalette(
++    id: 'blue',
++    name: 'Azul',
++    primary: Color(0xFF0984E3),
++    primaryLight: Color(0xFF74B9FF),
++    accent: Color(0xFF00CEC9),
++    surface: Color(0xFF1A1A2E),
++    card: Color(0xFF16213E),
++    cardHover: Color(0xFF1A2744),
++    nav: Color(0xFF0F0F1A),
++  );
++
++  static const List<AppPalette> all = [
++    blue,
++    AppPalette(
++      id: 'amoled',
++      name: 'Negro',
++      primary: Color(0xFF3D8BFF),
++      primaryLight: Color(0xFF9CC3FF),
++      accent: Color(0xFFB0BEC5),
++      background: Color(0xFF000000),
++      surface: Color(0xFF0D0D0D),
++      card: Color(0xFF141414),
++      cardHover: Color(0xFF242424),
++      nav: Color(0xFF000000),
++    ),
++    AppPalette(
++      id: 'violet',
++      name: 'Violeta',
++      primary: Color(0xFF7C5CFF),
++      primaryLight: Color(0xFFB7A6FF),
++      accent: Color(0xFFFF6BCB),
++      surface: Color(0xFF1E1830),
++      card: Color(0xFF261E40),
++      cardHover: Color(0xFF312750),
++      nav: Color(0xFF120E1F),
++    ),
++    AppPalette(
++      id: 'emerald',
++      name: 'Esmeralda',
++      primary: Color(0xFF0F9D6E),
++      primaryLight: Color(0xFF6EE7B7),
++      accent: Color(0xFFB8E65C),
++      surface: Color(0xFF14241F),
++      card: Color(0xFF152E27),
++      cardHover: Color(0xFF1D3D34),
++      nav: Color(0xFF0C1714),
++    ),
++    AppPalette(
++      id: 'sunset',
++      name: 'Atardecer',
++      primary: Color(0xFFE8622C),
++      primaryLight: Color(0xFFFFA57A),
++      accent: Color(0xFFFFC93C),
++      surface: Color(0xFF261A18),
++      card: Color(0xFF33211E),
++      cardHover: Color(0xFF442C27),
++      nav: Color(0xFF170F0E),
++    ),
++    AppPalette(
++      id: 'ruby',
++      name: 'Rubí',
++      primary: Color(0xFFD6335C),
++      primaryLight: Color(0xFFFF8FA8),
++      accent: Color(0xFFFF9F68),
++      surface: Color(0xFF251519),
++      card: Color(0xFF331B22),
++      cardHover: Color(0xFF43242D),
++      nav: Color(0xFF160C0F),
++    ),
++  ];
++
++  static AppPalette byId(String? id) =>
++      all.firstWhere((p) => p.id == id, orElse: () => blue);
++}
++
++/// Tema de la aplicación: Material Design 3 oscuro con paleta elegible.
+ class AppTheme {
+   AppTheme._();
+ 
+-  // Paleta principal: azul eléctrico moderno
+-  static const Color primary = Color(0xFF0984E3);
+-  static const Color primaryLight = Color(0xFF74B9FF);
+-  static const Color accent = Color(0xFF00CEC9);
++  /// Paleta activa. La cambia `paletteProvider`.
++  static AppPalette palette = AppPalette.blue;
+ 
+-  // Superficies oscuras
+-  static const Color bgDark = Color(0xFF0A0A0A);
+-  static const Color surfaceDark = Color(0xFF1A1A2E);
+-  static const Color cardDark = Color(0xFF16213E);
+-  static const Color cardDarkHover = Color(0xFF1A2744);
++  static Color get primary => palette.primary;
++  static Color get primaryLight => palette.primaryLight;
++  static Color get accent => palette.accent;
+ 
+-  // Superficies claras
+-  static const Color bgLight = Color(0xFFF8F9FA);
+-  static const Color surfaceLight = Color(0xFFFFFFFF);
+-  static const Color cardLight = Color(0xFFF1F3F5);
++  static Color get bgDark => palette.background;
++  static Color get surfaceDark => palette.surface;
++  static Color get cardDark => palette.card;
++  static Color get cardDarkHover => palette.cardHover;
++  static Color get navDark => palette.nav;
+ 
+   // Texto
+   static const Color textPrimary = Color(0xFFEAEAEA);
+   static const Color textSecondary = Color(0xFFB2B2B2);
+-  static const Color textDark = Color(0xFF2D3436);
+-  static const Color textDarkSecondary = Color(0xFF636E72);
+ 
+   static ThemeData get darkTheme {
+     return ThemeData(
+       useMaterial3: true,
+       brightness: Brightness.dark,
+       scaffoldBackgroundColor: bgDark,
+-      colorScheme: const ColorScheme.dark(
++      colorScheme: ColorScheme.dark(
+         primary: primary,
+         secondary: accent,
+         surface: surfaceDark,
+@@ -57,14 +156,14 @@ class AppTheme {
+         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+         margin: EdgeInsets.zero,
+       ),
+-      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
+-        backgroundColor: Color(0xFF0F0F1A),
++      bottomNavigationBarTheme: BottomNavigationBarThemeData(
++        backgroundColor: palette.nav,
+         selectedItemColor: primary,
+         unselectedItemColor: Color(0xFF636E72),
+         type: BottomNavigationBarType.fixed,
+         elevation: 0,
+       ),
+-      floatingActionButtonTheme: const FloatingActionButtonThemeData(
++      floatingActionButtonTheme: FloatingActionButtonThemeData(
+         backgroundColor: primary,
+         foregroundColor: Colors.white,
+         elevation: 4,
+@@ -72,7 +171,7 @@ class AppTheme {
+           borderRadius: BorderRadius.all(Radius.circular(16)),
+         ),
+       ),
+-      tabBarTheme: const TabBarThemeData(
++      tabBarTheme: TabBarThemeData(
+         labelColor: primary,
+         unselectedLabelColor: Color(0xFF636E72),
+         indicatorColor: primary,
+@@ -106,95 +205,8 @@ class AppTheme {
+         behavior: SnackBarBehavior.floating,
+         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+       ),
+-      dividerTheme: const DividerThemeData(
+-        color: Color(0xFF1A1A2E),
+-        thickness: 1,
+-      ),
+-    );
+-  }
+-
+-  static ThemeData get lightTheme {
+-    return ThemeData(
+-      useMaterial3: true,
+-      brightness: Brightness.light,
+-      scaffoldBackgroundColor: bgLight,
+-      colorScheme: const ColorScheme.light(
+-        primary: primary,
+-        secondary: accent,
+-        surface: surfaceLight,
+-        onPrimary: Colors.white,
+-        onSurface: textDark,
+-        surfaceContainerHighest: cardLight,
+-      ),
+-      appBarTheme: const AppBarTheme(
+-        backgroundColor: Colors.transparent,
+-        elevation: 0,
+-        centerTitle: false,
+-        titleTextStyle: TextStyle(
+-          color: textDark,
+-          fontSize: 24,
+-          fontWeight: FontWeight.w700,
+-          letterSpacing: -0.5,
+-        ),
+-        iconTheme: IconThemeData(color: textDark),
+-      ),
+-      cardTheme: CardThemeData(
+-        color: cardLight,
+-        elevation: 0,
+-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+-        margin: EdgeInsets.zero,
+-      ),
+-      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
+-        backgroundColor: Colors.white,
+-        selectedItemColor: primary,
+-        unselectedItemColor: Color(0xFFB2B2B2),
+-        type: BottomNavigationBarType.fixed,
+-        elevation: 0,
+-      ),
+-      floatingActionButtonTheme: const FloatingActionButtonThemeData(
+-        backgroundColor: primary,
+-        foregroundColor: Colors.white,
+-        elevation: 4,
+-        shape: RoundedRectangleBorder(
+-          borderRadius: BorderRadius.all(Radius.circular(16)),
+-        ),
+-      ),
+-      tabBarTheme: const TabBarThemeData(
+-        labelColor: primary,
+-        unselectedLabelColor: Color(0xFFB2B2B2),
+-        indicatorColor: primary,
+-        indicatorSize: TabBarIndicatorSize.label,
+-        labelStyle: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+-        unselectedLabelStyle: TextStyle(fontWeight: FontWeight.w500, fontSize: 14),
+-      ),
+-      elevatedButtonTheme: ElevatedButtonThemeData(
+-        style: ElevatedButton.styleFrom(
+-          backgroundColor: primary,
+-          foregroundColor: Colors.white,
+-          elevation: 0,
+-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+-          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+-        ),
+-      ),
+-      inputDecorationTheme: InputDecorationTheme(
+-        filled: true,
+-        fillColor: cardLight,
+-        border: OutlineInputBorder(
+-          borderRadius: BorderRadius.circular(12),
+-          borderSide: BorderSide.none,
+-        ),
+-        hintStyle: const TextStyle(color: Color(0xFFB2B2B2)),
+-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+-      ),
+-      snackBarTheme: SnackBarThemeData(
+-        backgroundColor: textDark,
+-        contentTextStyle: const TextStyle(color: Colors.white),
+-        behavior: SnackBarBehavior.floating,
+-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+-      ),
+-      dividerTheme: const DividerThemeData(
+-        color: Color(0xFFE9ECEF),
++      dividerTheme: DividerThemeData(
++        color: surfaceDark,
+         thickness: 1,
+       ),
+     );
+diff --git a/lib/features/equalizer/equalizer_provider.dart b/lib/features/equalizer/equalizer_provider.dart
+index b3b7f56..2d56af3 100644
+--- a/lib/features/equalizer/equalizer_provider.dart
++++ b/lib/features/equalizer/equalizer_provider.dart
+@@ -1,116 +1,224 @@
++import 'dart:async';
++import 'dart:convert';
++
++import 'package:audi_rep/core/native/audio_native_bridge.dart';
++import 'package:audi_rep/core/preferences/app_preferences.dart';
++import 'package:flutter/foundation.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ 
++/// Frecuencias centrales (Hz) de las bandas que se muestran.
++const List<int> eqFrequencies = [60, 230, 910, 3600, 14000];
++
++/// Máximo realce o recorte por banda, en decibelios.
++const double eqMaxDb = 12;
++
++/// Nombre de la curva que ajusta el usuario a mano.
++const String eqCustomPreset = 'Personalizado';
++
++/// Preajustes: decibelios para cada banda de [eqFrequencies].
++const Map<String, List<double>> eqPresets = {
++  'Plano': [0, 0, 0, 0, 0],
++  'Más graves': [6, 4, 0, 0, 0],
++  'Graves profundos': [9, 3, -2, 0, 1],
++  'Más agudos': [0, 0, 0, 4, 6],
++  'Voz': [-3, -1, 4, 3, -1],
++  'Rock': [5, 2, -2, 2, 5],
++  'Pop': [-1, 2, 4, 2, -1],
++  'Jazz': [3, 1, -1, 2, 3],
++  'Clásica': [4, 2, -1, 2, 3],
++  'Electrónica': [6, 2, 0, 3, 5],
++  'Hip hop': [7, 4, -1, 1, 3],
++  'Reggaetón': [8, 5, -1, 1, 4],
++  'Acústico': [3, 1, 1, 2, 2],
++  'Volumen bajo': [6, 2, -1, 2, 5],
++};
++
+ /// Estado del ecualizador.
+ class EqualizerState {
+-  final List<double> bands;
++  /// Decibelios de cada banda.
++  final List<double> gains;
++
++  /// Última curva hecha a mano (para volver a ella).
++  final List<double> custom;
+   final bool isEnabled;
+-  final int strength;
+-  final bool isInitialized;
++
++  /// Refuerzo de graves, 0 - 1000.
++  final int bass;
++
++  /// Sonido envolvente, 0 - 1000.
++  final int surround;
+   final String presetName;
+-  final int? sessionId;
++
++  /// Ya se leyó lo guardado.
++  final bool isInitialized;
+ 
+   const EqualizerState({
+-    this.bands = const [],
++    this.gains = const [0, 0, 0, 0, 0],
++    this.custom = const [0, 0, 0, 0, 0],
+     this.isEnabled = true,
+-    this.strength = 0,
++    this.bass = 0,
++    this.surround = 0,
++    this.presetName = 'Plano',
+     this.isInitialized = false,
+-    this.presetName = 'Personalizado',
+-    this.sessionId,
+   });
+ 
+   EqualizerState copyWith({
+-    List<double>? bands,
++    List<double>? gains,
++    List<double>? custom,
+     bool? isEnabled,
+-    int? strength,
+-    bool? isInitialized,
++    int? bass,
++    int? surround,
+     String? presetName,
+-    int? sessionId,
++    bool? isInitialized,
+   }) {
+     return EqualizerState(
+-      bands: bands ?? this.bands,
++      gains: gains ?? this.gains,
++      custom: custom ?? this.custom,
+       isEnabled: isEnabled ?? this.isEnabled,
+-      strength: strength ?? this.strength,
+-      isInitialized: isInitialized ?? this.isInitialized,
++      bass: bass ?? this.bass,
++      surround: surround ?? this.surround,
+       presetName: presetName ?? this.presetName,
+-      sessionId: sessionId ?? this.sessionId,
++      isInitialized: isInitialized ?? this.isInitialized,
+     );
+   }
+-}
+ 
+-/// Notificador del ecualizador.
+-class EqualizerNotifier extends StateNotifier<EqualizerState> {
+-  EqualizerNotifier() : super(const EqualizerState());
+-
+-  void init() {
+-    state = state.copyWith(
+-      bands: List.filled(5, 0.0),
+-      isEnabled: true,
+-      strength: 0,
+-      isInitialized: true,
+-      presetName: 'Personalizado',
++  Map<String, dynamic> toJson() => {
++        'gains': gains,
++        'custom': custom,
++        'enabled': isEnabled,
++        'bass': bass,
++        'surround': surround,
++        'preset': presetName,
++      };
++
++  /// Lee lo guardado; lo que falte o no sirva queda con su valor por defecto.
++  factory EqualizerState.fromJson(Map<String, dynamic> json) {
++    List<double>? bands(Object? raw) {
++      if (raw is! List || raw.length != eqFrequencies.length) return null;
++      if (raw.any((v) => v is! num)) return null;
++      return [
++        for (final v in raw)
++          (v as num).toDouble().clamp(-eqMaxDb, eqMaxDb).toDouble(),
++      ];
++    }
++
++    int strength(Object? raw) =>
++        raw is num ? raw.toInt().clamp(0, 1000).toInt() : 0;
++
++    return const EqualizerState().copyWith(
++      gains: bands(json['gains']),
++      custom: bands(json['custom']),
++      isEnabled: json['enabled'] is bool ? json['enabled'] as bool : null,
++      bass: strength(json['bass']),
++      surround: strength(json['surround']),
++      presetName: json['preset'] is String ? json['preset'] as String : null,
+     );
+   }
++}
+ 
+-  void setEnabled(bool enabled) {
+-    state = state.copyWith(isEnabled: enabled);
++/// Notificador del ecualizador: aplica cada cambio al audio y lo guarda.
++class EqualizerNotifier extends StateNotifier<EqualizerState> {
++  EqualizerNotifier({AppPreferences? prefs, AudioNativeBridge? native})
++      : _prefs = prefs,
++        _native = native ?? AudioNativeBridge(),
++        super(const EqualizerState()) {
++    unawaited(_load());
+   }
+ 
+-  void setBandLevel(int band, double level) {
+-    final bands = List<double>.from(state.bands);
+-    if (band < bands.length) {
+-      bands[band] = level;
+-      state = state.copyWith(bands: bands, presetName: 'Personalizado');
++  static const String _prefKey = 'equalizer.settings';
++
++  final AppPreferences? _prefs;
++  final AudioNativeBridge _native;
++  Timer? _saveTimer;
++  bool _touched = false;
++
++  Future<void> _load() async {
++    var loaded = const EqualizerState();
++    try {
++      final raw = await _prefs?.getString(_prefKey);
++      if (raw != null) {
++        loaded = EqualizerState.fromJson(
++          jsonDecode(raw) as Map<String, dynamic>,
++        );
++      }
++    } catch (e) {
++      debugPrint('No se pudo leer el ecualizador: $e');
+     }
++    if (!mounted) return;
++    // Si el usuario ya cambió algo mientras se leía, manda lo suyo.
++    state = (_touched ? state : loaded).copyWith(isInitialized: true);
++    await _apply();
++  }
++
++  void setEnabled(bool enabled) => _update(state.copyWith(isEnabled: enabled));
++
++  void setBandLevel(int band, double db) {
++    if (band < 0 || band >= state.gains.length) return;
++    final gains = List<double>.of(state.gains);
++    gains[band] = db.clamp(-eqMaxDb, eqMaxDb).toDouble();
++    _update(state.copyWith(
++      gains: gains,
++      custom: gains,
++      presetName: eqCustomPreset,
++    ));
+   }
+ 
+-  void setStrength(int strength) {
+-    state = state.copyWith(strength: strength);
++  void applyPreset(String name) {
++    final gains = name == eqCustomPreset ? state.custom : eqPresets[name];
++    if (gains == null) return;
++    _update(state.copyWith(gains: List.of(gains), presetName: name));
+   }
+ 
+-  void applyPreset(String preset) {
+-    final bands = List<double>.filled(state.bands.length, 0.0);
+-    switch (preset) {
+-      case 'Bajos':
+-        for (int i = 0; i < bands.length; i++) {
+-          bands[i] = i < bands.length ~/ 2 ? 300.0 : -150.0;
+-        }
+-        break;
+-      case 'Rock':
+-        for (int i = 0; i < bands.length; i++) {
+-          bands[i] = i.isEven ? 200.0 : -100.0;
+-        }
+-        break;
+-      case 'Pop':
+-        for (int i = 0; i < bands.length; i++) {
+-          bands[i] = i > bands.length ~/ 2 ? 150.0 : 0.0;
+-        }
+-        break;
+-      case 'Jazz':
+-        for (int i = 0; i < bands.length; i++) {
+-          bands[i] = i.isEven ? 100.0 : -50.0;
+-        }
+-        break;
+-      case 'Clásica':
+-        for (int i = 0; i < bands.length; i++) {
+-          bands[i] = i < 2 ? 50.0 : i > 3 ? 50.0 : 100.0;
+-        }
+-        break;
+-      default:
+-        break;
++  void setBass(int value) => _update(state.copyWith(bass: value));
++
++  void setSurround(int value) => _update(state.copyWith(surround: value));
++
++  /// Todo plano; la curva personalizada se conserva.
++  void reset() => _update(state.copyWith(
++        gains: List.of(eqPresets['Plano']!),
++        presetName: 'Plano',
++        bass: 0,
++        surround: 0,
++      ));
++
++  void _update(EqualizerState next) {
++    _touched = true;
++    state = next;
++    unawaited(_apply());
++    // Los deslizadores cambian muchas veces seguidas: se guarda al parar.
++    _saveTimer?.cancel();
++    _saveTimer = Timer(const Duration(milliseconds: 400), _save);
++  }
++
++  void _save() {
++    unawaited(_prefs?.setString(_prefKey, jsonEncode(state.toJson())));
++  }
++
++  Future<void> _apply() async {
++    try {
++      await _native.setAudioEffects(
++        enabled: state.isEnabled,
++        frequencies: eqFrequencies,
++        levels: [for (final db in state.gains) (db * 100).round()],
++        bass: state.bass,
++        surround: state.surround,
++      );
++    } catch (e) {
++      debugPrint('Ecualizador no disponible: $e');
+     }
+-    state = state.copyWith(bands: bands, presetName: preset);
+   }
+ 
+-  void reset() {
+-    state = state.copyWith(
+-      bands: List.filled(state.bands.length, 0.0),
+-      strength: 0,
+-      presetName: 'Personalizado',
+-    );
++  @override
++  void dispose() {
++    if (_saveTimer?.isActive ?? false) {
++      _saveTimer!.cancel();
++      _save();
++    }
++    super.dispose();
+   }
+ }
+ 
+ final equalizerProvider =
+     StateNotifierProvider<EqualizerNotifier, EqualizerState>((ref) {
+-  return EqualizerNotifier();
++  return EqualizerNotifier(prefs: ref.read(appPreferencesProvider));
+ });
+diff --git a/lib/features/equalizer/equalizer_screen.dart b/lib/features/equalizer/equalizer_screen.dart
+index d7c583a..a0046ca 100644
+--- a/lib/features/equalizer/equalizer_screen.dart
++++ b/lib/features/equalizer/equalizer_screen.dart
+@@ -3,351 +3,271 @@ import 'package:audi_rep/features/equalizer/equalizer_provider.dart';
+ import 'package:flutter/material.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ 
+-/// Ecualizador con diseño moderno y sliders mejorados.
+-class EqualizerScreen extends ConsumerStatefulWidget {
+-  const EqualizerScreen({super.key});
+-
+-  @override
+-  ConsumerState<EqualizerScreen> createState() => _EqualizerScreenState();
+-}
++const List<String> _labels = ['60', '230', '910', '3.6k', '14k'];
+ 
+-class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
+-  final List<String> _presets = [
+-    'Personalizado',
+-    'Bajos',
+-    'Rock',
+-    'Pop',
+-    'Jazz',
+-    'Clásica',
+-  ];
+-
+-  final List<String> _frequencies = [
+-    '60',
+-    '230',
+-    '910',
+-    '3k',
+-    '14k',
+-  ];
+-
+-  @override
+-  void initState() {
+-    super.initState();
+-    WidgetsBinding.instance.addPostFrameCallback((_) {
+-      ref.read(equalizerProvider.notifier).init();
+-    });
+-  }
++/// Ecualizador: curva, bandas, preajustes, graves y envolvente.
++class EqualizerScreen extends ConsumerWidget {
++  const EqualizerScreen({super.key});
+ 
+   @override
+-  Widget build(BuildContext context) {
++  Widget build(BuildContext context, WidgetRef ref) {
+     final state = ref.watch(equalizerProvider);
+-
+-    if (!state.isInitialized) {
+-      return const Scaffold(
+-        backgroundColor: AppTheme.bgDark,
+-        body: Center(
+-          child: CircularProgressIndicator(color: AppTheme.primary),
+-        ),
+-      );
+-    }
++    final notifier = ref.read(equalizerProvider.notifier);
++    final enabled = state.isEnabled;
+ 
+     return Scaffold(
++      appBar: AppBar(
++        title: const Text('Ecualizador'),
++        actions: [
++          Semantics(
++            label: 'Activar ecualizador',
++            child: Switch(value: enabled, onChanged: notifier.setEnabled),
++          ),
++          const SizedBox(width: 12),
++        ],
++      ),
+       body: SafeArea(
+         child: ListView(
+-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
++          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+           children: [
+-            // Header
+-            Row(
+-              children: [
+-                GestureDetector(
+-                  onTap: () => Navigator.of(context).pop(),
+-                  child: Container(
+-                    width: 40,
+-                    height: 40,
+-                    decoration: BoxDecoration(
+-                      color: AppTheme.cardDark,
+-                      borderRadius: BorderRadius.circular(12),
+-                    ),
+-                    child: const Icon(
+-                      Icons.arrow_back_rounded,
+-                      color: AppTheme.textPrimary,
+-                      size: 20,
+-                    ),
+-                  ),
+-                ),
+-                const SizedBox(width: 14),
+-                const Expanded(
+-                  child: Text(
+-                    'Ecualizador',
+-                    style: TextStyle(
+-                      color: AppTheme.textPrimary,
+-                      fontSize: 28,
+-                      fontWeight: FontWeight.w800,
+-                      letterSpacing: -1,
+-                    ),
+-                  ),
+-                ),
+-                // Switch de encendido
+-                Container(
+-                  decoration: BoxDecoration(
+-                    color: state.isEnabled
+-                        ? AppTheme.primary.withOpacity(0.15)
+-                        : AppTheme.cardDark,
+-                    borderRadius: BorderRadius.circular(12),
+-                  ),
+-                  child: Switch(
+-                    value: state.isEnabled,
+-                    onChanged: (v) =>
+-                        ref.read(equalizerProvider.notifier).setEnabled(v),
+-                    activeColor: AppTheme.primary,
+-                  ),
+-                ),
+-              ],
+-            ),
+-            const SizedBox(height: 8),
+-            Text(
+-              state.sessionId != null
+-                  ? 'Conectado al reproductor'
+-                  : 'Activa la reproducción para usar el ecualizador',
+-              style: const TextStyle(
+-                color: AppTheme.textSecondary,
+-                fontSize: 14,
+-              ),
+-            ),
+-            const SizedBox(height: 28),
+-
+-            // ── Presets ──
+-            const Text(
+-              'Preajustes',
+-              style: TextStyle(
+-                color: AppTheme.textSecondary,
+-                fontSize: 13,
+-                fontWeight: FontWeight.w600,
+-                letterSpacing: 0.5,
+-              ),
+-            ),
+-            const SizedBox(height: 12),
+-            SizedBox(
+-              height: 44,
+-              child: ListView.builder(
+-                scrollDirection: Axis.horizontal,
+-                itemCount: _presets.length,
+-                itemBuilder: (context, index) {
+-                  final name = _presets[index];
+-                  final isSelected = state.presetName == name;
+-                  return GestureDetector(
+-                    onTap: () =>
+-                        ref.read(equalizerProvider.notifier).applyPreset(name),
+-                    child: Container(
+-                      margin: const EdgeInsets.only(right: 10),
+-                      padding: const EdgeInsets.symmetric(horizontal: 18),
+-                      decoration: BoxDecoration(
+-                        color: isSelected
+-                            ? AppTheme.primary
+-                            : AppTheme.cardDark,
+-                        borderRadius: BorderRadius.circular(12),
+-                      ),
+-                      child: Center(
+-                        child: Text(
+-                          name,
+-                          style: TextStyle(
+-                            color: isSelected
+-                                ? Colors.white
+-                                : AppTheme.textSecondary,
+-                            fontSize: 14,
+-                            fontWeight: isSelected
+-                                ? FontWeight.w600
+-                                : FontWeight.w500,
+-                          ),
+-                        ),
+-                      ),
+-                    ),
+-                  );
+-                },
+-              ),
+-            ),
+-            const SizedBox(height: 32),
+-
+-            // ── Bandas ──
+-            Container(
+-              padding: const EdgeInsets.all(20),
+-              decoration: BoxDecoration(
+-                color: AppTheme.cardDark,
+-                borderRadius: BorderRadius.circular(20),
+-              ),
++            _Card(
+               child: Column(
+                 children: [
+-                  const Text(
+-                    'Bandas de frecuencia',
+-                    style: TextStyle(
+-                      color: AppTheme.textPrimary,
+-                      fontSize: 16,
+-                      fontWeight: FontWeight.w600,
+-                    ),
+-                  ),
+-                  const SizedBox(height: 24),
+                   SizedBox(
+-                    height: 180,
+-                    child: Row(
+-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+-                      children: List.generate(state.bands.length, (i) {
+-                        final bandLevel = state.bands[i].round();
+-                        return Column(
+-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+-                          children: [
+-                            Text(
+-                              '${bandLevel > 0 ? '+' : ''}$bandLevel',
+-                              style: TextStyle(
+-                                color: bandLevel > 0
+-                                    ? AppTheme.accent
+-                                    : bandLevel < 0
+-                                        ? Colors.orangeAccent
+-                                        : AppTheme.textSecondary,
+-                                fontSize: 12,
+-                                fontWeight: FontWeight.w600,
+-                              ),
+-                            ),
+-                            RotatedBox(
+-                              quarterTurns: -1,
+-                              child: SizedBox(
+-                                height: 120,
+-                                width: 40,
+-                                child: Slider(
+-                                  value: state.bands[i].clamp(-600, 600).toDouble(),
+-                                  min: -600,
+-                                  max: 600,
+-                                  divisions: 24,
+-                                  onChanged: state.isEnabled
+-                                      ? (v) => ref
+-                                          .read(equalizerProvider.notifier)
+-                                          .setBandLevel(i, v)
+-                                      : null,
+-                                  activeColor: AppTheme.primary,
+-                                  inactiveColor: AppTheme.cardDarkHover,
+-                                ),
+-                              ),
+-                            ),
+-                            Text(
+-                              _frequencies[i],
+-                              style: const TextStyle(
+-                                color: AppTheme.textSecondary,
+-                                fontSize: 12,
+-                                fontWeight: FontWeight.w500,
+-                              ),
+-                            ),
+-                          ],
+-                        );
+-                      }),
++                    height: 90,
++                    width: double.infinity,
++                    child: CustomPaint(
++                      painter: _CurvePainter(
++                        gains: List.of(state.gains),
++                        color: enabled ? AppTheme.accent : Colors.grey,
++                      ),
+                     ),
+                   ),
+-                ],
+-              ),
+-            ),
+-            const SizedBox(height: 24),
+-
+-            // ── Intensidad virtual ──
+-            Container(
+-              padding: const EdgeInsets.all(20),
+-              decoration: BoxDecoration(
+-                color: AppTheme.cardDark,
+-                borderRadius: BorderRadius.circular(20),
+-              ),
+-              child: Column(
+-                crossAxisAlignment: CrossAxisAlignment.start,
+-                children: [
++                  const SizedBox(height: 12),
+                   Row(
+                     children: [
+-                      Container(
+-                        width: 40,
+-                        height: 40,
+-                        decoration: BoxDecoration(
+-                          color: AppTheme.accent.withOpacity(0.15),
+-                          borderRadius: BorderRadius.circular(12),
+-                        ),
+-                        child: const Icon(
+-                          Icons.bolt_rounded,
+-                          color: AppTheme.accent,
+-                          size: 22,
+-                        ),
+-                      ),
+-                      const SizedBox(width: 14),
+-                      const Expanded(
+-                        child: Column(
+-                          crossAxisAlignment: CrossAxisAlignment.start,
+-                          children: [
+-                            Text(
+-                              'Intensidad virtual',
+-                              style: TextStyle(
+-                                color: AppTheme.textPrimary,
+-                                fontSize: 15,
+-                                fontWeight: FontWeight.w600,
+-                              ),
+-                            ),
+-                            SizedBox(height: 2),
+-                            Text(
+-                              'Realce grave y agudos',
+-                              style: TextStyle(
+-                                color: AppTheme.textSecondary,
+-                                fontSize: 13,
+-                              ),
+-                            ),
+-                          ],
++                      for (var i = 0; i < eqFrequencies.length; i++)
++                        Expanded(
++                          child: _Band(
++                            label: _labels[i],
++                            value: state.gains[i],
++                            onChanged: enabled
++                                ? (v) => notifier.setBandLevel(i, v)
++                                : null,
++                          ),
+                         ),
+-                      ),
+                     ],
+                   ),
+-                  const SizedBox(height: 16),
+-                  Slider(
+-                    value: state.strength.toDouble(),
+-                    min: 0,
+-                    max: 1000,
+-                    onChanged: state.isEnabled
+-                        ? (v) =>
+-                            ref.read(equalizerProvider.notifier).setStrength(v.round())
+-                        : null,
+-                    activeColor: AppTheme.accent,
+-                    inactiveColor: AppTheme.cardDarkHover,
+-                  ),
+-                  Center(
+-                    child: Text(
+-                      '${(state.strength / 10).toStringAsFixed(0)}%',
+-                      style: const TextStyle(
+-                        color: AppTheme.accent,
+-                        fontSize: 16,
+-                        fontWeight: FontWeight.w700,
+-                      ),
+-                    ),
+-                  ),
+                 ],
+               ),
+             ),
+-            const SizedBox(height: 24),
+-
+-            // ── Reset ──
+-            SizedBox(
+-              width: double.infinity,
+-              height: 48,
+-              child: OutlinedButton.icon(
+-                onPressed: () => ref.read(equalizerProvider.notifier).reset(),
+-                icon: const Icon(Icons.refresh_rounded,
+-                    color: AppTheme.textSecondary, size: 20),
+-                label: const Text(
+-                  'Restablecer valores',
+-                  style: TextStyle(
+-                    color: AppTheme.textSecondary,
+-                    fontWeight: FontWeight.w600,
++            const SizedBox(height: 16),
++            Wrap(
++              spacing: 8,
++              runSpacing: 4,
++              children: [
++                for (final name in [...eqPresets.keys, eqCustomPreset])
++                  ChoiceChip(
++                    label: Text(name),
++                    selected: state.presetName == name,
++                    selectedColor: AppTheme.primary,
++                    backgroundColor: AppTheme.cardDark,
++                    onSelected:
++                        enabled ? (_) => notifier.applyPreset(name) : null,
+                   ),
+-                ),
+-                style: OutlinedButton.styleFrom(
+-                  side: const BorderSide(color: AppTheme.cardDarkHover),
+-                  shape: RoundedRectangleBorder(
+-                    borderRadius: BorderRadius.circular(14),
++              ],
++            ),
++            const SizedBox(height: 16),
++            _Card(
++              child: Column(
++                children: [
++                  _Strength(
++                    icon: Icons.speaker_rounded,
++                    title: 'Refuerzo de graves',
++                    value: state.bass,
++                    onChanged: enabled ? notifier.setBass : null,
+                   ),
+-                ),
++                  _Strength(
++                    icon: Icons.surround_sound_rounded,
++                    title: 'Sonido envolvente',
++                    value: state.surround,
++                    onChanged: enabled ? notifier.setSurround : null,
++                  ),
++                ],
+               ),
+             ),
++            const SizedBox(height: 8),
++            const Text(
++              'Algunos teléfonos no tienen todos los efectos; el envolvente '
++              'suele notarse solo con audífonos.',
++              style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
++            ),
++            const SizedBox(height: 12),
++            OutlinedButton.icon(
++              onPressed: notifier.reset,
++              icon: const Icon(Icons.refresh_rounded),
++              label: const Text('Restablecer'),
++            ),
+           ],
+         ),
+       ),
+     );
+   }
+ }
++
++class _Card extends StatelessWidget {
++  final Widget child;
++
++  const _Card({required this.child});
++
++  @override
++  Widget build(BuildContext context) {
++    return Container(
++      padding: const EdgeInsets.all(14),
++      decoration: BoxDecoration(
++        color: AppTheme.cardDark,
++        borderRadius: BorderRadius.circular(18),
++      ),
++      child: child,
++    );
++  }
++}
++
++/// Deslizador vertical de una banda.
++class _Band extends StatelessWidget {
++  final String label;
++  final double value;
++  final ValueChanged<double>? onChanged;
++
++  const _Band({
++    required this.label,
++    required this.value,
++    required this.onChanged,
++  });
++
++  @override
++  Widget build(BuildContext context) {
++    final db = value.round();
++    const small = TextStyle(color: AppTheme.textSecondary, fontSize: 12);
++    return Column(
++      children: [
++        Text('${db > 0 ? '+' : ''}$db dB', maxLines: 1, style: small),
++        SizedBox(
++          height: 170,
++          child: RotatedBox(
++            quarterTurns: -1,
++            child: Slider(
++              value: value,
++              min: -eqMaxDb,
++              max: eqMaxDb,
++              divisions: (eqMaxDb * 2).round(),
++              activeColor: AppTheme.primary,
++              onChanged: onChanged,
++              semanticFormatterCallback: (v) =>
++                  '$label hercios, ${v.round()} decibelios',
++            ),
++          ),
++        ),
++        Text(label, style: small),
++      ],
++    );
++  }
++}
++
++class _Strength extends StatelessWidget {
++  final IconData icon;
++  final String title;
++  final int value;
++  final ValueChanged<int>? onChanged;
++
++  const _Strength({
++    required this.icon,
++    required this.title,
++    required this.value,
++    required this.onChanged,
++  });
++
++  @override
++  Widget build(BuildContext context) {
++    final change = onChanged;
++    return Column(
++      children: [
++        Row(
++          children: [
++            Icon(icon, color: AppTheme.accent, size: 20),
++            const SizedBox(width: 10),
++            Expanded(
++              child: Text(
++                title,
++                style: const TextStyle(color: AppTheme.textPrimary),
++              ),
++            ),
++            Text(
++              '${(value / 10).round()}%',
++              style: const TextStyle(color: AppTheme.textSecondary),
++            ),
++          ],
++        ),
++        Slider(
++          value: value.toDouble(),
++          max: 1000,
++          activeColor: AppTheme.accent,
++          onChanged: change == null ? null : (v) => change(v.round()),
++        ),
++      ],
++    );
++  }
++}
++
++/// Dibuja la forma de la ecualización.
++class _CurvePainter extends CustomPainter {
++  final List<double> gains;
++  final Color color;
++
++  _CurvePainter({required this.gains, required this.color});
++
++  @override
++  void paint(Canvas canvas, Size size) {
++    final middle = size.height / 2;
++    canvas.drawLine(
++      Offset(0, middle),
++      Offset(size.width, middle),
++      Paint()..color = Colors.white24,
++    );
++
++    final step = size.width / gains.length;
++    final points = [
++      for (var i = 0; i < gains.length; i++)
++        Offset(step * (i + 0.5), middle - gains[i] / eqMaxDb * (middle - 4)),
++    ];
++    final path = Path()
++      ..moveTo(0, points.first.dy)
++      ..lineTo(points.first.dx, points.first.dy);
++    for (var i = 1; i < points.length; i++) {
++      final a = points[i - 1];
++      final b = points[i];
++      final x = (a.dx + b.dx) / 2;
++      path.cubicTo(x, a.dy, x, b.dy, b.dx, b.dy);
++    }
++    path.lineTo(size.width, points.last.dy);
++
++    canvas.drawPath(
++      path,
++      Paint()
++        ..color = color
++        ..style = PaintingStyle.stroke
++        ..strokeWidth = 3,
++    );
++  }
++
++  @override
++  bool shouldRepaint(_CurvePainter old) =>
++      old.color != color || !_same(old.gains, gains);
++
++  static bool _same(List<double> a, List<double> b) {
++    for (var i = 0; i < a.length; i++) {
++      if (a[i] != b[i]) return false;
++    }
++    return true;
++  }
++}
+diff --git a/lib/features/library/library_screen.dart b/lib/features/library/library_screen.dart
+index 20e4978..51a1356 100644
+--- a/lib/features/library/library_screen.dart
++++ b/lib/features/library/library_screen.dart
+@@ -225,7 +225,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
+           const SizedBox(width: 2),
+           // Scan indicator / refresh
+           if (isScanning)
+-            const SizedBox(
++            SizedBox(
+               width: 40,
+               height: 40,
+               child: Padding(
+@@ -430,7 +430,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
+       child: Column(
+         mainAxisAlignment: MainAxisAlignment.center,
+         children: [
+-          const SizedBox(
++          SizedBox(
+             width: 48,
+             height: 48,
+             child: CircularProgressIndicator(
+@@ -525,7 +525,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
+                 color: AppTheme.primary.withValues(alpha: 0.1),
+                 shape: BoxShape.circle,
+               ),
+-              child: const Icon(
++              child: Icon(
+                 Icons.library_music_rounded,
+                 size: 56,
+                 color: AppTheme.primary,
+@@ -576,7 +576,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
+                 color: AppTheme.primary.withValues(alpha: 0.1),
+                 shape: BoxShape.circle,
+               ),
+-              child: const Icon(
++              child: Icon(
+                 Icons.lock_outline_rounded,
+                 size: 56,
+                 color: AppTheme.primary,
+@@ -653,7 +653,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
+         NavigationBar(
+           selectedIndex: 0,
+           height: 64,
+-          backgroundColor: const Color(0xFF0F0F1A),
++          backgroundColor: AppTheme.navDark,
+           surfaceTintColor: Colors.transparent,
+           indicatorColor: AppTheme.primary.withValues(alpha: 0.2),
+           labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+@@ -1080,7 +1080,7 @@ class _AlbumsTab extends ConsumerWidget {
+                     ],
+                   ),
+                 ),
+-                const Icon(
++                Icon(
+                   Icons.play_circle_fill_rounded,
+                   color: AppTheme.primary,
+                   size: 32,
+@@ -1137,7 +1137,7 @@ class _ArtistsTab extends ConsumerWidget {
+                   width: 52,
+                   height: 52,
+                   decoration: BoxDecoration(
+-                    gradient: const LinearGradient(
++                    gradient: LinearGradient(
+                       colors: [AppTheme.primary, AppTheme.primaryLight],
+                       begin: Alignment.topLeft,
+                       end: Alignment.bottomRight,
+@@ -1176,7 +1176,7 @@ class _ArtistsTab extends ConsumerWidget {
+                     ],
+                   ),
+                 ),
+-                const Icon(
++                Icon(
+                   Icons.play_circle_fill_rounded,
+                   color: AppTheme.primary,
+                   size: 32,
+@@ -1245,7 +1245,7 @@ class _FoldersTab extends ConsumerWidget {
+                     color: AppTheme.primary.withValues(alpha: 0.15),
+                     borderRadius: BorderRadius.circular(16),
+                   ),
+-                  child: const Icon(
++                  child: Icon(
+                     Icons.folder_rounded,
+                     color: AppTheme.primary,
+                     size: 28,
+@@ -1379,7 +1379,7 @@ class _PlaylistsTab extends ConsumerWidget {
+               color: AppTheme.primary.withValues(alpha: 0.1),
+               shape: BoxShape.circle,
+             ),
+-            child: const Icon(
++            child: Icon(
+               Icons.queue_music_rounded,
+               size: 48,
+               color: AppTheme.primary,
+diff --git a/lib/features/library/widgets/song_detail_sheet.dart b/lib/features/library/widgets/song_detail_sheet.dart
+index 3c3df90..f17741b 100644
+--- a/lib/features/library/widgets/song_detail_sheet.dart
++++ b/lib/features/library/widgets/song_detail_sheet.dart
+@@ -75,7 +75,7 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
+       maxChildSize: 0.9,
+       builder: (context, scrollController) {
+         return Container(
+-          decoration: const BoxDecoration(
++          decoration: BoxDecoration(
+             color: AppTheme.surfaceDark,
+             borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+           ),
+diff --git a/lib/features/player/widgets/mini_player.dart b/lib/features/player/widgets/mini_player.dart
+index 9518d84..9ae36ce 100644
+--- a/lib/features/player/widgets/mini_player.dart
++++ b/lib/features/player/widgets/mini_player.dart
+@@ -28,7 +28,7 @@ class MiniPlayer extends ConsumerWidget {
+     final player = ref.read(audioPlayerServiceProvider.notifier);
+ 
+     return Material(
+-      color: const Color(0xFF0F0F1A),
++      color: AppTheme.navDark,
+       child: InkWell(
+         onTap: () => Navigator.of(context).push(
+           MaterialPageRoute(builder: (_) => VisualizerScreen(song: song)),
+diff --git a/lib/features/playlists/playlist_picker_sheet.dart b/lib/features/playlists/playlist_picker_sheet.dart
+index acf649f..964d497 100644
+--- a/lib/features/playlists/playlist_picker_sheet.dart
++++ b/lib/features/playlists/playlist_picker_sheet.dart
+@@ -151,7 +151,7 @@ class _PlaylistPickerSheetState extends ConsumerState<_PlaylistPickerSheet> {
+             ),
+             Flexible(
+               child: _loading
+-                  ? const Padding(
++                  ? Padding(
+                       padding: EdgeInsets.all(24),
+                       child: Center(
+                         child: CircularProgressIndicator(
+@@ -175,7 +175,7 @@ class _PlaylistPickerSheetState extends ConsumerState<_PlaylistPickerSheet> {
+                               color: AppTheme.primary.withValues(alpha: 0.15),
+                               borderRadius: BorderRadius.circular(12),
+                             ),
+-                            child: const Icon(
++                            child: Icon(
+                               Icons.queue_music_rounded,
+                               color: AppTheme.primary,
+                             ),
+diff --git a/lib/features/playlists/playlists_screen.dart b/lib/features/playlists/playlists_screen.dart
+index 94cb25c..f90288c 100644
+--- a/lib/features/playlists/playlists_screen.dart
++++ b/lib/features/playlists/playlists_screen.dart
+@@ -100,7 +100,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
+             // Lista
+             Expanded(
+               child: _loading
+-                  ? const Center(
++                  ? Center(
+                       child: CircularProgressIndicator(
+                         color: AppTheme.primary,
+                       ),
+@@ -128,7 +128,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
+                 color: AppTheme.primary.withValues(alpha: 0.1),
+                 shape: BoxShape.circle,
+               ),
+-              child: const Icon(
++              child: Icon(
+                 Icons.playlist_play_rounded,
+                 size: 56,
+                 color: AppTheme.primary,
+@@ -418,7 +418,7 @@ class _PlaylistTile extends StatelessWidget {
+               width: 52,
+               height: 52,
+               decoration: BoxDecoration(
+-                gradient: const LinearGradient(
++                gradient: LinearGradient(
+                   colors: [AppTheme.primary, AppTheme.primaryLight],
+                   begin: Alignment.topLeft,
+                   end: Alignment.bottomRight,
+@@ -641,7 +641,7 @@ class _PlaylistDetailScreenState extends ConsumerState<_PlaylistDetailScreen> {
+             // Songs
+             Expanded(
+               child: _loading
+-                  ? const Center(
++                  ? Center(
+                       child: CircularProgressIndicator(
+                         color: AppTheme.primary,
+                       ),
+diff --git a/lib/features/search/search_screen.dart b/lib/features/search/search_screen.dart
+index 690654f..3446e98 100644
+--- a/lib/features/search/search_screen.dart
++++ b/lib/features/search/search_screen.dart
+@@ -403,7 +403,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
+               color: AppTheme.primary.withValues(alpha: 0.1),
+               shape: BoxShape.circle,
+             ),
+-            child: const Icon(
++            child: Icon(
+               Icons.search_rounded,
+               size: 48,
+               color: AppTheme.primary,
+@@ -567,7 +567,7 @@ class _SearchResultTile extends StatelessWidget {
+               ),
+             ),
+             const SizedBox(width: 8),
+-            const Icon(
++            Icon(
+               Icons.play_circle_fill_rounded,
+               color: AppTheme.primary,
+               size: 28,
+diff --git a/lib/features/settings/playback_settings_section.dart b/lib/features/settings/playback_settings_section.dart
+index c12a71d..5ef8c7c 100644
+--- a/lib/features/settings/playback_settings_section.dart
++++ b/lib/features/settings/playback_settings_section.dart
+@@ -68,7 +68,7 @@ class PlaybackSettingsSection extends ConsumerWidget {
+                   ),
+                   Text(
+                     '${config.crossfadeDuration.inSeconds}s',
+-                    style: const TextStyle(
++                    style: TextStyle(
+                       color: AppTheme.primary,
+                       fontSize: 14,
+                       fontWeight: FontWeight.w600,
+diff --git a/lib/features/settings/settings_screen.dart b/lib/features/settings/settings_screen.dart
+index d367875..29cbeef 100644
+--- a/lib/features/settings/settings_screen.dart
++++ b/lib/features/settings/settings_screen.dart
+@@ -1,3 +1,4 @@
++import 'package:audi_rep/core/providers/theme_provider.dart';
+ import 'package:audi_rep/core/theme/app_theme.dart';
+ import 'package:audi_rep/features/settings/playback_settings_section.dart';
+ import 'package:audi_rep/features/settings/sleep_timer_service.dart';
+@@ -58,22 +59,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+             // ── Apariencia ──
+             _SectionTitle('Apariencia'),
+             const SizedBox(height: 12),
+-            _SettingsCard(
+-              child: Column(
+-                children: [
+-                  _SettingsTile(
+-                    icon: Icons.dark_mode_rounded,
+-                    iconColor: AppTheme.primary,
+-                    title: 'Tema oscuro',
+-                    subtitle: 'AudiRep usa siempre la interfaz oscura',
+-                    trailing: const Icon(
+-                      Icons.check_circle_rounded,
+-                      color: AppTheme.primary,
+-                    ),
+-                  ),
+-                ],
+-              ),
+-            ),
++            const _SettingsCard(child: _PalettePicker()),
+             const SizedBox(height: 24),
+ 
+             // ── Reproducción ──
+@@ -173,7 +159,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+         actions: [
+           TextButton(
+             onPressed: () => Navigator.pop(context),
+-            child: const Text('Entendido',
++            child: Text('Entendido',
+                 style: TextStyle(color: AppTheme.primary)),
+           ),
+         ],
+@@ -414,3 +400,72 @@ class _SleepTimerSheetState extends ConsumerState<_SleepTimerSheet> {
+     );
+   }
+ }
++
++/// Selector de tema: un círculo por paleta.
++class _PalettePicker extends ConsumerWidget {
++  const _PalettePicker();
++
++  @override
++  Widget build(BuildContext context, WidgetRef ref) {
++    final current = ref.watch(paletteProvider);
++
++    return Padding(
++      padding: const EdgeInsets.all(16),
++      child: Wrap(
++        spacing: 12,
++        runSpacing: 12,
++        children: [
++          for (final palette in AppPalette.all)
++            Semantics(
++              button: true,
++              selected: palette.id == current.id,
++              child: InkWell(
++                borderRadius: BorderRadius.circular(12),
++                onTap: () =>
++                    ref.read(paletteProvider.notifier).select(palette),
++                child: SizedBox(
++                  width: 72,
++                  child: Column(
++                    children: [
++                      Container(
++                        width: 48,
++                        height: 48,
++                        decoration: BoxDecoration(
++                          shape: BoxShape.circle,
++                          gradient: LinearGradient(
++                            begin: Alignment.topLeft,
++                            end: Alignment.bottomRight,
++                            colors: [palette.primary, palette.accent],
++                          ),
++                          border: Border.all(
++                            color: palette.id == current.id
++                                ? Colors.white
++                                : Colors.transparent,
++                            width: 3,
++                          ),
++                        ),
++                        child: palette.id == current.id
++                            ? const Icon(Icons.check_rounded,
++                                color: Colors.white)
++                            : null,
++                      ),
++                      const SizedBox(height: 6),
++                      Text(
++                        palette.name,
++                        maxLines: 1,
++                        overflow: TextOverflow.ellipsis,
++                        style: const TextStyle(
++                          color: AppTheme.textSecondary,
++                          fontSize: 12,
++                        ),
++                      ),
++                    ],
++                  ),
++                ),
++              ),
++            ),
++        ],
++      ),
++    );
++  }
++}
+diff --git a/lib/features/visualizer/styles/bars_style.dart b/lib/features/visualizer/styles/bars_style.dart
+index 87754ef..52cc769 100644
+--- a/lib/features/visualizer/styles/bars_style.dart
++++ b/lib/features/visualizer/styles/bars_style.dart
+@@ -1,3 +1,4 @@
++import 'package:audi_rep/core/theme/app_theme.dart';
+ import 'package:audi_rep/features/visualizer/visualizer_style.dart';
+ import 'package:flutter/material.dart';
+ 
+@@ -7,11 +8,12 @@ class BarsStyle extends VisualizerStyle {
+   @override
+   String get name => 'Barras';
+ 
+-  final Color color;
++  /// Si es null se usa el color del tema.
++  final Color? color;
+   final double spacing;
+ 
+   BarsStyle({
+-    this.color = const Color(0xFF6C5CE7),
++    this.color,
+     this.spacing = 3.0,
+   });
+ 
+@@ -19,7 +21,7 @@ class BarsStyle extends VisualizerStyle {
+   void paint(Canvas canvas, Size size, List<double> data) {
+     if (data.isEmpty) return;
+ 
+-    final paint = Paint()..color = color;
++    final paint = Paint()..color = color ?? AppTheme.primary;
+     final count = data.length;
+     final barWidth = (size.width - spacing * (count - 1)) / count;
+     if (barWidth <= 0) return;
+diff --git a/lib/features/visualizer/styles/liquid_style.dart b/lib/features/visualizer/styles/liquid_style.dart
+new file mode 100644
+index 0000000..4d07d63
+--- /dev/null
++++ b/lib/features/visualizer/styles/liquid_style.dart
+@@ -0,0 +1,78 @@
++import 'dart:math';
++
++import 'package:audi_rep/core/theme/app_theme.dart';
++import 'package:audi_rep/features/visualizer/visualizer_style.dart';
++import 'package:flutter/material.dart';
++
++/// Onda líquida: tres capas de "agua" (graves, medios y agudos). Cada una sube
++/// y se agita según la energía de su zona del espectro.
++class LiquidStyle extends VisualizerStyle {
++  @override
++  String get name => 'Líquido';
++
++  final Stopwatch _clock = Stopwatch()..start();
++
++  /// Media de una zona del espectro, con [from] y [to] entre 0 y 1.
++  static double energy(List<double> data, double from, double to) {
++    if (data.isEmpty) return 0;
++    final start = (data.length * from).floor().clamp(0, data.length - 1);
++    final end = (data.length * to).ceil().clamp(start + 1, data.length);
++    var sum = 0.0;
++    for (var i = start; i < end; i++) {
++      sum += data[i].clamp(0.0, 1.0);
++    }
++    return sum / (end - start);
++  }
++
++  @override
++  void paint(Canvas canvas, Size size, List<double> data) {
++    if (data.isEmpty || size.isEmpty) return;
++
++    final time = _clock.elapsedMicroseconds / 1e6;
++    final levels = [
++      energy(data, 0, 0.25),
++      energy(data, 0.25, 0.625),
++      energy(data, 0.625, 1),
++    ];
++    final colors = [AppTheme.primary, AppTheme.accent, AppTheme.primaryLight];
++
++    for (var layer = 0; layer < 3; layer++) {
++      final level = levels[layer];
++      // Altura del agua y tamaño del oleaje.
++      final base = size.height * (0.86 - 0.55 * level - 0.07 * layer);
++      final amplitude = size.height * (0.012 + 0.10 * level);
++      final waves = 1.0 + layer * 0.6;
++      final phase = time * (1.1 + layer * 0.55) + layer * 2.0;
++
++      double heightAt(double x) {
++        final t = x / size.width * 2 * pi;
++        return base +
++            amplitude *
++                (0.7 * sin(t * waves + phase) +
++                    0.3 * sin(t * waves * 2.3 - phase * 1.4));
++      }
++
++      final path = Path()
++        ..moveTo(0, size.height)
++        ..lineTo(0, heightAt(0));
++      for (var x = 6.0; x < size.width; x += 6) {
++        path.lineTo(x, heightAt(x));
++      }
++      path
++        ..lineTo(size.width, heightAt(size.width))
++        ..lineTo(size.width, size.height)
++        ..close();
++
++      final paint = Paint()
++        ..shader = LinearGradient(
++          begin: Alignment.topCenter,
++          end: Alignment.bottomCenter,
++          colors: [
++            colors[layer].withValues(alpha: 0.65),
++            colors[layer].withValues(alpha: 0.12),
++          ],
++        ).createShader(Offset.zero & size);
++      canvas.drawPath(path, paint);
++    }
++  }
++}
+diff --git a/lib/features/visualizer/styles/oscilloscope_style.dart b/lib/features/visualizer/styles/oscilloscope_style.dart
+index 80de51a..0a8c9c1 100644
+--- a/lib/features/visualizer/styles/oscilloscope_style.dart
++++ b/lib/features/visualizer/styles/oscilloscope_style.dart
+@@ -1,3 +1,4 @@
++import 'package:audi_rep/core/theme/app_theme.dart';
+ import 'package:audi_rep/features/visualizer/visualizer_style.dart';
+ import 'package:flutter/material.dart';
+ 
+@@ -7,11 +8,12 @@ class OscilloscopeStyle extends VisualizerStyle {
+   @override
+   String get name => 'Osciloscopio';
+ 
+-  final Color color;
++  /// Si es null se usa el color del tema.
++  final Color? color;
+   final double strokeWidth;
+ 
+   OscilloscopeStyle({
+-    this.color = const Color(0xFF6C5CE7),
++    this.color,
+     this.strokeWidth = 2.5,
+   });
+ 
+@@ -20,7 +22,7 @@ class OscilloscopeStyle extends VisualizerStyle {
+     if (data.length < 2) return;
+ 
+     final paint = Paint()
+-      ..color = color
++      ..color = color ?? AppTheme.primary
+       ..style = PaintingStyle.stroke
+       ..strokeWidth = strokeWidth
+       ..strokeCap = StrokeCap.round;
+diff --git a/lib/features/visualizer/styles/particles_style.dart b/lib/features/visualizer/styles/particles_style.dart
+deleted file mode 100644
+index 6e52078..0000000
+--- a/lib/features/visualizer/styles/particles_style.dart
++++ /dev/null
+@@ -1,64 +0,0 @@
+-import 'dart:math';
+-import 'package:audi_rep/features/visualizer/visualizer_style.dart';
+-import 'package:flutter/material.dart';
+-
+-/// Estilo de partículas que reaccionan a los graves.
+-class ParticlesStyle extends VisualizerStyle {
+-  @override
+-  String get name => 'Partículas';
+-
+-  final Color color;
+-  final int particleCount;
+-  final Random _random = Random();
+-
+-  // Partículas persistentes (se reutilizan entre frames).
+-  late List<Particle> _particles;
+-
+-  ParticlesStyle({
+-    this.color = const Color(0xFF6C5CE7),
+-    this.particleCount = 50,
+-  }) {
+-    _particles = List.generate(particleCount, (_) {
+-      return Particle(
+-        x: _random.nextDouble(),
+-        y: _random.nextDouble(),
+-        size: 2.0 + _random.nextDouble() * 3.0,
+-        speed: 0.5 + _random.nextDouble(),
+-      );
+-    });
+-  }
+-
+-  @override
+-  void paint(Canvas canvas, Size size, List<double> data) {
+-    if (data.isEmpty) return;
+-
+-    final bassEnergy = data.take(8).fold(0.0, (sum, v) => sum + v) / 8.0;
+-    final paint = Paint()..color = color;
+-
+-    for (final p in _particles) {
+-      // Actualizar posición basada en energía de graves.
+-      p.y -= (bassEnergy * p.speed) * 0.006;
+-      if (p.y < 0) p.y = 1.0;
+-
+-      final px = p.x * size.width;
+-      final py = p.y * size.height;
+-      final radius = p.size * (0.5 + bassEnergy * 0.5);
+-
+-      canvas.drawCircle(Offset(px, py), radius, paint);
+-    }
+-  }
+-}
+-
+-class Particle {
+-  double x;
+-  double y;
+-  double size;
+-  double speed;
+-
+-  Particle({
+-    required this.x,
+-    required this.y,
+-    required this.size,
+-    required this.speed,
+-  });
+-}
+diff --git a/lib/features/visualizer/styles/radial_style.dart b/lib/features/visualizer/styles/radial_style.dart
+index d0075fe..5a65ff0 100644
+--- a/lib/features/visualizer/styles/radial_style.dart
++++ b/lib/features/visualizer/styles/radial_style.dart
+@@ -1,3 +1,4 @@
++import 'package:audi_rep/core/theme/app_theme.dart';
+ import 'dart:math';
+ 
+ import 'package:audi_rep/features/visualizer/visualizer_style.dart';
+@@ -11,9 +12,10 @@ class RadialStyle extends VisualizerStyle {
+   /// Radio interior como fracción del lado menor del área.
+   static const double innerFactor = 0.31;
+ 
+-  final Color color;
++  /// Si es null se usa el color del tema.
++  final Color? color;
+ 
+-  RadialStyle({this.color = const Color(0xFF6C5CE7)});
++  RadialStyle({this.color});
+ 
+   @override
+   void paint(Canvas canvas, Size size, List<double> data) {
+@@ -27,7 +29,7 @@ class RadialStyle extends VisualizerStyle {
+     final total = data.length * 2;
+ 
+     final paint = Paint()
+-      ..color = color
++      ..color = color ?? AppTheme.primary
+       ..strokeCap = StrokeCap.round
+       ..strokeWidth = max(2.0, inner * 2 * pi / total * 0.5);
+ 
+diff --git a/lib/features/visualizer/visualizer_screen.dart b/lib/features/visualizer/visualizer_screen.dart
+index 66a184e..c54163b 100644
+--- a/lib/features/visualizer/visualizer_screen.dart
++++ b/lib/features/visualizer/visualizer_screen.dart
+@@ -14,7 +14,7 @@ import 'package:audi_rep/features/visualizer/live_visualizer.dart';
+ import 'package:audi_rep/features/visualizer/visualizer_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/bars_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/radial_style.dart';
+-import 'package:audi_rep/features/visualizer/styles/particles_style.dart';
++import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/oscilloscope_style.dart';
+ import 'package:flutter/material.dart';
+ import 'package:flutter/services.dart';
+@@ -62,11 +62,11 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
+   bool _showControls = true;
+   Timer? _hideTimer;
+ 
+-  // Cache styles so they persist across rebuilds (particles keep state).
++  // Cache styles so they persist across rebuilds (el líquido conserva su movimiento).
+   late final List<VisualizerStyle> _styles = [
+     BarsStyle(),
+     RadialStyle(),
+-    ParticlesStyle(),
++    LiquidStyle(),
+     OscilloscopeStyle(),
+   ];
+ 
+@@ -111,7 +111,9 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
+     final lock = await prefs.getString(_orientationKey);
+     if (!mounted) return;
+     setState(() {
+-      final index = _styles.indexWhere((s) => s.name == style);
++      // "Partículas" se sustituyó por "Líquido".
++      final wanted = style == 'Partículas' ? 'Líquido' : style;
++      final index = _styles.indexWhere((s) => s.name == wanted);
+       if (index >= 0) _styleIndex = index;
+       _lock = OrientationLock.values.asNameMap()[lock] ?? OrientationLock.auto;
+     });
+diff --git a/lib/main.dart b/lib/main.dart
+index e9c1fc3..81bff7e 100644
+--- a/lib/main.dart
++++ b/lib/main.dart
+@@ -1,6 +1,8 @@
+ import 'dart:async';
+ import 'package:audi_rep/app.dart';
+ import 'package:audi_rep/core/preferences/app_preferences.dart';
++import 'package:audi_rep/core/providers/theme_provider.dart';
++import 'package:audi_rep/core/theme/app_theme.dart';
+ import 'package:audi_rep/features/player/audio_handler.dart';
+ import 'package:audi_rep/features/player/audio_player_service.dart';
+ import 'package:flutter/material.dart';
+@@ -24,6 +26,10 @@ void main() {
+     final keepPlaying =
+         await prefs.getString(AudioPlayerService.keepPlayingPrefKey) == '1';
+ 
++    // Antes de pintar, para que no parpadee el color por defecto.
++    AppTheme.palette =
++        AppPalette.byId(await prefs.getString(PaletteNotifier.prefKey));
++
+     runApp(
+       ProviderScope(
+         overrides: [
+diff --git a/test/equalizer_test.dart b/test/equalizer_test.dart
+new file mode 100644
+index 0000000..d7e37d8
+--- /dev/null
++++ b/test/equalizer_test.dart
+@@ -0,0 +1,56 @@
++import 'package:audi_rep/core/theme/app_theme.dart';
++import 'package:audi_rep/features/equalizer/equalizer_provider.dart';
++import 'package:flutter_test/flutter_test.dart';
++
++void main() {
++  test('Todos los preajustes tienen un valor por banda y dentro del rango', () {
++    for (final entry in eqPresets.entries) {
++      expect(entry.value.length, eqFrequencies.length, reason: entry.key);
++      expect(entry.value.every((v) => v.abs() <= eqMaxDb), isTrue,
++          reason: entry.key);
++    }
++  });
++
++  test('Lo guardado se recupera igual', () {
++    const state = EqualizerState(
++      gains: [1, 2, 3, 4, 5],
++      custom: [1, 2, 3, 4, 5],
++      isEnabled: false,
++      bass: 400,
++      surround: 250,
++      presetName: eqCustomPreset,
++    );
++    final restored = EqualizerState.fromJson(state.toJson());
++
++    expect(restored.gains, state.gains);
++    expect(restored.isEnabled, isFalse);
++    expect(restored.bass, 400);
++    expect(restored.surround, 250);
++    expect(restored.presetName, eqCustomPreset);
++  });
++
++  test('Datos dañados quedan en valores seguros', () {
++    final restored = EqualizerState.fromJson({
++      'gains': [99, -99, 0, 0, 0],
++      'custom': 'roto',
++      'bass': 5000,
++      'surround': 'x',
++    });
++
++    expect(restored.gains, [eqMaxDb, -eqMaxDb, 0, 0, 0]);
++    expect(restored.custom, [0, 0, 0, 0, 0]);
++    expect(restored.bass, 1000);
++    expect(restored.surround, 0);
++  });
++
++  test('Una paleta desconocida vuelve al azul', () {
++    expect(AppPalette.byId('no-existe').id, 'blue');
++    expect(AppPalette.byId(null).id, 'blue');
++    expect(AppPalette.byId('violet').name, 'Violeta');
++  });
++
++  test('Los identificadores de paleta no se repiten', () {
++    final ids = AppPalette.all.map((p) => p.id).toSet();
++    expect(ids.length, AppPalette.all.length);
++  });
++}
+diff --git a/test/visualizer_styles_test.dart b/test/visualizer_styles_test.dart
+index 7acc716..b5cf5e6 100644
+--- a/test/visualizer_styles_test.dart
++++ b/test/visualizer_styles_test.dart
+@@ -1,6 +1,6 @@
+ import 'package:audi_rep/features/visualizer/styles/bars_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/radial_style.dart';
+-import 'package:audi_rep/features/visualizer/styles/particles_style.dart';
++import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/oscilloscope_style.dart';
+ import 'package:flutter_test/flutter_test.dart';
+ import 'dart:ui';
+@@ -9,7 +9,7 @@ void main() {
+   test('Todos los estilos tienen nombre', () {
+     expect(BarsStyle().name, 'Barras');
+     expect(RadialStyle().name, 'Radial');
+-    expect(ParticlesStyle().name, 'Partículas');
++    expect(LiquidStyle().name, 'Líquido');
+     expect(OscilloscopeStyle().name, 'Osciloscopio');
+   });
+ 
+@@ -35,8 +35,8 @@ void main() {
+     recorder.endRecording();
+   });
+ 
+-  test('ParticlesStyle pinta sin errores', () {
+-    final style = ParticlesStyle();
++  test('LiquidStyle pinta sin errores', () {
++    final style = LiquidStyle();
+     final recorder = PictureRecorder();
+     final canvas = Canvas(recorder);
+     expect(
+@@ -61,7 +61,7 @@ void main() {
+     final styles = [
+       BarsStyle(),
+       RadialStyle(),
+-      ParticlesStyle(),
++      LiquidStyle(),
+       OscilloscopeStyle(),
+     ];
+     for (final style in styles) {
+@@ -74,4 +74,11 @@ void main() {
+       recorder.endRecording();
+     }
+   });
++
++  test('La energía de cada zona del líquido está entre 0 y 1', () {
++    expect(LiquidStyle.energy([1, 1, 0, 0], 0, 0.5), 1);
++    expect(LiquidStyle.energy([1, 1, 0, 0], 0.5, 1), 0);
++    expect(LiquidStyle.energy([5], 0, 0.25), 1);
++    expect(LiquidStyle.energy([], 0, 1), 0);
++  });
+ }
+-- 
+2.43.0
+
