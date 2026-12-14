@@ -210,14 +210,14 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
   }
 
   void _showCreateDialog() {
-    showDialog<void>(
+    showDialog<({String name, String description})>(
       context: context,
       builder: (_) => const _PlaylistDialog(),
     ).then((_) => _loadPlaylists());
   }
 
   void _showEditDialog(PlaylistInfo playlist) {
-    showDialog<void>(
+    showDialog<({String name, String description})>(
       context: context,
       builder: (_) => _PlaylistDialog(playlist: playlist),
     ).then((_) => _loadPlaylists());
@@ -284,7 +284,12 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
 class _PlaylistDialog extends ConsumerStatefulWidget {
   final PlaylistInfo? playlist;
 
-  const _PlaylistDialog({this.playlist});
+  /// Valores iniciales cuando se abre desde una pantalla que ya muestra un
+  /// nombre distinto al de la lista (por ejemplo, tras editar una vez).
+  final String? initialName;
+  final String? initialDescription;
+
+  const _PlaylistDialog({this.playlist, this.initialName, this.initialDescription});
 
   @override
   ConsumerState<_PlaylistDialog> createState() => _PlaylistDialogState();
@@ -302,8 +307,12 @@ class _PlaylistDialogState extends ConsumerState<_PlaylistDialog> {
   @override
   void initState() {
     super.initState();
-    _name = TextEditingController(text: widget.playlist?.name ?? '');
-    _desc = TextEditingController(text: widget.playlist?.description ?? '');
+    _name = TextEditingController(
+      text: widget.initialName ?? widget.playlist?.name ?? '',
+    );
+    _desc = TextEditingController(
+      text: widget.initialDescription ?? widget.playlist?.description ?? '',
+    );
     if (_isEditing) {
       _pickedPath = ref.read(playlistCoversProvider)['${widget.playlist!.id}'];
     }
@@ -366,7 +375,11 @@ class _PlaylistDialogState extends ConsumerState<_PlaylistDialog> {
       await covers.removeCover(id);
     }
 
-    if (mounted) Navigator.pop(context);
+    if (mounted) {
+      // Devuelve lo guardado para que la pantalla que lo pidió actualice su
+      // cabecera sin tener que recargar la lista entera.
+      Navigator.pop(context, (name: name, description: _desc.text.trim()));
+    }
   }
 
   @override
@@ -657,10 +670,36 @@ class _PlaylistDetailScreenState extends ConsumerState<_PlaylistDetailScreen> {
   List<Song> _songs = [];
   bool _loading = true;
 
+  /// Nombre y descripción que se muestran aquí: se actualizan al editar sin
+  /// volver a la lista (el objeto `widget.playlist` no cambia).
+  late String _name;
+  late String? _description;
+
   @override
   void initState() {
     super.initState();
+    _name = widget.playlist.name;
+    _description = widget.playlist.description;
     _loadSongs();
+  }
+
+  /// Renombra/redefine la playlist desde la propia cabecera.
+  Future<void> _editPlaylist() async {
+    final result = await showDialog<({String name, String description})>(
+      context: context,
+      builder: (_) => _PlaylistDialog(
+        playlist: widget.playlist,
+        initialName: _name,
+        initialDescription: _description ?? '',
+      ),
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      _name = result.name;
+      _description = result.description.isEmpty ? null : result.description;
+    });
+    // Avisa a la lista de atrás para que se refresque al volver.
+    widget.onChanged();
   }
 
   Future<void> _loadSongs() async {
@@ -710,7 +749,7 @@ class _PlaylistDetailScreenState extends ConsumerState<_PlaylistDetailScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          widget.playlist.name,
+                          _name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -729,6 +768,17 @@ class _PlaylistDetailScreenState extends ConsumerState<_PlaylistDetailScreen> {
                       ],
                     ),
                   ),
+                  // Editar nombre/descripción sin volver a la lista
+                  IconButton(
+                    tooltip: 'Editar nombre',
+                    onPressed: _editPlaylist,
+                    icon: Icon(
+                      Icons.edit_rounded,
+                      color: AppTheme.textSecondary,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
                   // Play all
                   if (_songs.isNotEmpty)
                     GestureDetector(
