@@ -36,7 +36,7 @@ class FolderSongsScreen extends ConsumerWidget {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 20, 0),
+              padding: EdgeInsets.fromLTRB(12, 12, 20, 0),
               child: Row(
                 children: [
                   IconButton(
@@ -53,7 +53,7 @@ class FolderSongsScreen extends ConsumerWidget {
                           folder.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: AppTheme.textPrimary,
                             fontSize: 22,
                             fontWeight: FontWeight.w800,
@@ -63,7 +63,7 @@ class FolderSongsScreen extends ConsumerWidget {
                           '${songs.length} canciones · ${folder.displayPath}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: AppTheme.textSecondary,
                             fontSize: 12,
                           ),
@@ -75,7 +75,7 @@ class FolderSongsScreen extends ConsumerWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+              padding: EdgeInsets.fromLTRB(20, 12, 20, 8),
               child: Row(
                 children: [
                   Expanded(
@@ -100,7 +100,7 @@ class FolderSongsScreen extends ConsumerWidget {
               child: FastScrollbar(
       builder: (controller) => ListView.builder(
         controller: controller,
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+                padding: EdgeInsets.fromLTRB(8, 0, 8, 16),
                 itemCount: songs.length,
                 itemBuilder: (context, index) {
                   final Song song = songs[index];
@@ -113,7 +113,7 @@ class FolderSongsScreen extends ConsumerWidget {
                       song.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppTheme.textPrimary,
                         fontWeight: FontWeight.w600,
                       ),
@@ -122,11 +122,11 @@ class FolderSongsScreen extends ConsumerWidget {
                       song.artist,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: AppTheme.textSecondary),
+                      style: TextStyle(color: AppTheme.textSecondary),
                     ),
                     trailing: Text(
                       _formatDuration(song.durationMs),
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppTheme.textSecondary,
                         fontSize: 12,
                       ),

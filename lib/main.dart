@@ -29,6 +29,15 @@ void main() {
     // Antes de pintar, para que no parpadee el color por defecto.
     AppTheme.palette =
         AppPalette.byId(await prefs.getString(PaletteNotifier.prefKey));
+    // Igual con el modo claro/oscuro: si se eligió "seguir sistema", manda el
+    // brillo del teléfono.
+    final themeMode = ThemeMode.values.asNameMap()[
+            await prefs.getString(ThemeModeNotifier.prefKey)] ??
+        ThemeMode.dark;
+    AppTheme.brightness = AppTheme.resolve(
+      themeMode,
+      WidgetsBinding.instance.platformDispatcher.platformBrightness,
+    );
 
     runApp(
       ProviderScope(

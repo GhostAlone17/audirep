@@ -59,6 +59,26 @@ class PlayQueue {
     _position = -1;
   }
 
+  /// Agrega [songs] al FINAL de la cola sin cambiar la que suena ahora ni el
+  /// orden aleatorio ya barajado: se reproducirán en el orden en que llegan,
+  /// después de todo lo que había. Devuelve cuántas entraron.
+  ///
+  /// Si la cola estaba vacía, la primera canción agregada pasa a ser la que
+  /// suena (así "agregar a la cola" con el reproductor apagado arranca la
+  /// música en vez de acumular invisible).
+  int enqueue(List<Song> songs) {
+    if (songs.isEmpty) return 0;
+    if (isEmpty) {
+      _songs = List<Song>.of(songs);
+      _buildOrder(0);
+      return songs.length;
+    }
+    final base = _songs.length;
+    _songs = [..._songs, ...songs];
+    _order = [..._order, ...List<int>.generate(songs.length, (i) => base + i)];
+    return songs.length;
+  }
+
   void _buildOrder(int startIndex) {
     final indices = List<int>.generate(_songs.length, (i) => i);
     if (_shuffle) {

@@ -226,7 +226,12 @@ causa raíz y cómo evitarlos. Documentado para no recaer.
 | `withOpacity()` deprecado | `withValues(alpha: ...)` |
 | `ConsumerWidget` sin usar `ref` | Cambiar a `StatelessWidget` |
 | Áreas táctiles < 48 dp | `IconButton`/`InkResponse` con área mínima 48, tooltips |
-| Tema claro sin migrar | App solo oscura (`ThemeMode.dark` fijo) hasta migrar pantallas a `Theme.of(context)` |
+| `ref.read()` dentro de `dispose()` de un `ConsumerState` | Lanza `Bad state: Cannot use "ref" after the widget was disposed` al finalizar el árbol. Usar el `ref` en `initState` (con `addPostFrameCallback`) o en `build`; nunca en `dispose`. |
+| `AppTheme.textPrimary`/`textSecondary` pasaron de `const Color` a getter | Quitar el `const` de TODAS las expresiones que las referencien (si no: `error - Constant expression expected`). Fueron ~230 sitios en 15 archivos; ver 5.6 para la forma automática |
+| Tras quitar `const` a mano aparecen cientos de `prefer_const_constructors` | No son errores: se corrigen poniendo `const` solo en las subexpresiones que sí son constantes (`EdgeInsets`, `BorderRadius`, `TextStyle` sin colores dinámicos) |
+| Texto/controles con `Colors.white` fijo en pantalla que ahora cambia de tema | Sustituir por `AppTheme.textPrimary` / `AppTheme.textSecondary` y velos por `AppTheme.bgDark.withValues(alpha: ...)`, para que el contraste funcione en claro y en oscuro |
+| Test que compara la lista de estilos del visualizador | Cuando se añade un estilo hay que ampliar TAMBIÉN `test/visualizer_settings_test.dart` y `test/visualizer_styles_test.dart`, que comparan contra una lista concreta |
+| `onActivityResult` sobrerida devolviendo `Boolean` en una `MainActivity` que extiende `AudioServiceActivity` | `FlutterActivity.onActivityResult` es `protected void` (Kotlin lo ve como `Unit`): el override debe devolver `Unit`, y el "¿fue mío?" se resuelve con un `return` temprano. Compilar con `gradlew compileDebugKotlin` para verlo sin llegar a generar el APK |
 
 ---
 
@@ -256,6 +261,28 @@ causa raíz y cómo evitarlos. Documentado para no recaer.
 - Aplicar con `git apply --check` primero, luego `git am`; después siempre
   `flutter pub get` → `build_runner` (si hay tablas) → `flutter analyze` →
   `flutter test`.
+
+### 5.6 Quitar `const` en masa cuando una constante pasa a ser getter
+
+Cuando un color deja de ser `const Color(...)` para convertirse en un getter
+(`static Color get textPrimary => ...`), TODA expresión `const` que lo
+referencie deja de ser constante y el analizador la marca como error
+(`Constant expression expected`). A mano son cientos de sitios.
+
+- Script usado en la tanda 7: `strip_const.py` (en
+  `%TEMP%\opencode\`). Recorre `lib/` y `test/`, enmascara comentarios y
+  cadenas, localiza cada `const` cuyo alcance contiene
+  `AppTheme.textPrimary|textSecondary` y lo borra conservando la
+  indentación de la línea.
+- Ojo con dos detalles del enfoque:
+  - El `const` puede ser anterior al identificador
+    (`const TextStyle(color: AppTheme.textPrimary)`), así que hay que
+    calcular el alcance hacia delante (hasta el `)` balanceado o el `;`).
+  - Nunca tocar los `const` de `EdgeInsets`, `BorderRadius`, iconos, etc.:
+    siguen siendo válidos y el analizador vuelve a pedirlos
+    (`prefer_const_constructors`, solo info).
+- Verificar siempre con `flutter analyze` filtrando solo `error` y
+  `warning`: los `info` de estilo no bloquean.
 
 ---
 

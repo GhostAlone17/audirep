@@ -5,9 +5,15 @@ import 'package:audi_rep/domain/entities/song.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Hoja inferior para agregar [song] a una playlist existente o a una nueva.
-/// La usan el reproductor y el detalle de canción.
+/// Hoja inferior para agregar canciones a una playlist existente o a una nueva.
+/// La usan el reproductor, el detalle de canción y la selección múltiple.
 Future<void> showPlaylistPicker(BuildContext context, Song song) {
+  return showPlaylistPickerFor(context, [song]);
+}
+
+/// Igual que [showPlaylistPicker] pero con varias canciones a la vez.
+Future<void> showPlaylistPickerFor(BuildContext context, List<Song> songs) {
+  if (songs.isEmpty) return Future.value();
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -15,13 +21,13 @@ Future<void> showPlaylistPicker(BuildContext context, Song song) {
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
-    builder: (_) => _PlaylistPickerSheet(song: song),
+    builder: (_) => _PlaylistPickerSheet(songs: songs),
   );
 }
 
 class _PlaylistPickerSheet extends ConsumerStatefulWidget {
-  final Song song;
-  const _PlaylistPickerSheet({required this.song});
+  final List<Song> songs;
+  const _PlaylistPickerSheet({required this.songs});
 
   @override
   ConsumerState<_PlaylistPickerSheet> createState() =>
@@ -50,11 +56,18 @@ class _PlaylistPickerSheetState extends ConsumerState<_PlaylistPickerSheet> {
   Future<void> _addTo(PlaylistInfo playlist) async {
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
-    await ref
-        .read(songRepositoryProvider)
-        .addSongToPlaylist(playlist.id, widget.song.id);
+    final repo = ref.read(songRepositoryProvider);
+    for (final song in widget.songs) {
+      await repo.addSongToPlaylist(playlist.id, song.id);
+    }
     navigator.pop();
-    _toast(messenger, 'Agregada a "${playlist.name}"');
+    final n = widget.songs.length;
+    _toast(
+      messenger,
+      n == 1
+          ? 'Agregada a "${playlist.name}"'
+          : '$n canciones agregadas a "${playlist.name}"',
+    );
   }
 
   Future<void> _createAndAdd() async {
@@ -69,9 +82,17 @@ class _PlaylistPickerSheetState extends ConsumerState<_PlaylistPickerSheet> {
     if (name == null || name.trim().isEmpty) return;
 
     final id = await repo.createPlaylist(name.trim());
-    await repo.addSongToPlaylist(id, widget.song.id);
+    for (final song in widget.songs) {
+      await repo.addSongToPlaylist(id, song.id);
+    }
     navigator.pop();
-    _toast(messenger, 'Playlist "${name.trim()}" creada con esta canción');
+    final n = widget.songs.length;
+    _toast(
+      messenger,
+      n == 1
+          ? 'Playlist "${name.trim()}" creada con esta canción'
+          : 'Playlist "${name.trim()}" creada con $n canciones',
+    );
   }
 
   void _toast(ScaffoldMessengerState messenger, String text) {
@@ -106,7 +127,7 @@ class _PlaylistPickerSheetState extends ConsumerState<_PlaylistPickerSheet> {
                 ),
               ),
             ),
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(24, 16, 24, 4),
               child: Text(
                 'Agregar a playlist',
@@ -118,19 +139,21 @@ class _PlaylistPickerSheetState extends ConsumerState<_PlaylistPickerSheet> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+              padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
               child: Text(
-                widget.song.title,
+                widget.songs.length == 1
+                    ? widget.songs.first.title
+                    : '${widget.songs.length} canciones seleccionadas',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppTheme.textSecondary,
                   fontSize: 13,
                 ),
               ),
             ),
             ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+              contentPadding: EdgeInsets.symmetric(horizontal: 24),
               leading: Container(
                 width: 44,
                 height: 44,
@@ -140,7 +163,7 @@ class _PlaylistPickerSheetState extends ConsumerState<_PlaylistPickerSheet> {
                 ),
                 child: const Icon(Icons.add_rounded, color: Colors.white),
               ),
-              title: const Text(
+              title: Text(
                 'Nueva playlist',
                 style: TextStyle(
                   color: AppTheme.textPrimary,
@@ -161,13 +184,13 @@ class _PlaylistPickerSheetState extends ConsumerState<_PlaylistPickerSheet> {
                     )
                   : ListView.builder(
                       shrinkWrap: true,
-                      padding: const EdgeInsets.only(bottom: 16),
+                      padding: EdgeInsets.only(bottom: 16),
                       itemCount: _playlists.length,
                       itemBuilder: (context, index) {
                         final playlist = _playlists[index];
                         return ListTile(
                           contentPadding:
-                              const EdgeInsets.symmetric(horizontal: 24),
+                              EdgeInsets.symmetric(horizontal: 24),
                           leading: Container(
                             width: 44,
                             height: 44,
@@ -184,14 +207,14 @@ class _PlaylistPickerSheetState extends ConsumerState<_PlaylistPickerSheet> {
                             playlist.name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: AppTheme.textPrimary,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
                           subtitle: Text(
                             '${playlist.songCount} canciones',
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: AppTheme.textSecondary,
                               fontSize: 12,
                             ),
@@ -231,7 +254,7 @@ class _NewPlaylistDialogState extends State<_NewPlaylistDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       backgroundColor: AppTheme.surfaceDark,
-      title: const Text(
+      title: Text(
         'Nueva playlist',
         style: TextStyle(color: AppTheme.textPrimary),
       ),
@@ -239,7 +262,7 @@ class _NewPlaylistDialogState extends State<_NewPlaylistDialog> {
         controller: _controller,
         autofocus: true,
         textCapitalization: TextCapitalization.sentences,
-        style: const TextStyle(color: AppTheme.textPrimary),
+        style: TextStyle(color: AppTheme.textPrimary),
         decoration: const InputDecoration(hintText: 'Nombre de la playlist'),
         onSubmitted: (_) => _submit(),
       ),

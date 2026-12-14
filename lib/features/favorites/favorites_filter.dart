@@ -35,7 +35,7 @@ class _FilteredSongsState extends State<FilteredSongs> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
+          padding: EdgeInsets.fromLTRB(20, 12, 12, 8),
           child: Row(
             children: [
               Expanded(
@@ -80,7 +80,7 @@ class _FilteredSongsState extends State<FilteredSongs> {
         ),
         Expanded(
           child: visible.isEmpty
-              ? const Center(
+              ? Center(
                   child: Text(
                     'Ningún favorito coincide',
                     style: TextStyle(color: AppTheme.textSecondary),

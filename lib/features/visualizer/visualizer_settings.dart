@@ -12,6 +12,8 @@ const List<String> visualizerStyleNames = [
   'Radial',
   'Líquido',
   'Osciloscopio',
+  'Espejo neón',
+  'Túnel de pulsos',
 ];
 
 /// Icono de cada estilo para los selectores.
@@ -20,6 +22,8 @@ const Map<String, IconData> visualizerStyleIcons = {
   'Radial': Icons.blur_circular_rounded,
   'Líquido': Icons.water_rounded,
   'Osciloscopio': Icons.show_chart_rounded,
+  'Espejo neón': Icons.flip_rounded,
+  'Túnel de pulsos': Icons.track_changes_rounded,
 };
 
 const String _styleKey = 'visualizer.style';

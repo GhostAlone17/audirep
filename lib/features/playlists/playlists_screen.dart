@@ -67,7 +67,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
           children: [
             // Header
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+              padding: EdgeInsets.fromLTRB(20, 16, 20, 0),
               child: Row(
                 children: [
                   GestureDetector(
@@ -79,7 +79,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
                         color: AppTheme.cardDark,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.arrow_back_rounded,
                         color: AppTheme.textPrimary,
                         size: 20,
@@ -87,7 +87,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
                     ),
                   ),
                   const SizedBox(width: 14),
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Playlists',
                       style: TextStyle(
@@ -139,12 +139,12 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
   Widget _buildEmptyState() {
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(32),
+        padding: EdgeInsets.all(32),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              padding: const EdgeInsets.all(24),
+              padding: EdgeInsets.all(24),
               decoration: BoxDecoration(
                 color: AppTheme.primary.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
@@ -156,7 +156,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
               ),
             ),
             const SizedBox(height: 24),
-            const Text(
+            Text(
               'Sin playlists',
               style: TextStyle(
                 color: AppTheme.textPrimary,
@@ -165,7 +165,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Crea tu primera playlist para\norganizar tu música',
               textAlign: TextAlign.center,
               style: TextStyle(
@@ -214,7 +214,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
       builder: (context) => AlertDialog(
         backgroundColor: AppTheme.surfaceDark,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Text(
+        title: Text(
           'Nueva playlist',
           style: TextStyle(color: AppTheme.textPrimary, fontSize: 20),
         ),
@@ -223,10 +223,10 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
           children: [
             TextField(
               controller: nameController,
-              style: const TextStyle(color: AppTheme.textPrimary),
+              style: TextStyle(color: AppTheme.textPrimary),
               decoration: InputDecoration(
                 hintText: 'Nombre',
-                hintStyle: const TextStyle(color: AppTheme.textSecondary),
+                hintStyle: TextStyle(color: AppTheme.textSecondary),
                 filled: true,
                 fillColor: AppTheme.cardDark,
                 border: OutlineInputBorder(
@@ -238,10 +238,10 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
             const SizedBox(height: 12),
             TextField(
               controller: descController,
-              style: const TextStyle(color: AppTheme.textPrimary),
+              style: TextStyle(color: AppTheme.textPrimary),
               decoration: InputDecoration(
                 hintText: 'Descripción (opcional)',
-                hintStyle: const TextStyle(color: AppTheme.textSecondary),
+                hintStyle: TextStyle(color: AppTheme.textSecondary),
                 filled: true,
                 fillColor: AppTheme.cardDark,
                 border: OutlineInputBorder(
@@ -255,7 +255,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text(
+            child: Text(
               'Cancelar',
               style: TextStyle(color: AppTheme.textSecondary),
             ),
@@ -290,7 +290,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
       builder: (context) => AlertDialog(
         backgroundColor: AppTheme.surfaceDark,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Text(
+        title: Text(
           'Editar playlist',
           style: TextStyle(color: AppTheme.textPrimary, fontSize: 20),
         ),
@@ -299,10 +299,10 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
           children: [
             TextField(
               controller: nameController,
-              style: const TextStyle(color: AppTheme.textPrimary),
+              style: TextStyle(color: AppTheme.textPrimary),
               decoration: InputDecoration(
                 hintText: 'Nombre',
-                hintStyle: const TextStyle(color: AppTheme.textSecondary),
+                hintStyle: TextStyle(color: AppTheme.textSecondary),
                 filled: true,
                 fillColor: AppTheme.cardDark,
                 border: OutlineInputBorder(
@@ -314,10 +314,10 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
             const SizedBox(height: 12),
             TextField(
               controller: descController,
-              style: const TextStyle(color: AppTheme.textPrimary),
+              style: TextStyle(color: AppTheme.textPrimary),
               decoration: InputDecoration(
                 hintText: 'Descripción',
-                hintStyle: const TextStyle(color: AppTheme.textSecondary),
+                hintStyle: TextStyle(color: AppTheme.textSecondary),
                 filled: true,
                 fillColor: AppTheme.cardDark,
                 border: OutlineInputBorder(
@@ -331,7 +331,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text(
+            child: Text(
               'Cancelar',
               style: TextStyle(color: AppTheme.textSecondary),
             ),
@@ -363,18 +363,18 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
       builder: (context) => AlertDialog(
         backgroundColor: AppTheme.surfaceDark,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Text(
+        title: Text(
           '¿Eliminar playlist?',
           style: TextStyle(color: AppTheme.textPrimary, fontSize: 20),
         ),
         content: Text(
           '¿Estás seguro de eliminar "${playlist.name}"?\n\nEsta acción no se puede deshacer.',
-          style: const TextStyle(color: AppTheme.textSecondary, fontSize: 14),
+          style: TextStyle(color: AppTheme.textSecondary, fontSize: 14),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text(
+            child: Text(
               'Cancelar',
               style: TextStyle(color: AppTheme.textSecondary),
             ),
@@ -429,8 +429,8 @@ class _PlaylistTile extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.all(12),
+        margin: EdgeInsets.only(bottom: 8),
+        padding: EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: AppTheme.cardDark,
           borderRadius: BorderRadius.circular(16),
@@ -465,7 +465,7 @@ class _PlaylistTile extends StatelessWidget {
                     playlist.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppTheme.textPrimary,
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
@@ -474,7 +474,7 @@ class _PlaylistTile extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     '${playlist.songCount} canciones',
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppTheme.textSecondary,
                       fontSize: 13,
                     ),
@@ -484,7 +484,7 @@ class _PlaylistTile extends StatelessWidget {
             ),
             // Menú
             PopupMenuButton<String>(
-              icon: const Icon(
+              icon: Icon(
                 Icons.more_vert_rounded,
                 color: AppTheme.textSecondary,
                 size: 20,
@@ -498,7 +498,7 @@ class _PlaylistTile extends StatelessWidget {
                 if (value == 'delete') onDelete();
               },
               itemBuilder: (context) => [
-                const PopupMenuItem(
+                PopupMenuItem(
                   value: 'edit',
                   child: Row(
                     children: [
@@ -576,7 +576,7 @@ class _PlaylistDetailScreenState extends ConsumerState<_PlaylistDetailScreen> {
           children: [
             // Header
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+              padding: EdgeInsets.fromLTRB(20, 16, 20, 0),
               child: Row(
                 children: [
                   GestureDetector(
@@ -591,7 +591,7 @@ class _PlaylistDetailScreenState extends ConsumerState<_PlaylistDetailScreen> {
                         color: AppTheme.cardDark,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.arrow_back_rounded,
                         color: AppTheme.textPrimary,
                         size: 20,
@@ -607,7 +607,7 @@ class _PlaylistDetailScreenState extends ConsumerState<_PlaylistDetailScreen> {
                           widget.playlist.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: AppTheme.textPrimary,
                             fontSize: 22,
                             fontWeight: FontWeight.w700,
@@ -615,7 +615,7 @@ class _PlaylistDetailScreenState extends ConsumerState<_PlaylistDetailScreen> {
                         ),
                         Text(
                           '${_songs.length} canciones',
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: AppTheme.textSecondary,
                             fontSize: 14,
                           ),
@@ -683,24 +683,24 @@ class _PlaylistDetailScreenState extends ConsumerState<_PlaylistDetailScreen> {
   Widget _buildEmptyState() {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(32),
+        padding: EdgeInsets.all(32),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              padding: const EdgeInsets.all(20),
+              padding: EdgeInsets.all(20),
               decoration: BoxDecoration(
                 color: AppTheme.cardDark,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.music_off_rounded,
                 size: 48,
                 color: AppTheme.textSecondary,
               ),
             ),
             const SizedBox(height: 20),
-            const Text(
+            Text(
               'Playlist vacía',
               style: TextStyle(
                 color: AppTheme.textPrimary,
@@ -709,7 +709,7 @@ class _PlaylistDetailScreenState extends ConsumerState<_PlaylistDetailScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Agrega canciones desde la biblioteca',
               style: TextStyle(
                 color: AppTheme.textSecondary,
@@ -782,8 +782,8 @@ class _PlaylistSongTile extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        margin: const EdgeInsets.only(bottom: 6),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        margin: EdgeInsets.only(bottom: 6),
+        padding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
           color: AppTheme.cardDark,
           borderRadius: BorderRadius.circular(12),
@@ -796,7 +796,7 @@ class _PlaylistSongTile extends StatelessWidget {
               child: Text(
                 '${index + 1}',
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppTheme.textSecondary,
                   fontSize: 14,
                 ),
@@ -818,7 +818,7 @@ class _PlaylistSongTile extends StatelessWidget {
                     song.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppTheme.textPrimary,
                       fontSize: 14,
                       fontWeight: FontWeight.w500,
@@ -828,7 +828,7 @@ class _PlaylistSongTile extends StatelessWidget {
                     song.artist,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppTheme.textSecondary,
                       fontSize: 12,
                     ),
@@ -839,7 +839,7 @@ class _PlaylistSongTile extends StatelessWidget {
             // Duration
             Text(
               _formatDuration(song.durationMs),
-              style: const TextStyle(
+              style: TextStyle(
                 color: AppTheme.textSecondary,
                 fontSize: 12,
               ),

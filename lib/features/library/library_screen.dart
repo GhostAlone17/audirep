@@ -7,7 +7,9 @@ import 'package:audi_rep/features/favorites/favorites_screen.dart';
 import 'package:audi_rep/features/library/folder_songs_screen.dart';
 import 'package:audi_rep/features/library/library_provider.dart';
 import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
+import 'package:audi_rep/features/library/widgets/selection_bar.dart';
 import 'package:audi_rep/features/library/widgets/song_detail_sheet.dart';
+import 'package:audi_rep/features/library/selection_state.dart';
 import 'package:audi_rep/features/player/audio_player_service.dart';
 import 'package:audi_rep/features/player/widgets/mini_player.dart';
 import 'package:audi_rep/features/playlists/playlists_screen.dart';
@@ -46,6 +48,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     _tabController = TabController(length: 7, vsync: this);
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Una selección de una sesión anterior no debe reaparecer al volver.
+      ref.read(selectionProvider.notifier).clear();
       _restoreViewPreferences();
       _autoScan();
     });
@@ -125,15 +129,52 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
           ],
         ),
       ),
-      bottomNavigationBar: _buildBottomNav(),
+      bottomNavigationBar: _buildBottomNav(
+        ref.watch(selectionActiveProvider),
+      ),
     );
   }
 
   // ──────────────────────────── Header ────────────────────────────
 
   Widget _buildHeader(List<Song> songs, bool isScanning, List<Song> favorites) {
+    // Durante la selección múltiple el encabezado se convierte en la barra de
+    // selección: contar, seleccionar todo y cerrar.
+    if (ref.watch(selectionActiveProvider)) {
+      final count = ref.watch(selectionProvider).length;
+      return Padding(
+        padding: EdgeInsets.fromLTRB(12, 16, 12, 0),
+        child: Row(
+          children: [
+            _HeaderButton(
+              icon: Icons.close_rounded,
+              tooltip: 'Cerrar selección',
+              onTap: () => ref.read(selectionProvider.notifier).clear(),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                '$count seleccionada${count == 1 ? '' : 's'}',
+                style: TextStyle(
+                  color: AppTheme.textPrimary,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.5,
+                ),
+              ),
+            ),
+            _HeaderButton(
+              icon: Icons.select_all_rounded,
+              tooltip: 'Seleccionar todo',
+              onTap: () => ref.read(selectionProvider.notifier).selectAll(songs),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+      padding: EdgeInsets.fromLTRB(20, 16, 20, 0),
       child: Row(
         children: [
           Expanded(
@@ -142,14 +183,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
               children: [
                 Text(
                   songs.isEmpty ? 'Preparando…' : '${songs.length} canciones',
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppTheme.textSecondary,
                     fontSize: 14,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
                 const SizedBox(height: 4),
-                const FittedBox(
+                FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
@@ -220,7 +261,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
 
   Widget _buildTabs() {
     return Container(
-      margin: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+      margin: EdgeInsets.fromLTRB(20, 16, 20, 0),
       decoration: BoxDecoration(
         color: AppTheme.cardDark,
         borderRadius: BorderRadius.circular(12),
@@ -316,7 +357,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
           }
 
           return SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -339,7 +380,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
                   onSelectionChanged: (v) => apply(grid: v.first),
                 ),
                 const SizedBox(height: 12),
-                const Padding(
+                Padding(
                   padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   child: Text(
                     'Ordenar por (toca otra vez para invertir)',
@@ -396,7 +437,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
             ),
           ),
           const SizedBox(height: 24),
-          const Text(
+          Text(
             'Buscando tu música…',
             style: TextStyle(
               color: AppTheme.textPrimary,
@@ -405,7 +446,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'Esto solo toma unos segundos',
             style: TextStyle(
               color: AppTheme.textSecondary,
@@ -420,12 +461,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   Widget _buildErrorState(String error) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(32),
+        padding: EdgeInsets.all(32),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              padding: const EdgeInsets.all(20),
+              padding: EdgeInsets.all(20),
               decoration: BoxDecoration(
                 color: Colors.red.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
@@ -437,7 +478,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
               ),
             ),
             const SizedBox(height: 24),
-            const Text(
+            Text(
               'Algo salió mal',
               style: TextStyle(
                 color: AppTheme.textPrimary,
@@ -451,7 +492,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
               textAlign: TextAlign.center,
               maxLines: 4,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 color: AppTheme.textSecondary,
                 fontSize: 14,
               ),
@@ -472,12 +513,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   Widget _buildEmptyState() {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(32),
+        padding: EdgeInsets.all(32),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              padding: const EdgeInsets.all(24),
+              padding: EdgeInsets.all(24),
               decoration: BoxDecoration(
                 color: AppTheme.primary.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
@@ -489,7 +530,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
               ),
             ),
             const SizedBox(height: 24),
-            const Text(
+            Text(
               'Sin canciones aún',
               style: TextStyle(
                 color: AppTheme.textPrimary,
@@ -498,7 +539,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Agrega archivos de audio a tu dispositivo\ny aparecerán aquí automáticamente',
               textAlign: TextAlign.center,
               style: TextStyle(
@@ -523,12 +564,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   Widget _buildPermissionState() {
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(32),
+        padding: EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              padding: const EdgeInsets.all(24),
+              padding: EdgeInsets.all(24),
               decoration: BoxDecoration(
                 color: AppTheme.primary.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
@@ -540,7 +581,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
               ),
             ),
             const SizedBox(height: 24),
-            const Text(
+            Text(
               'Necesitamos acceso a tu música',
               textAlign: TextAlign.center,
               style: TextStyle(
@@ -550,7 +591,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Concede el permiso de audio para que AudiRep pueda encontrar '
               'y reproducir las canciones de tu dispositivo.',
               textAlign: TextAlign.center,
@@ -600,14 +641,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     }
   }
 
-  Widget _buildBottomNav() {
+  Widget _buildBottomNav(bool selecting) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         const MiniPlayer(),
-        // Esta pantalla ES "Biblioteca": las demás destinos se abren encima,
-        // por eso el índice seleccionado es siempre 0.
-        NavigationBar(
+        // Con selección activa las acciones en lote sustituyen a la
+        // navegación: así no se pierde el contexto de lo seleccionado.
+        if (selecting)
+          const SelectionBar()
+        else
+          // Esta pantalla ES "Biblioteca": los demás destinos se abren encima,
+          // por eso el índice seleccionado es siempre 0.
+          NavigationBar(
           selectedIndex: 0,
           height: 64,
           backgroundColor: AppTheme.navDark,
@@ -644,18 +690,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
 class _HeaderButton extends StatelessWidget {
   final IconData icon;
   final String tooltip;
-  final Color color;
+  final Color? color;
   final VoidCallback onTap;
 
   const _HeaderButton({
     required this.icon,
     required this.tooltip,
     required this.onTap,
-    this.color = AppTheme.textSecondary,
+    this.color,
   });
 
   @override
   Widget build(BuildContext context) {
+    final color = this.color ?? AppTheme.textSecondary;
     // Área táctil de 48x48 (mínimo recomendado) con aspecto de 40x40.
     return Tooltip(
       message: tooltip,
@@ -679,6 +726,48 @@ class _HeaderButton extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+// ──────────────────────────── Selección ────────────────────────────
+
+/// Marca de "seleccionada" pintada sobre la carátula.
+class _SelectedBadge extends StatelessWidget {
+  const _SelectedBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 20,
+      height: 20,
+      decoration: BoxDecoration(
+        color: AppTheme.primary,
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white, width: 1.5),
+      ),
+      child: const Icon(Icons.check_rounded, color: Colors.white, size: 14),
+    );
+  }
+}
+
+/// Tocar una canción con la selección activa alterna su marca; sin selección
+/// reproduce. Se separa para que las distintas pestañas se comporten igual.
+void _onSongTap(WidgetRef ref, List<Song> songs, int index, VoidCallback play) {
+  if (ref.read(selectionActiveProvider)) {
+    ref.read(selectionProvider.notifier).toggle(songs[index].id);
+    return;
+  }
+  play();
+}
+
+/// Mantenimiento largo: entra en selección con esa canción; si ya se estaba
+/// seleccionando, alterna la marca.
+void _onSongLongPress(WidgetRef ref, Song song) {
+  final notifier = ref.read(selectionProvider.notifier);
+  if (ref.read(selectionActiveProvider)) {
+    notifier.toggle(song.id);
+  } else {
+    notifier.start(song.id);
   }
 }
 
@@ -715,7 +804,7 @@ class _SongsTab extends ConsumerWidget {
           final song = songs[index];
           return _SongGridTile(
             song: song,
-            onTap: () {
+            onTap: () => _onSongTap(ref, songs, index, () {
               ref
                   .read(audioPlayerServiceProvider.notifier)
                   .playSongFromQueue(songs, index);
@@ -724,8 +813,9 @@ class _SongsTab extends ConsumerWidget {
                   builder: (_) => VisualizerScreen(song: song),
                 ),
               );
-            },
-            onLongPress: () => SongDetailSheet.show(context, song),
+            }),
+            onLongPress: () => _onSongLongPress(ref, song),
+            onMoreTap: () => SongDetailSheet.show(context, song),
           );
         },
       ),
@@ -747,7 +837,7 @@ class _SongsTab extends ConsumerWidget {
         final song = songs[index];
         return _SongTile(
           song: song,
-          onTap: () {
+          onTap: () => _onSongTap(ref, songs, index, () {
             ref
                 .read(audioPlayerServiceProvider.notifier)
                 .playSongFromQueue(songs, index);
@@ -756,8 +846,8 @@ class _SongsTab extends ConsumerWidget {
                 builder: (_) => VisualizerScreen(song: song),
               ),
             );
-          },
-          onLongPress: () => SongDetailSheet.show(context, song),
+          }),
+          onLongPress: () => _onSongLongPress(ref, song),
           onMoreTap: () => SongDetailSheet.show(context, song),
         );
       },
@@ -793,20 +883,38 @@ class _SongTile extends ConsumerWidget {
     final isFavorite = ref.watch(
       favoriteIdsProvider.select((ids) => ids.contains(song.id)),
     );
+    final selected = ref.watch(selectionProvider.select((ids) => ids.contains(song.id)));
 
     return GestureDetector(
       onTap: onTap,
       onLongPress: onLongPress,
       child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.all(12),
+        margin: EdgeInsets.only(bottom: 8),
+        padding: EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: AppTheme.cardDark,
           borderRadius: BorderRadius.circular(16),
+          border: selected
+              ? Border.all(color: AppTheme.primary, width: 2)
+              : null,
         ),
         child: Row(
           children: [
-            AlbumArtWidget(audioId: int.tryParse(song.id) ?? 0, size: 52),
+            SizedBox(
+              width: 52,
+              height: 52,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  AlbumArtWidget(audioId: int.tryParse(song.id) ?? 0, size: 52),
+                  if (selected)
+                    const Align(
+                      alignment: Alignment.bottomRight,
+                      child: _SelectedBadge(),
+                    ),
+                ],
+              ),
+            ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -816,7 +924,7 @@ class _SongTile extends ConsumerWidget {
                     song.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppTheme.textPrimary,
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
@@ -827,7 +935,7 @@ class _SongTile extends ConsumerWidget {
                     song.artist,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppTheme.textSecondary,
                       fontSize: 13,
                     ),
@@ -851,7 +959,7 @@ class _SongTile extends ConsumerWidget {
             ),
             Text(
               _formatDuration(song.durationMs),
-              style: const TextStyle(
+              style: TextStyle(
                 color: AppTheme.textSecondary,
                 fontSize: 12,
               ),
@@ -862,7 +970,7 @@ class _SongTile extends ConsumerWidget {
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 40, minHeight: 48),
               onPressed: onMoreTap,
-              icon: const Icon(
+              icon: Icon(
                 Icons.more_vert_rounded,
                 color: AppTheme.textSecondary,
                 size: 20,
@@ -881,11 +989,13 @@ class _SongGridTile extends ConsumerWidget {
   final Song song;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
+  final VoidCallback onMoreTap;
 
   const _SongGridTile({
     required this.song,
     required this.onTap,
     required this.onLongPress,
+    required this.onMoreTap,
   });
 
   @override
@@ -893,6 +1003,8 @@ class _SongGridTile extends ConsumerWidget {
     final isFavorite = ref.watch(
       favoriteIdsProvider.select((ids) => ids.contains(song.id)),
     );
+    final selected =
+        ref.watch(selectionProvider.select((ids) => ids.contains(song.id)));
 
     return GestureDetector(
       onTap: onTap,
@@ -901,6 +1013,9 @@ class _SongGridTile extends ConsumerWidget {
         decoration: BoxDecoration(
           color: AppTheme.cardDark,
           borderRadius: BorderRadius.circular(16),
+          border: selected
+              ? Border.all(color: AppTheme.primary, width: 2.5)
+              : null,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -914,13 +1029,19 @@ class _SongGridTile extends ConsumerWidget {
                     audioId: int.tryParse(song.id) ?? 0,
                     size: double.infinity,
                   ),
+                  if (selected)
+                    const Positioned(
+                      top: 8,
+                      left: 8,
+                      child: _SelectedBadge(),
+                    ),
                   // Favorite badge
                   if (isFavorite)
                     Positioned(
                       top: 8,
                       right: 8,
                       child: Container(
-                        padding: const EdgeInsets.all(4),
+                        padding: EdgeInsets.all(4),
                         decoration: BoxDecoration(
                           color: Colors.black.withValues(alpha: 0.5),
                           shape: BoxShape.circle,
@@ -937,29 +1058,51 @@ class _SongGridTile extends ConsumerWidget {
             ),
             // Info
             Padding(
-              padding: const EdgeInsets.all(10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              padding: const EdgeInsets.fromLTRB(10, 10, 4, 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Text(
-                    song.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppTheme.textPrimary,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          song.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: AppTheme.textPrimary,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          song.artist,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: AppTheme.textSecondary,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    song.artist,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppTheme.textSecondary,
-                      fontSize: 12,
+                  // El mantenimiento largo ahora entra en selección, así que
+                  // la cuadrícula necesita su propio botón de detalles.
+                  IconButton(
+                    tooltip: 'Opciones de la canción',
+                    visualDensity: VisualDensity.compact,
+                    iconSize: 20,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 32,
+                      minHeight: 32,
                     ),
+                    color: AppTheme.textSecondary,
+                    icon: const Icon(Icons.more_vert_rounded),
+                    onPressed: onMoreTap,
                   ),
                 ],
               ),
@@ -986,7 +1129,7 @@ class _AlbumsTab extends ConsumerWidget {
     return FastScrollbar(
       builder: (controller) => ListView.builder(
         controller: controller,
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 80),
+      padding: EdgeInsets.fromLTRB(20, 16, 20, 80),
       itemCount: albums.length,
       itemBuilder: (context, index) {
         final albumName = albums[index].key;
@@ -1007,8 +1150,8 @@ class _AlbumsTab extends ConsumerWidget {
           onLongPress: () =>
               SongDetailSheet.show(context, firstSong, queue: albumSongs, queueIndex: 0),
           child: Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.all(12),
+            margin: EdgeInsets.only(bottom: 8),
+            padding: EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: AppTheme.cardDark,
               borderRadius: BorderRadius.circular(16),
@@ -1028,7 +1171,7 @@ class _AlbumsTab extends ConsumerWidget {
                         albumName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppTheme.textPrimary,
                           fontSize: 15,
                           fontWeight: FontWeight.w600,
@@ -1037,7 +1180,7 @@ class _AlbumsTab extends ConsumerWidget {
                       const SizedBox(height: 4),
                       Text(
                         '${albumSongs.length} canciones',
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppTheme.textSecondary,
                           fontSize: 13,
                         ),
@@ -1075,7 +1218,7 @@ class _ArtistsTab extends ConsumerWidget {
     return FastScrollbar(
       builder: (controller) => ListView.builder(
         controller: controller,
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 80),
+      padding: EdgeInsets.fromLTRB(20, 16, 20, 80),
       itemCount: artists.length,
       itemBuilder: (context, index) {
         final artistName = artists[index].key;
@@ -1093,8 +1236,8 @@ class _ArtistsTab extends ConsumerWidget {
             );
           },
           child: Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.all(12),
+            margin: EdgeInsets.only(bottom: 8),
+            padding: EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: AppTheme.cardDark,
               borderRadius: BorderRadius.circular(16),
@@ -1127,7 +1270,7 @@ class _ArtistsTab extends ConsumerWidget {
                         artistName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppTheme.textPrimary,
                           fontSize: 15,
                           fontWeight: FontWeight.w600,
@@ -1136,7 +1279,7 @@ class _ArtistsTab extends ConsumerWidget {
                       const SizedBox(height: 4),
                       Text(
                         '${artistSongs.length} canciones',
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppTheme.textSecondary,
                           fontSize: 13,
                         ),
@@ -1190,7 +1333,7 @@ class _FoldersTab extends ConsumerWidget {
     return FastScrollbar(
       builder: (controller) => ListView.builder(
         controller: controller,
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 80),
+      padding: EdgeInsets.fromLTRB(20, 16, 20, 80),
       itemCount: folders.length,
       itemBuilder: (context, index) {
         final folder = folders[index];
@@ -1201,8 +1344,8 @@ class _FoldersTab extends ConsumerWidget {
             ),
           ),
           child: Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.all(12),
+            margin: EdgeInsets.only(bottom: 8),
+            padding: EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: AppTheme.cardDark,
               borderRadius: BorderRadius.circular(16),
@@ -1231,7 +1374,7 @@ class _FoldersTab extends ConsumerWidget {
                         folder.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppTheme.textPrimary,
                           fontSize: 15,
                           fontWeight: FontWeight.w600,
@@ -1242,7 +1385,7 @@ class _FoldersTab extends ConsumerWidget {
                         '${folder.songs.length} canciones · ${folder.displayPath}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppTheme.textSecondary,
                           fontSize: 12,
                         ),
@@ -1250,7 +1393,7 @@ class _FoldersTab extends ConsumerWidget {
                     ],
                   ),
                 ),
-                const Icon(
+                Icon(
                   Icons.chevron_right_rounded,
                   color: AppTheme.textSecondary,
                 ),
@@ -1278,7 +1421,7 @@ class _FavoritesTab extends ConsumerWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              padding: const EdgeInsets.all(20),
+              padding: EdgeInsets.all(20),
               decoration: BoxDecoration(
                 color: Colors.redAccent.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
@@ -1290,7 +1433,7 @@ class _FavoritesTab extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 20),
-            const Text(
+            Text(
               'Sin favoritos',
               style: TextStyle(
                 color: AppTheme.textPrimary,
@@ -1299,7 +1442,7 @@ class _FavoritesTab extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Toca el corazón en cualquier canción',
               style: TextStyle(
                 color: AppTheme.textSecondary,
@@ -1322,7 +1465,7 @@ class _FavoritesTab extends ConsumerWidget {
         final song = visible[index];
         return _SongTile(
           song: song,
-          onTap: () {
+          onTap: () => _onSongTap(ref, visible, index, () {
             ref
                 .read(audioPlayerServiceProvider.notifier)
                 .playSongFromQueue(visible, index);
@@ -1331,8 +1474,8 @@ class _FavoritesTab extends ConsumerWidget {
                 builder: (_) => VisualizerScreen(song: song),
               ),
             );
-          },
-          onLongPress: () => SongDetailSheet.show(context, song),
+          }),
+          onLongPress: () => _onSongLongPress(ref, song),
           onMoreTap: () => SongDetailSheet.show(context, song),
         );
       },

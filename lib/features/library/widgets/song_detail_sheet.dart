@@ -1,12 +1,16 @@
+import 'package:audi_rep/core/files/file_actions.dart';
+import 'package:audi_rep/core/native/audio_native_bridge.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/domain/entities/song.dart';
+import 'package:audi_rep/features/library/custom_covers.dart';
+import 'package:audi_rep/features/library/hidden_songs.dart';
 import 'package:audi_rep/features/library/library_provider.dart';
 import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
-import 'package:audi_rep/features/player/audio_player_service.dart';
 import 'package:audi_rep/features/playlists/playlist_picker_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 /// Bottom sheet con detalles y acciones de una canción.
 class SongDetailSheet extends ConsumerStatefulWidget {
@@ -61,14 +65,134 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
     return '${date.day}/${date.month}/${date.year}';
   }
 
+  void _toast(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(text),
+        backgroundColor: AppTheme.cardDark,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
+  }
+
+  /// Menú de compartir del sistema (en vez de copiar la ruta al portapapeles).
+  Future<void> _share() async {
+    final id = int.tryParse(widget.song.id);
+    final ok =
+        await ref.read(fileActionsProvider).share(id == null ? const [] : [id]);
+    if (!ok) _toast('No se pudo abrir el menú para compartir');
+  }
+
+  /// Elige una imagen y la copia al almacenamiento privado de la app.
+  Future<void> _pickCover() async {
+    final path = await ref.read(fileActionsProvider).pickImage();
+    if (path == null) return; // el usuario canceló: sin aviso
+    await ref
+        .read(customCoversProvider.notifier)
+        .setCover(widget.song.id, path);
+    _toast('Carátula actualizada');
+  }
+
+  Future<void> _removeCover() async {
+    await ref.read(customCoversProvider.notifier).removeCover(widget.song.id);
+    _toast('Se quitó la carátula propia');
+  }
+
+  /// Oculta la canción de todas las listas sin tocar el archivo.
+  Future<void> _hideFromLibrary() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    await ref.read(hiddenSongsProvider.notifier).hide([widget.song.id]);
+    navigator.pop();
+    messenger.showSnackBar(
+      SnackBar(
+        content: const Text('Quitada de la biblioteca'),
+        backgroundColor: AppTheme.cardDark,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
+  }
+
+  /// Borra el archivo. La app pide confirmación y, en Android 11+, el sistema
+  /// muestra su propio diálogo antes de borrar.
+  Future<void> _deleteFile() async {
+    final song = widget.song;
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppTheme.surfaceDark,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: Text(
+          '¿Borrar "${song.title}"?',
+          style: TextStyle(color: AppTheme.textPrimary, fontSize: 18),
+        ),
+        content: Text(
+          'El archivo se borrará de tu dispositivo. Esta acción no se puede '
+          'deshacer.',
+          style: TextStyle(color: AppTheme.textSecondary, fontSize: 14),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(
+              'Cancelar',
+              style: TextStyle(color: AppTheme.textSecondary),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text(
+              'Borrar',
+              style: TextStyle(color: Colors.redAccent),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    // Android 10 y anteriores necesitan WRITE_EXTERNAL_STORAGE para borrar.
+    final sdk = await ref.read(audioNativeBridgeProvider).getSdkInt();
+    if (sdk > 0 && sdk < 30) {
+      var status = await Permission.storage.status;
+      if (!status.isGranted) status = await Permission.storage.request();
+      if (!status.isGranted) {
+        _toast('Se necesita permiso de almacenamiento para borrar');
+        return;
+      }
+    }
+
+    final ok = await ref.read(fileActionsProvider).delete(
+          audioId: int.tryParse(song.id) ?? 0,
+          path: song.data,
+        );
+    if (!mounted) return;
+    navigator.pop();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(ok ? 'Archivo borrado' : 'No se pudo borrar el archivo'),
+        backgroundColor: AppTheme.cardDark,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
+    if (ok) await ref.read(libraryProvider.notifier).rescanDevice();
+  }
+
   @override
   Widget build(BuildContext context) {
     final song = widget.song;
     final isFavorite = ref.watch(
       favoriteIdsProvider.select((ids) => ids.contains(song.id)),
     );
-    final playerState = ref.watch(audioPlayerServiceProvider);
-    final isCurrentSong = playerState.currentSong?.id == song.id;
+    final hasCustomCover =
+        ref.watch(customCoversProvider).containsKey(song.id);
 
     // La hoja mide lo que mida su contenido (con tope del 90 % de la pantalla,
     // y desplazable si no cabe), en vez de un alto fijo con mucho vacío.
@@ -81,10 +205,10 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
         child: Container(
           decoration: BoxDecoration(
             color: AppTheme.surfaceDark,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
           ),
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+            padding: EdgeInsets.fromLTRB(24, 12, 24, 24),
             child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -117,7 +241,7 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
                       children: [
                         Text(
                           song.title,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: AppTheme.textPrimary,
                             fontSize: 20,
                             fontWeight: FontWeight.w700,
@@ -128,7 +252,7 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
                           song.artist,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: AppTheme.textSecondary,
                             fontSize: 15,
                           ),
@@ -139,7 +263,7 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
                             song.album!,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: AppTheme.textSecondary,
                               fontSize: 13,
                             ),
@@ -197,31 +321,119 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
                     color: AppTheme.primary,
                     onTap: () => showPlaylistPicker(context, song),
                   ),
-                  // Share (copy path)
+                  // Share (system menu)
                   _ActionButton(
                     icon: Icons.share_rounded,
                     label: 'Compartir',
                     color: AppTheme.accent,
-                    onTap: () {
-                      Clipboard.setData(ClipboardData(text: song.data));
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: const Text('Ruta copiada al portapapeles'),
-                          backgroundColor: AppTheme.cardDark,
-                          behavior: SnackBarBehavior.floating,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                      );
-                    },
+                    onTap: () => _share(),
                   ),
                 ],
               ),
               const SizedBox(height: 24),
 
+              // Acciones sobre el archivo
+              Text(
+                'Acciones',
+                style: TextStyle(
+                  color: AppTheme.textSecondary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.5,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                decoration: BoxDecoration(
+                  color: AppTheme.cardDark,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Column(
+                  children: [
+                    ListTile(
+                      leading: Icon(
+                        hasCustomCover
+                            ? Icons.image_not_supported_rounded
+                            : Icons.image_rounded,
+                        color: AppTheme.accent,
+                        size: 22,
+                      ),
+                      title: Text(
+                        hasCustomCover
+                            ? 'Quitar carátula propia'
+                            : 'Elegir carátula',
+                        style: TextStyle(
+                          color: AppTheme.textPrimary,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      subtitle: hasCustomCover
+                          ? Text(
+                              'Vuelve a la del archivo',
+                              style: TextStyle(
+                                color: AppTheme.textSecondary,
+                                fontSize: 12,
+                              ),
+                            )
+                          : null,
+                      onTap: hasCustomCover ? _removeCover : _pickCover,
+                    ),
+                    const Divider(height: 1, indent: 56),
+                    ListTile(
+                      leading: Icon(
+                        Icons.visibility_off_rounded,
+                        color: AppTheme.textPrimary,
+                        size: 22,
+                      ),
+                      title: Text(
+                        'Quitar de la biblioteca',
+                        style: TextStyle(
+                          color: AppTheme.textPrimary,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'El archivo sigue en tu dispositivo',
+                        style: TextStyle(
+                          color: AppTheme.textSecondary,
+                          fontSize: 12,
+                        ),
+                      ),
+                      onTap: _hideFromLibrary,
+                    ),
+                    const Divider(height: 1, indent: 56),
+                    ListTile(
+                      leading: const Icon(
+                        Icons.delete_rounded,
+                        color: Colors.redAccent,
+                        size: 22,
+                      ),
+                      title: const Text(
+                        'Borrar archivo',
+                        style: TextStyle(
+                          color: Colors.redAccent,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'Se borra de tu dispositivo',
+                        style: TextStyle(
+                          color: AppTheme.textSecondary,
+                          fontSize: 12,
+                        ),
+                      ),
+                      onTap: _deleteFile,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
+
               // Song details
-              const Text(
+              Text(
                 'Detalles',
                 style: TextStyle(
                   color: AppTheme.textSecondary,
@@ -273,7 +485,7 @@ class _MetadataChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
         color: AppTheme.cardDark,
         borderRadius: BorderRadius.circular(20),
@@ -285,7 +497,7 @@ class _MetadataChip extends StatelessWidget {
           const SizedBox(width: 6),
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               color: AppTheme.textSecondary,
               fontSize: 12,
             ),
@@ -348,7 +560,7 @@ class _DetailRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: EdgeInsets.symmetric(vertical: 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -356,7 +568,7 @@ class _DetailRow extends StatelessWidget {
             width: 80,
             child: Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 color: AppTheme.textSecondary,
                 fontSize: 13,
               ),
@@ -365,7 +577,7 @@ class _DetailRow extends StatelessWidget {
           Expanded(
             child: Text(
               value,
-              style: const TextStyle(
+              style: TextStyle(
                 color: AppTheme.textPrimary,
                 fontSize: 13,
                 fontWeight: FontWeight.w500,

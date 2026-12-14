@@ -249,6 +249,21 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState>
     if (song != null) await _load(song);
   }
 
+  /// Agrega [songs] al final de la cola actual. No interrumpe lo que suena;
+  /// si no hay nada en cola, empieza por la primera agregada.
+  Future<int> enqueue(List<Song> songs) async {
+    if (songs.isEmpty) return 0;
+    final wasEmpty = _queue.isEmpty;
+    final added = _queue.enqueue(songs);
+    _syncQueueFlags();
+    unawaited(_saveQueue());
+    if (wasEmpty) {
+      final first = _queue.current;
+      if (first != null) await _load(first);
+    }
+    return added;
+  }
+
   /// Carga una canción desde un archivo local. Devuelve false si falló.
   ///
   /// Con [autoPlay] en false la deja lista y en pausa (restaurar sesión).

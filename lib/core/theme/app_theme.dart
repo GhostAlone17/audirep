@@ -15,6 +15,15 @@ class AppPalette {
   /// Barra de navegación y mini reproductor.
   final Color nav;
 
+  // Versiones claras de las superficies. Los tonos de acento (primary, accent)
+  // se ven bien sobre blanco y sobre negro, así que no se duplican: solo cambia
+  // el "papel" sobre el que se pintan.
+  final Color lightBackground;
+  final Color lightSurface;
+  final Color lightCard;
+  final Color lightCardHover;
+  final Color lightNav;
+
   const AppPalette({
     required this.id,
     required this.name,
@@ -26,6 +35,11 @@ class AppPalette {
     required this.card,
     required this.cardHover,
     required this.nav,
+    this.lightBackground = const Color(0xFFF5F6F8),
+    this.lightSurface = const Color(0xFFEBEDF1),
+    this.lightCard = const Color(0xFFFFFFFF),
+    this.lightCardHover = const Color(0xFFE2E5EB),
+    this.lightNav = const Color(0xFFFFFFFF),
   });
 
   static const AppPalette blue = AppPalette(
@@ -104,41 +118,89 @@ class AppPalette {
       all.firstWhere((p) => p.id == id, orElse: () => blue);
 }
 
-/// Tema de la aplicación: Material Design 3 oscuro con paleta elegible.
+/// Tema de la aplicación: Material Design 3 con paleta elegible y modo
+/// claro/oscuro.
+///
+/// Las pantallas leen `AppTheme.*` en lugar de `Theme.of(context)`, así que
+/// el brillo efectivo vive en [AppTheme.brightness]: lo fija `main()` antes de
+/// pintar y `themeModeProvider` cada vez que cambia la opción del usuario o
+/// la del sistema.
 class AppTheme {
   AppTheme._();
 
   /// Paleta activa. La cambia `paletteProvider`.
   static AppPalette palette = AppPalette.blue;
 
+  /// Brillo efectivo del tema (claro u oscuro).
+  static Brightness brightness = Brightness.dark;
+
+  static bool get isLight => brightness == Brightness.light;
+
+  /// Brillo que corresponde según la opción elegida y el del sistema.
+  static Brightness resolve(ThemeMode mode, Brightness platformBrightness) {
+    return switch (mode) {
+      ThemeMode.system => platformBrightness,
+      ThemeMode.light => Brightness.light,
+      ThemeMode.dark => Brightness.dark,
+    };
+  }
+
   static Color get primary => palette.primary;
   static Color get primaryLight => palette.primaryLight;
   static Color get accent => palette.accent;
 
-  static Color get bgDark => palette.background;
-  static Color get surfaceDark => palette.surface;
-  static Color get cardDark => palette.card;
-  static Color get cardDarkHover => palette.cardHover;
-  static Color get navDark => palette.nav;
+  static Color get bgDark => _bg(isLight);
+  static Color get surfaceDark => _surface(isLight);
+  static Color get cardDark => _card(isLight);
+  static Color get cardDarkHover => _cardHover(isLight);
+  static Color get navDark => _nav(isLight);
 
-  // Texto
-  static const Color textPrimary = Color(0xFFEAEAEA);
-  static const Color textSecondary = Color(0xFFB2B2B2);
+  static Color _bg(bool light) =>
+      light ? palette.lightBackground : palette.background;
+  static Color _surface(bool light) =>
+      light ? palette.lightSurface : palette.surface;
+  static Color _card(bool light) => light ? palette.lightCard : palette.card;
+  static Color _cardHover(bool light) =>
+      light ? palette.lightCardHover : palette.cardHover;
+  static Color _nav(bool light) => light ? palette.lightNav : palette.nav;
 
-  static ThemeData get darkTheme {
+  // Texto: en oscuro es claro y en claro es oscuro (mismo gris para los dos
+  // modos en los secundarios, para que conserve el contraste relativo).
+  static Color get textPrimary => _textPrimary(isLight);
+  static Color get textSecondary => _textSecondary(isLight);
+
+  static Color _textPrimary(bool light) =>
+      light ? const Color(0xFF14161B) : const Color(0xFFEAEAEA);
+  static Color _textSecondary(bool light) =>
+      light ? const Color(0xFF545A64) : const Color(0xFFB2B2B2);
+
+  /// Tema Material oscuro (el que se usaba hasta la tanda 7).
+  static ThemeData get darkTheme => _build(Brightness.dark);
+
+  /// Tema Material claro.
+  static ThemeData get lightTheme => _build(Brightness.light);
+
+  static ThemeData _build(Brightness br) {
+    final light = br == Brightness.light;
+    final bg = _bg(light);
+    final surface = _surface(light);
+    final card = _card(light);
+    final nav = _nav(light);
+    final textPrimary = _textPrimary(light);
+
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.dark,
-      scaffoldBackgroundColor: bgDark,
-      colorScheme: ColorScheme.dark(
-        primary: primary,
-        secondary: accent,
-        surface: surfaceDark,
+      brightness: br,
+      scaffoldBackgroundColor: bg,
+      colorScheme: (light ? ColorScheme.light : ColorScheme.dark)(
+        primary: palette.primary,
+        secondary: palette.accent,
+        surface: surface,
         onPrimary: Colors.white,
         onSurface: textPrimary,
-        surfaceContainerHighest: cardDark,
+        surfaceContainerHighest: card,
       ),
-      appBarTheme: const AppBarTheme(
+      appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
         elevation: 0,
         centerTitle: false,
@@ -151,62 +213,65 @@ class AppTheme {
         iconTheme: IconThemeData(color: textPrimary),
       ),
       cardTheme: CardThemeData(
-        color: cardDark,
+        color: card,
         elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         margin: EdgeInsets.zero,
       ),
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
-        backgroundColor: palette.nav,
-        selectedItemColor: primary,
-        unselectedItemColor: Color(0xFF636E72),
+        backgroundColor: nav,
+        selectedItemColor: palette.primary,
+        unselectedItemColor: const Color(0xFF636E72),
         type: BottomNavigationBarType.fixed,
         elevation: 0,
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: primary,
+        backgroundColor: palette.primary,
         foregroundColor: Colors.white,
         elevation: 4,
-        shape: RoundedRectangleBorder(
+        shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.all(Radius.circular(16)),
         ),
       ),
       tabBarTheme: TabBarThemeData(
-        labelColor: primary,
-        unselectedLabelColor: Color(0xFF636E72),
-        indicatorColor: primary,
+        labelColor: palette.primary,
+        unselectedLabelColor: const Color(0xFF636E72),
+        indicatorColor: palette.primary,
         indicatorSize: TabBarIndicatorSize.label,
-        labelStyle: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-        unselectedLabelStyle: TextStyle(fontWeight: FontWeight.w500, fontSize: 14),
+        labelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+        unselectedLabelStyle:
+            const TextStyle(fontWeight: FontWeight.w500, fontSize: 14),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: primary,
+          backgroundColor: palette.primary,
           foregroundColor: Colors.white,
           elevation: 0,
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: cardDark,
+        fillColor: card,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide.none,
         ),
         hintStyle: const TextStyle(color: Color(0xFF636E72)),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: cardDark,
-        contentTextStyle: const TextStyle(color: textPrimary),
+        backgroundColor: card,
+        contentTextStyle: TextStyle(color: textPrimary),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       dividerTheme: DividerThemeData(
-        color: surfaceDark,
+        color: surface,
         thickness: 1,
       ),
     );

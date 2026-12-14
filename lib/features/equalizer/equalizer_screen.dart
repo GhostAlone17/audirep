@@ -28,7 +28,7 @@ class EqualizerScreen extends ConsumerWidget {
       ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          padding: EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
             _Card(
               child: Column(
@@ -99,7 +99,7 @@ class EqualizerScreen extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Algunos teléfonos no tienen todos los efectos; el envolvente '
               'suele notarse solo con audífonos.',
               style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
@@ -150,7 +150,7 @@ class _Band extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final db = value.round();
-    const small = TextStyle(color: AppTheme.textSecondary, fontSize: 12);
+    final small = TextStyle(color: AppTheme.textSecondary, fontSize: 12);
     return Column(
       children: [
         Text('${db > 0 ? '+' : ''}$db dB', maxLines: 1, style: small),
@@ -201,12 +201,12 @@ class _Strength extends StatelessWidget {
             Expanded(
               child: Text(
                 title,
-                style: const TextStyle(color: AppTheme.textPrimary),
+                style: TextStyle(color: AppTheme.textPrimary),
               ),
             ),
             Text(
               '${(value / 10).round()}%',
-              style: const TextStyle(color: AppTheme.textSecondary),
+              style: TextStyle(color: AppTheme.textSecondary),
             ),
           ],
         ),

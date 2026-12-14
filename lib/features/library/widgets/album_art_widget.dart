@@ -1,10 +1,16 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:audi_rep/data/local/album_art_service.dart';
+import 'package:audi_rep/features/library/custom_covers.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Carátula de una canción; si el archivo no tiene, un degradado con icono.
-class AlbumArtWidget extends StatefulWidget {
+///
+/// Si el usuario eligió una carátula propia para esa canción, esa tiene
+/// prioridad sobre la incrustada en el archivo.
+class AlbumArtWidget extends ConsumerStatefulWidget {
   final int audioId;
   final int? albumId;
 
@@ -27,10 +33,10 @@ class AlbumArtWidget extends StatefulWidget {
   });
 
   @override
-  State<AlbumArtWidget> createState() => _AlbumArtWidgetState();
+  ConsumerState<AlbumArtWidget> createState() => _AlbumArtWidgetState();
 }
 
-class _AlbumArtWidgetState extends State<AlbumArtWidget> {
+class _AlbumArtWidgetState extends ConsumerState<AlbumArtWidget> {
   Future<Uint8List?>? _artwork;
   int? _pixels;
 
@@ -79,31 +85,50 @@ class _AlbumArtWidgetState extends State<AlbumArtWidget> {
     final radius = BorderRadius.circular(
       widget.radius ?? (size.isFinite ? size * 0.22 : 16),
     );
+    final custom = ref.watch(customCoversProvider)[widget.audioId.toString()];
 
     return SizedBox(
       width: size,
       height: size,
       child: ClipRRect(
         borderRadius: radius,
-        child: FutureBuilder<Uint8List?>(
-          // Al reciclar filas no debe verse la carátula de la canción anterior.
-          key: ValueKey(widget.audioId),
-          future: _artwork,
-          builder: (context, snapshot) {
-            final bytes = snapshot.data;
-            if (bytes == null) return _placeholder();
-            return Image.memory(
-              bytes,
-              width: double.infinity,
-              height: double.infinity,
-              fit: BoxFit.cover,
-              filterQuality: FilterQuality.high,
-              gaplessPlayback: true,
-              errorBuilder: (_, __, ___) => _placeholder(),
-            );
-          },
-        ),
+        child: custom != null ? _customCover(custom) : _embeddedCover(),
       ),
+    );
+  }
+
+  /// Carátula elegida por el usuario (archivo privado de la app).
+  Widget _customCover(String path) {
+    return Image.file(
+      File(path),
+      width: double.infinity,
+      height: double.infinity,
+      fit: BoxFit.cover,
+      filterQuality: FilterQuality.high,
+      gaplessPlayback: true,
+      // Si el archivo se perdió, se vuelve a la carátula normal.
+      errorBuilder: (_, __, ___) => _embeddedCover(),
+    );
+  }
+
+  Widget _embeddedCover() {
+    return FutureBuilder<Uint8List?>(
+      // Al reciclar filas no debe verse la carátula de la canción anterior.
+      key: ValueKey(widget.audioId),
+      future: _artwork,
+      builder: (context, snapshot) {
+        final bytes = snapshot.data;
+        if (bytes == null) return _placeholder();
+        return Image.memory(
+          bytes,
+          width: double.infinity,
+          height: double.infinity,
+          fit: BoxFit.cover,
+          filterQuality: FilterQuality.high,
+          gaplessPlayback: true,
+          errorBuilder: (_, __, ___) => _placeholder(),
+        );
+      },
     );
   }
 

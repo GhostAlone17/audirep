@@ -1,7 +1,9 @@
 import 'package:audi_rep/features/visualizer/styles/bars_style.dart';
 import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
+import 'package:audi_rep/features/visualizer/styles/mirror_style.dart';
 import 'package:audi_rep/features/visualizer/styles/oscilloscope_style.dart';
 import 'package:audi_rep/features/visualizer/styles/radial_style.dart';
+import 'package:audi_rep/features/visualizer/styles/tunnel_style.dart';
 import 'package:audi_rep/features/visualizer/visualizer_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -12,6 +14,8 @@ void main() {
       RadialStyle().name,
       LiquidStyle().name,
       OscilloscopeStyle().name,
+      MirrorStyle().name,
+      TunnelStyle().name,
     ];
     expect(names, visualizerStyleNames);
   });

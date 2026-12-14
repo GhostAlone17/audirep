@@ -1,7 +1,9 @@
 import 'package:audi_rep/features/visualizer/styles/bars_style.dart';
+import 'package:audi_rep/features/visualizer/styles/mirror_style.dart';
 import 'package:audi_rep/features/visualizer/styles/radial_style.dart';
 import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
 import 'package:audi_rep/features/visualizer/styles/oscilloscope_style.dart';
+import 'package:audi_rep/features/visualizer/styles/tunnel_style.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'dart:ui';
 
@@ -11,6 +13,8 @@ void main() {
     expect(RadialStyle().name, 'Radial');
     expect(LiquidStyle().name, 'Líquido');
     expect(OscilloscopeStyle().name, 'Osciloscopio');
+    expect(MirrorStyle().name, 'Espejo neón');
+    expect(TunnelStyle().name, 'Túnel de pulsos');
   });
 
   test('BarsStyle pinta sin errores', () {
@@ -63,6 +67,8 @@ void main() {
       RadialStyle(),
       LiquidStyle(),
       OscilloscopeStyle(),
+      MirrorStyle(),
+      TunnelStyle(),
     ];
     for (final style in styles) {
       final recorder = PictureRecorder();

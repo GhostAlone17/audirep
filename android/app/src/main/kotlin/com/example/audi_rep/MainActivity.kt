@@ -1,5 +1,6 @@
 package com.example.audi_rep
 
+import android.content.Intent
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.BinaryMessenger
@@ -18,6 +19,11 @@ class MainActivity : AudioServiceActivity() {
         private var pluginMessenger: BinaryMessenger? = null
     }
 
+    // Compartir / borrar / elegir carátula: necesitan la actividad para lanzar
+    // intenciones del sistema, así que va por instancia (no en el companion,
+    // que sobrevive a la actividad y dejaría una referencia vieja).
+    private var fileActions: FileActions? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
@@ -27,5 +33,26 @@ class MainActivity : AudioServiceActivity() {
             plugin = AudioPlugin(applicationContext, messenger)
             pluginMessenger = messenger
         }
+        fileActions?.dispose()
+        fileActions = FileActions(this, messenger)
+    }
+
+    /**
+     * `FlutterActivity` declara este método con retorno `Unit` (void), así que
+     * aquí no se puede devolver si la respuesta fue nuestra: se decide con un
+     * `return` temprano. Si no es de [fileActions], se la pasamos a
+     * audio_service y al resto de receptores.
+     */
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (fileActions?.onActivityResult(requestCode, resultCode, data) == true) {
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    override fun onDestroy() {
+        fileActions?.dispose()
+        fileActions = null
+        super.onDestroy()
     }
 }

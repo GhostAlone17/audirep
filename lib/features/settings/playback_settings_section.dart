@@ -54,10 +54,10 @@ class PlaybackSettingsSection extends ConsumerWidget {
           ),
           if (config.crossfadeEnabled) ...[
             Padding(
-              padding: const EdgeInsets.fromLTRB(56, 4, 20, 16),
+              padding: EdgeInsets.fromLTRB(56, 4, 20, 16),
               child: Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Duración',
                       style: TextStyle(
@@ -113,7 +113,7 @@ class _PlaybackTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: Row(
         children: [
           Container(
@@ -132,7 +132,7 @@ class _PlaybackTile extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppTheme.textPrimary,
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
@@ -141,7 +141,7 @@ class _PlaybackTile extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppTheme.textSecondary,
                     fontSize: 13,
                   ),

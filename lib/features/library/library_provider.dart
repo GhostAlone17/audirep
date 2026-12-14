@@ -3,6 +3,7 @@ import 'package:audi_rep/data/scanner/implementation/audio_scanner_service.dart'
 import 'package:audi_rep/data/scanner/interfaces/song_repository.dart';
 import 'package:audi_rep/domain/entities/song.dart';
 import 'package:audi_rep/features/library/folder_groups.dart';
+import 'package:audi_rep/features/library/hidden_songs.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class LibraryState {
@@ -152,7 +153,10 @@ final libraryProvider =
 });
 
 final librarySongsProvider = Provider<List<Song>>((ref) {
-  return ref.watch(libraryProvider).songs;
+  return filterHidden(
+    ref.watch(libraryProvider).songs,
+    ref.watch(hiddenSongsProvider),
+  );
 });
 
 final libraryScanningProvider = Provider<bool>((ref) {
@@ -160,7 +164,10 @@ final libraryScanningProvider = Provider<bool>((ref) {
 });
 
 final favoritesProvider = Provider<List<Song>>((ref) {
-  return ref.watch(libraryProvider).favorites;
+  return filterHidden(
+    ref.watch(libraryProvider).favorites,
+    ref.watch(hiddenSongsProvider),
+  );
 });
 
 /// Ids de favoritos como Set: consulta O(1) por canción en vez de recorrer
@@ -214,5 +221,8 @@ final folderGroupsProvider = Provider<List<FolderGroup>>((ref) {
 });
 
 final searchResultsProvider = Provider<List<Song>>((ref) {
-  return ref.watch(libraryProvider).searchResults;
+  return filterHidden(
+    ref.watch(libraryProvider).searchResults,
+    ref.watch(hiddenSongsProvider),
+  );
 });

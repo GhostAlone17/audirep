@@ -23,7 +23,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return Scaffold(
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
+          padding: EdgeInsets.fromLTRB(20, 16, 20, 40),
           children: [
             // Header
             Row(
@@ -37,7 +37,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       color: AppTheme.cardDark,
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.arrow_back_rounded,
                       color: AppTheme.textPrimary,
                       size: 20,
@@ -45,7 +45,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                 ),
                 const SizedBox(width: 14),
-                const Text(
+                Text(
                   'Ajustes',
                   style: TextStyle(
                     color: AppTheme.textPrimary,
@@ -61,7 +61,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             // ── Apariencia ──
             _SectionTitle('Apariencia'),
             const SizedBox(height: 12),
-            const _SettingsCard(child: _PalettePicker()),
+            const _SettingsCard(
+              child: Column(
+                children: [
+                  _ThemeModePicker(),
+                  Divider(height: 1, indent: 16, endIndent: 16),
+                  _PalettePicker(),
+                ],
+              ),
+            ),
             const SizedBox(height: 24),
 
             // ── Ondas ──
@@ -87,7 +95,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 subtitle: sleepTimer.isActive
                     ? 'Se detendrá en ${sleepTimer.remaining.inMinutes} min'
                     : 'Apagado',
-                trailing: const Icon(
+                trailing: Icon(
                   Icons.chevron_right_rounded,
                   color: AppTheme.textSecondary,
                 ),
@@ -114,7 +122,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     iconColor: AppTheme.accent,
                     title: 'Política de privacidad',
                     subtitle: 'Tus datos no salen del dispositivo',
-                    trailing: const Icon(
+                    trailing: Icon(
                       Icons.chevron_right_rounded,
                       color: AppTheme.textSecondary,
                     ),
@@ -137,11 +145,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       builder: (context) => AlertDialog(
         backgroundColor: AppTheme.surfaceDark,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Text(
+        title: Text(
           'Política de Privacidad',
           style: TextStyle(color: AppTheme.textPrimary, fontSize: 20),
         ),
-        content: const SingleChildScrollView(
+        content: SingleChildScrollView(
           child: Text(
             'AudiRep no recopila, almacena ni comparte ningún dato personal.\n\n'
             '• La biblioteca se guarda localmente en tu dispositivo.\n'
@@ -177,7 +185,7 @@ class _SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       title,
-      style: const TextStyle(
+      style: TextStyle(
         color: AppTheme.textSecondary,
         fontSize: 13,
         fontWeight: FontWeight.w600,
@@ -227,7 +235,7 @@ class _SettingsTile extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(16),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Row(
           children: [
             Container(
@@ -246,7 +254,7 @@ class _SettingsTile extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppTheme.textPrimary,
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
@@ -255,7 +263,7 @@ class _SettingsTile extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppTheme.textSecondary,
                       fontSize: 13,
                     ),
@@ -293,7 +301,7 @@ class _SleepTimerSheetState extends ConsumerState<_SleepTimerSheet> {
     final currentSleepTimer = ref.watch(sleepTimerProvider);
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+      padding: EdgeInsets.fromLTRB(24, 20, 24, 24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -306,7 +314,7 @@ class _SleepTimerSheetState extends ConsumerState<_SleepTimerSheet> {
             ),
           ),
           const SizedBox(height: 24),
-          const Text(
+          Text(
             'Temporizador de sueño',
             style: TextStyle(
               color: AppTheme.textPrimary,
@@ -315,7 +323,7 @@ class _SleepTimerSheetState extends ConsumerState<_SleepTimerSheet> {
             ),
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'La música se detendrá automáticamente',
             style: TextStyle(color: AppTheme.textSecondary, fontSize: 14),
           ),
@@ -334,7 +342,7 @@ class _SleepTimerSheetState extends ConsumerState<_SleepTimerSheet> {
                 },
                 child: Container(
                   width: 70,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  padding: EdgeInsets.symmetric(vertical: 14),
                   decoration: BoxDecoration(
                     color: isSelected
                         ? AppTheme.primary
@@ -381,6 +389,72 @@ class _SleepTimerSheetState extends ConsumerState<_SleepTimerSheet> {
   }
 }
 
+/// Opciones del modo claro/oscuro.
+class _ThemeOption {
+  const _ThemeOption(this.label, this.icon, this.mode);
+
+  final String label;
+  final IconData icon;
+  final ThemeMode mode;
+
+  static const List<_ThemeOption> list = [
+    _ThemeOption('Claro', Icons.light_mode_rounded, ThemeMode.light),
+    _ThemeOption('Oscuro', Icons.dark_mode_rounded, ThemeMode.dark),
+    _ThemeOption('Sistema', Icons.brightness_auto_rounded, ThemeMode.system),
+  ];
+}
+
+/// Selector de modo: claro, oscuro o el que diga el sistema.
+class _ThemeModePicker extends ConsumerWidget {
+  const _ThemeModePicker();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mode = ref.watch(themeModeProvider);
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 16, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Modo',
+            style: TextStyle(
+              color: AppTheme.textPrimary,
+              fontSize: 15,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'Claro, oscuro o el que diga el sistema',
+            style: TextStyle(
+              color: AppTheme.textSecondary,
+              fontSize: 12,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final option in _ThemeOption.list)
+                ChoiceChip(
+                  avatar: Icon(option.icon, size: 18),
+                  label: Text(option.label),
+                  selected: option.mode == mode,
+                  selectedColor: AppTheme.primary,
+                  onSelected: (_) => ref
+                      .read(themeModeProvider.notifier)
+                      .select(option.mode),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Selector de tema: un círculo por paleta.
 class _PalettePicker extends ConsumerWidget {
   const _PalettePicker();
@@ -390,7 +464,7 @@ class _PalettePicker extends ConsumerWidget {
     final current = ref.watch(paletteProvider);
 
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(16),
       child: Wrap(
         spacing: 12,
         runSpacing: 12,
@@ -434,7 +508,7 @@ class _PalettePicker extends ConsumerWidget {
                         palette.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppTheme.textSecondary,
                           fontSize: 12,
                         ),
@@ -472,18 +546,18 @@ class _WaveSettings extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final lock = ref.watch(orientationLockProvider);
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Estilo de ondas',
             style: TextStyle(color: AppTheme.textPrimary, fontSize: 15),
           ),
           const SizedBox(height: 12),
           const WaveStylePicker(),
           const SizedBox(height: 20),
-          const Text(
+          Text(
             'Pantalla completa',
             style: TextStyle(color: AppTheme.textPrimary, fontSize: 15),
           ),

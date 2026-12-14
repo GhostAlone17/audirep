@@ -59,10 +59,10 @@ class _QueueSheetState extends ConsumerState<_QueueSheet> {
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+            padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
             child: Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
                     'En cola',
                     style: TextStyle(
@@ -74,7 +74,7 @@ class _QueueSheetState extends ConsumerState<_QueueSheet> {
                 ),
                 Text(
                   '${songs.length} canciones',
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppTheme.textSecondary,
                     fontSize: 13,
                   ),
@@ -84,7 +84,7 @@ class _QueueSheetState extends ConsumerState<_QueueSheet> {
           ),
           Expanded(
             child: songs.isEmpty
-                ? const Center(
+                ? Center(
                     child: Text(
                       'No hay canciones en cola',
                       style: TextStyle(color: AppTheme.textSecondary),
@@ -94,7 +94,7 @@ class _QueueSheetState extends ConsumerState<_QueueSheet> {
                     controller: _scroll,
                     interactive: true,
                     thickness: 7,
-                    radius: const Radius.circular(4),
+                    radius: Radius.circular(4),
                     minThumbLength: 56,
                     thumbColor: AppTheme.primary.withValues(alpha: 0.8),
                     child: ListView.builder(
@@ -125,7 +125,7 @@ class _QueueSheetState extends ConsumerState<_QueueSheet> {
                           song.artist,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: AppTheme.textSecondary,
                             fontSize: 12,
                           ),

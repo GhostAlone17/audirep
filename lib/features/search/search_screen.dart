@@ -86,7 +86,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           children: [
             // Search bar
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+              padding: EdgeInsets.fromLTRB(20, 16, 20, 0),
               child: Row(
                 children: [
                   // Back
@@ -99,7 +99,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         color: AppTheme.cardDark,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.arrow_back_rounded,
                         color: AppTheme.textPrimary,
                         size: 20,
@@ -118,17 +118,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       child: TextField(
                         controller: _searchController,
                         autofocus: true,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppTheme.textPrimary,
                           fontSize: 15,
                         ),
                         decoration: InputDecoration(
                           hintText: 'Buscar canciones...',
-                          hintStyle: const TextStyle(
+                          hintStyle: TextStyle(
                             color: AppTheme.textSecondary,
                             fontSize: 15,
                           ),
-                          prefixIcon: const Icon(
+                          prefixIcon: Icon(
                             Icons.search_rounded,
                             color: AppTheme.textSecondary,
                             size: 22,
@@ -138,7 +138,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                             children: [
                               if (_searchController.text.isNotEmpty)
                                 IconButton(
-                                  icon: const Icon(
+                                  icon: Icon(
                                     Icons.clear_rounded,
                                     color: AppTheme.textSecondary,
                                     size: 20,
@@ -209,8 +209,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   Widget _buildFiltersPanel() {
     return Container(
-      margin: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-      padding: const EdgeInsets.all(16),
+      margin: EdgeInsets.fromLTRB(20, 12, 20, 0),
+      padding: EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppTheme.cardDark,
         borderRadius: BorderRadius.circular(16),
@@ -219,7 +219,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Search field selector
-          const Text(
+          Text(
             'Buscar en',
             style: TextStyle(
               color: AppTheme.textSecondary,
@@ -239,7 +239,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   _performSearch();
                 },
                 child: Container(
-                  padding: const EdgeInsets.symmetric(
+                  padding: EdgeInsets.symmetric(
                     horizontal: 14,
                     vertical: 8,
                   ),
@@ -263,7 +263,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           const SizedBox(height: 16),
 
           // Duration filter
-          const Text(
+          Text(
             'Duración',
             style: TextStyle(
               color: AppTheme.textSecondary,
@@ -292,7 +292,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   _performSearch();
                 },
                 child: Container(
-                  padding: const EdgeInsets.symmetric(
+                  padding: EdgeInsets.symmetric(
                     horizontal: 14,
                     vertical: 8,
                   ),
@@ -326,7 +326,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     _performSearch();
                   },
                   child: Container(
-                    padding: const EdgeInsets.symmetric(
+                    padding: EdgeInsets.symmetric(
                       horizontal: 14,
                       vertical: 10,
                     ),
@@ -373,12 +373,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               GestureDetector(
                 onTap: _clearFilters,
                 child: Container(
-                  padding: const EdgeInsets.all(10),
+                  padding: EdgeInsets.all(10),
                   decoration: BoxDecoration(
                     color: AppTheme.cardDarkHover,
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.filter_list_off_rounded,
                     color: AppTheme.textSecondary,
                     size: 20,
@@ -399,7 +399,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            padding: const EdgeInsets.all(20),
+            padding: EdgeInsets.all(20),
             decoration: BoxDecoration(
               color: AppTheme.primary.withValues(alpha: 0.1),
               shape: BoxShape.circle,
@@ -411,7 +411,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             ),
           ),
           const SizedBox(height: 20),
-          const Text(
+          Text(
             'Busca tu música',
             style: TextStyle(
               color: AppTheme.textPrimary,
@@ -420,7 +420,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'Por título, artista o álbum',
             style: TextStyle(
               color: AppTheme.textSecondary,
@@ -440,19 +440,19 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            padding: const EdgeInsets.all(20),
+            padding: EdgeInsets.all(20),
             decoration: BoxDecoration(
               color: AppTheme.cardDark,
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.search_off_rounded,
               size: 48,
               color: AppTheme.textSecondary,
             ),
           ),
           const SizedBox(height: 20),
-          const Text(
+          Text(
             'Sin resultados',
             style: TextStyle(
               color: AppTheme.textPrimary,
@@ -461,7 +461,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'Prueba con otros términos\no ajusta los filtros',
             textAlign: TextAlign.center,
             style: TextStyle(
@@ -526,8 +526,8 @@ class _SearchResultTile extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.all(12),
+        margin: EdgeInsets.only(bottom: 8),
+        padding: EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: AppTheme.cardDark,
           borderRadius: BorderRadius.circular(16),
@@ -544,7 +544,7 @@ class _SearchResultTile extends StatelessWidget {
                     song.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppTheme.textPrimary,
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
@@ -555,7 +555,7 @@ class _SearchResultTile extends StatelessWidget {
                     '${song.artist}${song.album != null ? ' • ${song.album}' : ''}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppTheme.textSecondary,
                       fontSize: 12,
                     ),
@@ -565,7 +565,7 @@ class _SearchResultTile extends StatelessWidget {
             ),
             Text(
               _formatDuration(song.durationMs),
-              style: const TextStyle(
+              style: TextStyle(
                 color: AppTheme.textSecondary,
                 fontSize: 12,
               ),

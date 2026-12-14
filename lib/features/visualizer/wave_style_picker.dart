@@ -30,7 +30,7 @@ class WaveStylePicker extends ConsumerWidget {
               },
               child: Container(
                 width: 92,
-                padding: const EdgeInsets.symmetric(vertical: 14),
+                padding: EdgeInsets.symmetric(vertical: 14),
                 decoration: BoxDecoration(
                   color: name == current
                       ? AppTheme.primary.withValues(alpha: 0.25)
@@ -57,7 +57,7 @@ class WaveStylePicker extends ConsumerWidget {
                       name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppTheme.textPrimary,
                         fontSize: 12,
                       ),
@@ -84,12 +84,12 @@ void showWaveStyleSheet(BuildContext context) {
     ),
     builder: (sheet) => SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+        padding: EdgeInsets.fromLTRB(20, 20, 20, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'Estilo de ondas',
               style: TextStyle(
                 color: AppTheme.textPrimary,

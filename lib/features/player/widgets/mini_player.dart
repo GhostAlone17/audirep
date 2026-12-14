@@ -51,7 +51,7 @@ class MiniPlayer extends ConsumerWidget {
                       children: [
                         MarqueeText(
                           song.title,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: AppTheme.textPrimary,
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
@@ -61,7 +61,7 @@ class MiniPlayer extends ConsumerWidget {
                           song.artist,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: AppTheme.textSecondary,
                             fontSize: 12,
                           ),
@@ -72,7 +72,7 @@ class MiniPlayer extends ConsumerWidget {
                   IconButton(
                     tooltip: isPlaying ? 'Pausar' : 'Reproducir',
                     iconSize: 32,
-                    color: Colors.white,
+                    color: AppTheme.textPrimary,
                     icon: Icon(
                       isPlaying
                           ? Icons.pause_rounded
@@ -83,8 +83,8 @@ class MiniPlayer extends ConsumerWidget {
                   IconButton(
                     tooltip: 'Siguiente',
                     iconSize: 28,
-                    color: Colors.white,
-                    disabledColor: Colors.white24,
+                    color: AppTheme.textPrimary,
+                    disabledColor: AppTheme.textPrimary.withValues(alpha: 0.3),
                     icon: const Icon(Icons.skip_next_rounded),
                     onPressed: hasNext ? player.next : null,
                   ),
@@ -117,7 +117,7 @@ class _MiniProgress extends ConsumerWidget {
     return LinearProgressIndicator(
       value: value,
       minHeight: 2,
-      backgroundColor: Colors.white12,
+      backgroundColor: AppTheme.textPrimary.withValues(alpha: 0.15),
       color: AppTheme.primary,
     );
   }

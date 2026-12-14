@@ -18,8 +18,10 @@ import 'package:audi_rep/features/settings/settings_screen.dart';
 import 'package:audi_rep/features/visualizer/live_visualizer.dart';
 import 'package:audi_rep/features/visualizer/styles/bars_style.dart';
 import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
+import 'package:audi_rep/features/visualizer/styles/mirror_style.dart';
 import 'package:audi_rep/features/visualizer/styles/oscilloscope_style.dart';
 import 'package:audi_rep/features/visualizer/styles/radial_style.dart';
+import 'package:audi_rep/features/visualizer/styles/tunnel_style.dart';
 import 'package:audi_rep/features/visualizer/visualizer_settings.dart';
 import 'package:audi_rep/features/visualizer/visualizer_style.dart';
 import 'package:audi_rep/features/visualizer/wave_style_picker.dart';
@@ -53,6 +55,8 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
       RadialStyle(),
       LiquidStyle(),
       OscilloscopeStyle(),
+      MirrorStyle(),
+      TunnelStyle(),
     ])
       s.name: s,
   };
@@ -179,6 +183,7 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
     final style =
         _styles[ref.watch(visualizerStyleProvider)] ?? _styles.values.first;
 
+    // El reproductor se pinta con el mismo modo que el resto de la app.
     return PopScope(
       canPop: !_fullscreen,
       onPopInvokedWithResult: (didPop, _) {
@@ -329,7 +334,11 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
               ),
             ),
           ),
-          ColoredBox(color: Colors.black.withValues(alpha: 0.6)),
+          // Velo sobre la carátula desenfocada: del color del tema, para que
+          // el texto de encima siempre tenga contraste (claro o oscuro).
+          ColoredBox(
+            color: AppTheme.bgDark.withValues(alpha: 0.68),
+          ),
           SafeArea(
             child: _buildStage(
               song,
@@ -358,7 +367,7 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
                           end: Alignment.bottomCenter,
                           colors: [
                             Colors.transparent,
-                            Colors.black.withValues(alpha: 0.6),
+                            AppTheme.bgDark.withValues(alpha: 0.68),
                           ],
                         ),
                       ),
@@ -369,8 +378,8 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
                           children: [
                             MarqueeText(
                               '${song.title} · ${song.artist}',
-                              style: const TextStyle(
-                                color: Colors.white,
+                              style: TextStyle(
+                                color: AppTheme.textPrimary,
                                 fontSize: 14,
                               ),
                             ),
@@ -404,9 +413,9 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
           ),
           const Spacer(),
           if (!_fullscreen)
-            const Text(
+            Text(
               'Reproduciendo',
-              style: TextStyle(color: Colors.white70, fontSize: 14),
+              style: TextStyle(color: AppTheme.textSecondary, fontSize: 14),
             ),
           const Spacer(),
           if (_fullscreen) ...[
@@ -470,8 +479,8 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
                   children: [
                     MarqueeText(
                       song.title,
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: AppTheme.textPrimary,
                         fontSize: 22,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.5,
@@ -483,7 +492,7 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style:
-                          const TextStyle(color: Colors.white70, fontSize: 15),
+                          TextStyle(color: AppTheme.textSecondary, fontSize: 15),
                     ),
                   ],
                 ),
@@ -555,13 +564,13 @@ class _OptionButton extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, color: Colors.white70, size: 24),
+              Icon(icon, color: AppTheme.textSecondary, size: 24),
               const SizedBox(height: 4),
               Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white70, fontSize: 11),
+                style: TextStyle(color: AppTheme.textSecondary, fontSize: 11),
               ),
             ],
           ),
@@ -600,7 +609,7 @@ class _SongActions extends ConsumerWidget {
         IconButton(
           tooltip: isFavorite ? 'Quitar de favoritos' : 'Agregar a favoritos',
           iconSize: 26,
-          color: isFavorite ? Colors.redAccent : Colors.white,
+          color: isFavorite ? Colors.redAccent : AppTheme.textPrimary,
           icon: Icon(
             isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
           ),
@@ -612,7 +621,7 @@ class _SongActions extends ConsumerWidget {
         IconButton(
           tooltip: 'Agregar a playlist',
           iconSize: 26,
-          color: Colors.white,
+          color: AppTheme.textPrimary,
           icon: const Icon(Icons.playlist_add_rounded),
           onPressed: () => showPlaylistPicker(context, song),
         ),
@@ -777,7 +786,7 @@ class _ProgressBarState extends ConsumerState<_ProgressBar> {
             thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
             overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
             activeTrackColor: AppTheme.primary,
-            inactiveTrackColor: Colors.white24,
+            inactiveTrackColor: AppTheme.textPrimary.withValues(alpha: 0.2),
             thumbColor: AppTheme.primary,
             overlayColor: AppTheme.primary.withValues(alpha: 0.2),
           ),
@@ -806,11 +815,11 @@ class _ProgressBarState extends ConsumerState<_ProgressBar> {
             children: [
               Text(
                 _formatDuration(shownPosition),
-                style: const TextStyle(color: Colors.white70, fontSize: 12),
+                style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
               ),
               Text(
                 _formatDuration(duration),
-                style: const TextStyle(color: Colors.white70, fontSize: 12),
+                style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
               ),
             ],
           ),
@@ -843,10 +852,12 @@ class _ControlButton extends StatelessWidget {
     final box = math.max(48.0, size + 16);
     final Color background = active
         ? AppTheme.primary.withValues(alpha: 0.28)
-        : Colors.white.withValues(alpha: enabled ? 0.1 : 0.04);
+        : AppTheme.textPrimary.withValues(alpha: enabled ? 0.1 : 0.04);
     final Color foreground = active
         ? AppTheme.primaryLight
-        : (enabled ? Colors.white : Colors.white30);
+        : (enabled
+            ? AppTheme.textPrimary
+            : AppTheme.textPrimary.withValues(alpha: 0.35));
     return Tooltip(
       message: tooltip,
       child: InkResponse(
