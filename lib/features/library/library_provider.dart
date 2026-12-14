@@ -1,6 +1,8 @@
+import 'package:audi_rep/core/search/song_search.dart';
 import 'package:audi_rep/data/scanner/implementation/audio_scanner_service.dart';
 import 'package:audi_rep/data/scanner/interfaces/song_repository.dart';
 import 'package:audi_rep/domain/entities/song.dart';
+import 'package:audi_rep/features/library/folder_groups.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class LibraryState {
@@ -83,13 +85,18 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
     state = state.copyWith(favorites: favorites);
   }
 
+  /// Busca sobre las canciones que YA están en memoria. Antes cada consulta
+  /// releía toda la base de datos y reconstruía cada `Song` (con su texto
+  /// normalizado): con miles de canciones eso trababa al escribir.
   Future<void> search(String query, {String? field}) async {
     if (query.trim().isEmpty) {
       state = state.copyWith(searchResults: const []);
       return;
     }
-    final results = await _repo.searchSongsFiltered(query: query, field: field);
-    state = state.copyWith(searchResults: results);
+    final pool = await _searchPool();
+    state = state.copyWith(
+      searchResults: searchByRelevance(pool, query, field: field),
+    );
   }
 
   Future<void> searchWithFilters({
@@ -99,14 +106,31 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
     int? minDurationMs,
     int? maxDurationMs,
   }) async {
-    final results = await _repo.searchSongsFiltered(
-      query: query,
-      field: field,
-      favoriteOnly: favoriteOnly,
-      minDurationMs: minDurationMs,
-      maxDurationMs: maxDurationMs,
+    Iterable<Song> pool = await _searchPool();
+    if (favoriteOnly == true) {
+      final favoriteIds = state.favorites.map((s) => s.id).toSet();
+      pool = pool.where((s) => favoriteIds.contains(s.id));
+    }
+    if (minDurationMs != null) {
+      pool = pool.where((s) => s.durationMs >= minDurationMs);
+    }
+    if (maxDurationMs != null) {
+      pool = pool.where((s) => s.durationMs <= maxDurationMs);
+    }
+
+    final filtered = pool.toList();
+    final text = query ?? '';
+    state = state.copyWith(
+      searchResults: text.trim().isEmpty
+          ? filtered
+          : searchByRelevance(filtered, text, field: field),
     );
-    state = state.copyWith(searchResults: results);
+  }
+
+  /// Canciones en memoria; si aún no se cargaron, las lee de la base de datos.
+  Future<List<Song>> _searchPool() async {
+    if (state.songs.isNotEmpty) return state.songs;
+    return _repo.getAllSongs();
   }
 
   Future<void> incrementPlayCount(String songId) async {
@@ -170,6 +194,23 @@ final albumGroupsProvider = Provider<List<MapEntry<String, List<Song>>>>((ref) {
 final artistGroupsProvider =
     Provider<List<MapEntry<String, List<Song>>>>((ref) {
   return _groupSongs(ref.watch(librarySongsProvider), (s) => s.artist);
+});
+
+/// Agregadas recientemente: por fecha en que el archivo llegó al dispositivo
+/// (no la del escaneo), las más nuevas primero.
+const int recentSongsLimit = 100;
+
+final recentSongsProvider = Provider<List<Song>>((ref) {
+  final songs = [...ref.watch(librarySongsProvider)]
+    ..sort((a, b) => b.dateAdded.compareTo(a.dateAdded));
+  return songs.length > recentSongsLimit
+      ? songs.sublist(0, recentSongsLimit)
+      : songs;
+});
+
+/// Carpetas con sus canciones, agrupadas una vez por cambio de biblioteca.
+final folderGroupsProvider = Provider<List<FolderGroup>>((ref) {
+  return groupSongsByFolder(ref.watch(librarySongsProvider));
 });
 
 final searchResultsProvider = Provider<List<Song>>((ref) {

@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'package:audi_rep/core/native/audio_native_bridge.dart';
+import 'package:audi_rep/core/preferences/app_preferences.dart';
 import 'package:audi_rep/domain/entities/song.dart';
+import 'package:audi_rep/features/player/play_queue.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
@@ -16,6 +19,12 @@ class AudioPlayerState {
   /// Hay una canción siguiente en la cola actual.
   final bool hasNext;
 
+  /// Reproducción aleatoria activada.
+  final bool shuffle;
+
+  /// Modo de repetición (desactivado, toda la lista o una canción).
+  final RepeatSetting repeat;
+
   /// Último error de reproducción (archivo faltante, formato no soportado...).
   final String? errorMessage;
 
@@ -25,6 +34,8 @@ class AudioPlayerState {
     this.duration = Duration.zero,
     this.currentSong,
     this.hasNext = false,
+    this.shuffle = false,
+    this.repeat = RepeatSetting.off,
     this.errorMessage,
   });
 
@@ -34,6 +45,8 @@ class AudioPlayerState {
     Duration? duration,
     Song? currentSong,
     bool? hasNext,
+    bool? shuffle,
+    RepeatSetting? repeat,
     String? errorMessage,
     bool clearError = false,
   }) {
@@ -43,6 +56,8 @@ class AudioPlayerState {
       duration: duration ?? this.duration,
       currentSong: currentSong ?? this.currentSong,
       hasNext: hasNext ?? this.hasNext,
+      shuffle: shuffle ?? this.shuffle,
+      repeat: repeat ?? this.repeat,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
@@ -61,8 +76,24 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState> {
   final AudioNativeBridge _native = AudioNativeBridge();
   final List<StreamSubscription<dynamic>> _subs = [];
 
-  List<Song> _queue = const [];
-  int _queueIndex = -1;
+  final PlayQueue _queue = PlayQueue();
+  final AppPreferences? _prefs;
+
+  // Claves de preferencias.
+  static const String _kShuffle = 'playback.shuffle';
+  static const String _kRepeat = 'playback.repeat';
+  static const String _kQueue = 'session.queue';
+  static const String _kState = 'session.state';
+
+  /// Máximo de canciones de la cola que se guardan para la próxima sesión.
+  static const int _persistWindow = 500;
+
+  /// Cada cuánto se guarda la posición mientras suena.
+  static const Duration _savePositionEvery = Duration(seconds: 10);
+
+  DateTime _lastPositionSave = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _completionHandled = false;
+  bool _sessionRestored = false;
 
   /// La posición se emite cada 250 ms como máximo (suficiente para una barra
   /// de progreso y evita reconstruir la UI en cada frame).
@@ -71,7 +102,9 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState> {
   /// Si ya pasaron más de estos segundos, "anterior" reinicia la canción.
   static const Duration _restartThreshold = Duration(seconds: 3);
 
-  AudioPlayerService() : super(const AudioPlayerState());
+  AudioPlayerService({AppPreferences? prefs})
+      : _prefs = prefs,
+        super(const AudioPlayerState());
 
   AudioPlayer get _player => _playerInstance ??= _createPlayer();
 
@@ -85,6 +118,12 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState> {
         .listen((pos) {
       if (mounted && pos != state.position) {
         state = state.copyWith(position: pos);
+        final now = DateTime.now();
+        if (state.isPlaying &&
+            now.difference(_lastPositionSave) >= _savePositionEvery) {
+          _lastPositionSave = now;
+          _savePosition();
+        }
       }
     }));
     _subs.add(p.durationStream.listen((dur) {
@@ -95,7 +134,16 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState> {
       if (ps.playing != state.isPlaying) {
         state = state.copyWith(isPlaying: ps.playing);
       }
-      if (ps.processingState == ProcessingState.completed) _onCompleted();
+      if (ps.processingState == ProcessingState.completed) {
+        // `completed` puede repetirse (p. ej. al pausar al final): se atiende
+        // una sola vez hasta que el estado cambie.
+        if (!_completionHandled) {
+          _completionHandled = true;
+          _onCompleted();
+        }
+      } else {
+        _completionHandled = false;
+      }
     }));
     // Ecualizador y visualizador se enlazan a la sesión de audio en cuanto
     // just_audio la publica (no hay que esperar a que termine la canción).
@@ -116,81 +164,206 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState> {
 
   void _syncQueueFlags() {
     state = state.copyWith(
-      hasNext: _queueIndex >= 0 && _queueIndex + 1 < _queue.length,
+      hasNext: _queue.hasNext,
+      shuffle: _queue.shuffle,
+      repeat: _queue.repeat,
     );
   }
 
-  /// Fin de canción: avanza en la cola, o se detiene al final de la misma.
+  // ─── Modos de reproducción ───
+
+  Future<void> setShuffle(bool value) async {
+    _queue.setShuffle(value);
+    _syncQueueFlags();
+    unawaited(_prefs?.setString(_kShuffle, value ? '1' : '0'));
+  }
+
+  Future<void> toggleShuffle() => setShuffle(!_queue.shuffle);
+
+  /// Alterna: desactivado → toda la lista → una canción → desactivado.
+  Future<void> cycleRepeat() async {
+    _queue.repeat = switch (_queue.repeat) {
+      RepeatSetting.off => RepeatSetting.all,
+      RepeatSetting.all => RepeatSetting.one,
+      RepeatSetting.one => RepeatSetting.off,
+    };
+    _syncQueueFlags();
+    unawaited(_prefs?.setString(_kRepeat, _queue.repeat.name));
+  }
+
+  /// Fin de canción: sigue la cola según el modo, o se detiene al final.
   void _onCompleted() {
-    if (_queueIndex + 1 < _queue.length) {
-      unawaited(next());
-    } else {
+    final next = _queue.onCompleted();
+    if (next == null) {
       unawaited(() async {
         await _player.pause();
         await _player.seek(Duration.zero);
+        if (mounted) {
+          state = state.copyWith(isPlaying: false, position: Duration.zero);
+        }
       }());
+    } else if (identical(next, state.currentSong)) {
+      // Repetir una canción: no hace falta volver a cargar el archivo.
+      unawaited(() async {
+        await _player.seek(Duration.zero);
+        unawaited(_player.play());
+      }());
+    } else {
+      unawaited(_load(next));
     }
   }
 
   /// Reproduce una sola canción (la cola pasa a ser solo esa canción).
   Future<void> play(Song song) async {
-    _queue = [song];
-    _queueIndex = 0;
+    _queue.setSongs([song], 0);
     await _load(song);
   }
 
   /// Reproduce una lista de canciones desde un índice; "siguiente" y
-  /// "anterior" se mueven dentro de esa lista.
+  /// "anterior" se mueven dentro de esa lista (en orden o aleatorio).
   Future<void> playSongFromQueue(List<Song> songs, int index) async {
     if (index < 0 || index >= songs.length) return;
-    _queue = songs;
-    _queueIndex = index;
-    await _load(songs[index]);
+    _queue.setSongs(songs, index);
+    final song = _queue.current;
+    if (song != null) await _load(song);
   }
 
-  /// Carga y reproduce una canción desde un archivo local.
-  Future<void> _load(Song song) async {
+  /// Carga una canción desde un archivo local. Devuelve false si falló.
+  ///
+  /// Con [autoPlay] en false la deja lista y en pausa (restaurar sesión).
+  Future<bool> _load(
+    Song song, {
+    bool autoPlay = true,
+    Duration? startAt,
+  }) async {
     state = state.copyWith(clearError: true);
     try {
       if (!await File(song.data).exists()) {
         throw const FileSystemException('El archivo ya no existe');
       }
-      await _player.setFilePath(song.data);
+      await _player.setFilePath(song.data, initialPosition: startAt);
     } catch (e) {
       debugPrint('No se pudo cargar "${song.title}": $e');
       state = state.copyWith(
         errorMessage: 'No se pudo reproducir "${song.title}"',
       );
-      return;
+      return false;
     }
 
     state = state.copyWith(
       currentSong: song,
-      isPlaying: true,
-      position: Duration.zero,
+      isPlaying: autoPlay,
+      position: startAt ?? Duration.zero,
     );
     _syncQueueFlags();
-    // OJO: el Future de play() solo se completa cuando la reproducción
-    // termina o se pausa. No se espera, o el resto del método tardaría
-    // toda la duración de la canción.
-    unawaited(_player.play());
+    unawaited(_saveQueue());
+    if (autoPlay) {
+      // OJO: el Future de play() solo se completa cuando la reproducción
+      // termina o se pausa. No se espera, o el resto del método tardaría
+      // toda la duración de la canción.
+      unawaited(_player.play());
+    }
+    return true;
   }
 
   /// Canción anterior: si ya avanzó más de 3 s (o es la primera), reinicia.
   Future<void> previous() async {
-    if (_queueIndex <= 0 || state.position > _restartThreshold) {
-      if (state.currentSong != null) await seek(Duration.zero);
+    if (state.currentSong == null) return;
+    if (state.position > _restartThreshold) {
+      await seek(Duration.zero);
       return;
     }
-    _queueIndex--;
-    await _load(_queue[_queueIndex]);
+    final previous = _queue.previous();
+    if (previous == null) {
+      await seek(Duration.zero);
+      return;
+    }
+    await _load(previous);
   }
 
-  /// Canción siguiente en la cola (no hace nada en la última).
+  /// Canción siguiente en la cola (no hace nada en la última sin repetir).
   Future<void> next() async {
-    if (_queueIndex < 0 || _queueIndex + 1 >= _queue.length) return;
-    _queueIndex++;
-    await _load(_queue[_queueIndex]);
+    final next = _queue.next();
+    if (next == null) return;
+    await _load(next);
+  }
+
+  // ─── Última sesión ───
+
+  /// Recuerda la cola (una ventana alrededor de la canción actual).
+  Future<void> _saveQueue() async {
+    final prefs = _prefs;
+    final current = _queue.current;
+    if (prefs == null || current == null) return;
+    final songs = _queue.songs;
+    var start = 0;
+    var end = songs.length;
+    if (songs.length > _persistWindow) {
+      start = (_queue.currentIndex - _persistWindow ~/ 2)
+          .clamp(0, songs.length - _persistWindow)
+          .toInt();
+      end = start + _persistWindow;
+    }
+    await prefs.setString(
+      _kQueue,
+      jsonEncode([for (var i = start; i < end; i++) songs[i].id]),
+    );
+    await prefs.setString(
+      _kState,
+      jsonEncode({'id': current.id, 'ms': 0}),
+    );
+  }
+
+  void _savePosition() {
+    final prefs = _prefs;
+    final song = state.currentSong;
+    if (prefs == null || song == null) return;
+    unawaited(prefs.setString(
+      _kState,
+      jsonEncode({'id': song.id, 'ms': state.position.inMilliseconds}),
+    ));
+  }
+
+  /// Al abrir la app: recupera modos (aleatorio/repetir) y deja lista, en
+  /// pausa, la última canción en el punto donde se quedó.
+  Future<void> restoreLastSession(List<Song> library) async {
+    final prefs = _prefs;
+    if (prefs == null || _sessionRestored || library.isEmpty) return;
+    _sessionRestored = true;
+    try {
+      _queue.setShuffle(await prefs.getString(_kShuffle) == '1');
+      final repeatName = await prefs.getString(_kRepeat);
+      _queue.repeat = RepeatSetting.values.firstWhere(
+        (r) => r.name == repeatName,
+        orElse: () => RepeatSetting.off,
+      );
+      _syncQueueFlags();
+
+      if (state.currentSong != null) return; // ya hay algo sonando
+      final rawQueue = await prefs.getString(_kQueue);
+      final rawState = await prefs.getString(_kState);
+      if (rawQueue == null || rawState == null) return;
+
+      final ids = (jsonDecode(rawQueue) as List).cast<String>();
+      final info = jsonDecode(rawState) as Map<String, dynamic>;
+      final byId = {for (final s in library) s.id: s};
+      final songs = [
+        for (final id in ids)
+          if (byId[id] != null) byId[id]!,
+      ];
+      final index = songs.indexWhere((s) => s.id == info['id']);
+      if (index < 0) return;
+
+      _queue.setSongs(songs, index);
+      final ok = await _load(
+        songs[index],
+        autoPlay: false,
+        startAt: Duration(milliseconds: (info['ms'] as num?)?.toInt() ?? 0),
+      );
+      if (!ok) state = state.copyWith(clearError: true); // sin avisos al abrir
+    } catch (e) {
+      debugPrint('No se pudo restaurar la sesión: $e');
+    }
   }
 
   /// Pausa / reanuda.
@@ -198,6 +371,7 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState> {
     if (state.currentSong == null) return;
     if (_player.playing) {
       await _player.pause();
+      _savePosition();
     } else {
       unawaited(_player.play());
     }
@@ -215,9 +389,9 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState> {
   Future<void> stop() async {
     await _playerInstance?.stop();
     await stopVisualizer();
-    _queue = const [];
-    _queueIndex = -1;
+    _queue.clear();
     state = const AudioPlayerState();
+    _syncQueueFlags();
   }
 
   /// Inicia el visualizador (llamar desde la pantalla de ondas).
@@ -252,5 +426,5 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState> {
 
 final audioPlayerServiceProvider =
     StateNotifierProvider<AudioPlayerService, AudioPlayerState>((ref) {
-  return AudioPlayerService();
+  return AudioPlayerService(prefs: ref.read(appPreferencesProvider));
 });

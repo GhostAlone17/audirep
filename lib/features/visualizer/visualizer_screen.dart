@@ -5,8 +5,11 @@ import 'package:audi_rep/core/permissions/permissions_service.dart';
 import 'package:audi_rep/core/preferences/app_preferences.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/domain/entities/song.dart';
+import 'package:audi_rep/features/library/library_provider.dart';
 import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
 import 'package:audi_rep/features/player/audio_player_service.dart';
+import 'package:audi_rep/features/player/play_queue.dart';
+import 'package:audi_rep/features/playlists/playlist_picker_sheet.dart';
 import 'package:audi_rep/features/visualizer/live_visualizer.dart';
 import 'package:audi_rep/features/visualizer/visualizer_style.dart';
 import 'package:audi_rep/features/visualizer/styles/bars_style.dart';
@@ -337,7 +340,7 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
                           const TextStyle(color: Colors.white, fontSize: 14),
                     ),
                     const SizedBox(height: 8),
-                    _buildMainControls(isPlaying, hasNext),
+                    const _MainControls(),
                     const SizedBox(height: 12),
                   ],
                 ),
@@ -416,26 +419,37 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Song info (static - no rebuild on position change)
-          Text(
-            song.title,
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 22,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.5,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            song.artist,
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Colors.white70, fontSize: 15),
+          // Título, artista y acciones de la canción (favorito / playlist).
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      song.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.5,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      song.artist,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          const TextStyle(color: Colors.white70, fontSize: 15),
+                    ),
+                  ],
+                ),
+              ),
+              _SongActions(song: song),
+            ],
           ),
           const SizedBox(height: 12),
 
@@ -443,59 +457,171 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
           const _ProgressBar(),
           const SizedBox(height: 12),
 
-          _buildMainControls(isPlaying, hasNext),
+          const _MainControls(),
         ],
       ),
     );
   }
 
-  Widget _buildMainControls(bool isPlaying, bool hasNext) {
-    final player = ref.read(audioPlayerServiceProvider.notifier);
+}
+
+/// Mensaje corto al cambiar de modo (aleatorio / repetir).
+void _hint(BuildContext context, String text) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(text),
+        duration: const Duration(milliseconds: 1200),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+}
+
+/// Favorito y "agregar a playlist" de la canción actual.
+class _SongActions extends ConsumerWidget {
+  final Song song;
+  const _SongActions({required this.song});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isFavorite = ref.watch(
+      favoriteIdsProvider.select((ids) => ids.contains(song.id)),
+    );
     return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        _ControlButton(
-          icon: Icons.skip_previous_rounded,
-          tooltip: 'Anterior',
-          onTap: player.previous,
-          size: 36,
+        IconButton(
+          tooltip: isFavorite ? 'Quitar de favoritos' : 'Agregar a favoritos',
+          iconSize: 26,
+          color: isFavorite ? Colors.redAccent : Colors.white,
+          icon: Icon(
+            isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+          ),
+          onPressed: () {
+            HapticFeedback.lightImpact();
+            ref.read(libraryProvider.notifier).toggleFavorite(song.id);
+          },
         ),
-        const SizedBox(width: 32),
-        Tooltip(
-          message: isPlaying ? 'Pausar' : 'Reproducir',
-          child: GestureDetector(
-            onTap: player.toggle,
-            child: Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(
-                color: AppTheme.primary,
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: AppTheme.primary.withValues(alpha: 0.4),
-                    blurRadius: 20,
-                    spreadRadius: 2,
-                  ),
-                ],
-              ),
-              child: Icon(
-                isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                color: Colors.white,
-                size: 36,
+        IconButton(
+          tooltip: 'Agregar a playlist',
+          iconSize: 26,
+          color: Colors.white,
+          icon: const Icon(Icons.playlist_add_rounded),
+          onPressed: () => showPlaylistPicker(context, song),
+        ),
+      ],
+    );
+  }
+}
+
+/// Aleatorio · anterior · play/pausa · siguiente · repetir.
+class _MainControls extends ConsumerWidget {
+  const _MainControls();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final player = ref.read(audioPlayerServiceProvider.notifier);
+    final isPlaying = ref.watch(
+      audioPlayerServiceProvider.select((s) => s.isPlaying),
+    );
+    final hasNext = ref.watch(
+      audioPlayerServiceProvider.select((s) => s.hasNext),
+    );
+    final shuffle = ref.watch(
+      audioPlayerServiceProvider.select((s) => s.shuffle),
+    );
+    final repeat = ref.watch(
+      audioPlayerServiceProvider.select((s) => s.repeat),
+    );
+
+    final repeatTooltip = switch (repeat) {
+      RepeatSetting.off => 'Repetir: desactivado',
+      RepeatSetting.all => 'Repetir: toda la lista',
+      RepeatSetting.one => 'Repetir: una canción',
+    };
+
+    // FittedBox: en pantallas muy estrechas la fila se encoge en vez de
+    // desbordarse.
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          _ControlButton(
+            icon: Icons.shuffle_rounded,
+            tooltip: shuffle ? 'Aleatorio: activado' : 'Aleatorio: desactivado',
+            active: shuffle,
+            onTap: () {
+              player.toggleShuffle();
+              _hint(context, shuffle ? 'Orden normal' : 'Aleatorio activado');
+            },
+            size: 24,
+          ),
+          const SizedBox(width: 12),
+          _ControlButton(
+            icon: Icons.skip_previous_rounded,
+            tooltip: 'Anterior',
+            onTap: player.previous,
+            size: 36,
+          ),
+          const SizedBox(width: 12),
+          Tooltip(
+            message: isPlaying ? 'Pausar' : 'Reproducir',
+            child: GestureDetector(
+              onTap: player.toggle,
+              child: Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: AppTheme.primary,
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppTheme.primary.withValues(alpha: 0.4),
+                      blurRadius: 20,
+                      spreadRadius: 2,
+                    ),
+                  ],
+                ),
+                child: Icon(
+                  isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                  color: Colors.white,
+                  size: 36,
+                ),
               ),
             ),
           ),
-        ),
-        const SizedBox(width: 32),
-        _ControlButton(
-          icon: Icons.skip_next_rounded,
-          tooltip: 'Siguiente',
-          // Deshabilitado en la última canción de la cola.
-          onTap: hasNext ? player.next : null,
-          size: 36,
-        ),
-      ],
+          const SizedBox(width: 12),
+          _ControlButton(
+            icon: Icons.skip_next_rounded,
+            tooltip: 'Siguiente',
+            // Deshabilitado en la última canción de la cola.
+            onTap: hasNext ? player.next : null,
+            size: 36,
+          ),
+          const SizedBox(width: 12),
+          _ControlButton(
+            icon: repeat == RepeatSetting.one
+                ? Icons.repeat_one_rounded
+                : Icons.repeat_rounded,
+            tooltip: repeatTooltip,
+            active: repeat != RepeatSetting.off,
+            onTap: () {
+              player.cycleRepeat();
+              _hint(
+                context,
+                switch (repeat) {
+                  RepeatSetting.off => 'Repetir toda la lista',
+                  RepeatSetting.all => 'Repetir una canción',
+                  RepeatSetting.one => 'Repetición desactivada',
+                },
+              );
+            },
+            size: 24,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -589,40 +715,42 @@ class _ProgressBarState extends ConsumerState<_ProgressBar> {
 }
 
 /// Botón de control redondo (mínimo 48x48). Con [onTap] nulo se ve apagado
-/// y no responde.
+/// y no responde; con [active] se resalta (aleatorio / repetir activados).
 class _ControlButton extends StatelessWidget {
   final IconData icon;
   final String tooltip;
   final VoidCallback? onTap;
   final double size;
+  final bool active;
 
   const _ControlButton({
     required this.icon,
     required this.tooltip,
     required this.onTap,
     this.size = 32,
+    this.active = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final enabled = onTap != null;
+    final box = math.max(48.0, size + 16);
+    final Color background = active
+        ? AppTheme.primary.withValues(alpha: 0.28)
+        : Colors.white.withValues(alpha: enabled ? 0.1 : 0.04);
+    final Color foreground = active
+        ? AppTheme.primaryLight
+        : (enabled ? Colors.white : Colors.white30);
     return Tooltip(
       message: tooltip,
       child: InkResponse(
         onTap: onTap,
-        radius: math.max(48, size + 16) / 2,
+        radius: box / 2,
         child: Container(
-          width: math.max(48, size + 16),
-          height: math.max(48, size + 16),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: enabled ? 0.1 : 0.04),
-            shape: BoxShape.circle,
-          ),
-          child: Icon(
-            icon,
-            color: enabled ? Colors.white : Colors.white30,
-            size: size,
-          ),
+          width: box,
+          height: box,
+          decoration: BoxDecoration(color: background, shape: BoxShape.circle),
+          child: Icon(icon, color: foreground, size: size),
         ),
       ),
     );

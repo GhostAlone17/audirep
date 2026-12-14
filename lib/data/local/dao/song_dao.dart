@@ -305,7 +305,25 @@ class SongDao extends DatabaseAccessor<AppDatabase> with _$SongDaoMixin {
     if (playlistSongRows.isEmpty) return [];
 
     final audioIds = playlistSongRows.map((e) => e.audioId).toList();
-    return (select(audioTracks)..where((t) => t.audioId.isIn(audioIds))).get();
+
+    // `isIn` devuelve las filas en el orden de la tabla, no en el de la
+    // playlist: se reordenan según `position`. Se consulta por bloques por
+    // el límite de variables de SQLite.
+    final byId = <String, AudioTrack>{};
+    const chunk = 500;
+    for (var i = 0; i < audioIds.length; i += chunk) {
+      final end = (i + chunk < audioIds.length) ? i + chunk : audioIds.length;
+      final part = audioIds.sublist(i, end);
+      final rows =
+          await (select(audioTracks)..where((t) => t.audioId.isIn(part))).get();
+      for (final row in rows) {
+        byId[row.audioId] = row;
+      }
+    }
+    return [
+      for (final id in audioIds)
+        if (byId[id] != null) byId[id]!,
+    ];
   }
 
   Future<int> getPlaylistSongCount(int playlistId) async {

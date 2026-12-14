@@ -1,10 +1,9 @@
 import 'package:audi_rep/core/theme/app_theme.dart';
-import 'package:audi_rep/data/scanner/implementation/audio_scanner_service.dart';
-import 'package:audi_rep/data/scanner/interfaces/song_repository.dart';
 import 'package:audi_rep/domain/entities/song.dart';
 import 'package:audi_rep/features/library/library_provider.dart';
 import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
 import 'package:audi_rep/features/player/audio_player_service.dart';
+import 'package:audi_rep/features/playlists/playlist_picker_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -45,10 +44,6 @@ class SongDetailSheet extends ConsumerStatefulWidget {
 }
 
 class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
-  bool _showPlaylistPicker = false;
-  List<PlaylistInfo> _playlists = [];
-  bool _loadingPlaylists = false;
-
   String _formatDuration(int ms) {
     final duration = Duration(milliseconds: ms);
     final minutes = duration.inMinutes;
@@ -63,18 +58,6 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
     if (diff.inDays == 1) return 'Ayer';
     if (diff.inDays < 7) return 'Hace ${diff.inDays} días';
     return '${date.day}/${date.month}/${date.year}';
-  }
-
-  Future<void> _loadPlaylists() async {
-    setState(() => _loadingPlaylists = true);
-    final repo = ref.read(songRepositoryProvider);
-    final playlists = await repo.getAllPlaylists();
-    if (mounted) {
-      setState(() {
-        _playlists = playlists;
-        _loadingPlaylists = false;
-      });
-    }
   }
 
   @override
@@ -209,12 +192,7 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
                     icon: Icons.playlist_add_rounded,
                     label: 'Playlist',
                     color: AppTheme.primary,
-                    onTap: () {
-                      setState(() => _showPlaylistPicker = !_showPlaylistPicker);
-                      if (_showPlaylistPicker && _playlists.isEmpty) {
-                        _loadPlaylists();
-                      }
-                    },
+                    onTap: () => showPlaylistPicker(context, song),
                   ),
                   // Share (copy path)
                   _ActionButton(
@@ -238,9 +216,6 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
                 ],
               ),
               const SizedBox(height: 24),
-
-              // Playlist picker
-              if (_showPlaylistPicker) _buildPlaylistPicker(song),
 
               // Song details
               const Text(
@@ -279,104 +254,6 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
           ),
         );
       },
-    );
-  }
-
-  Widget _buildPlaylistPicker(Song song) {
-    if (_loadingPlaylists) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 20),
-        child: Center(
-          child: CircularProgressIndicator(color: AppTheme.primary),
-        ),
-      );
-    }
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 24),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppTheme.cardDark,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Agregar a playlist',
-            style: TextStyle(
-              color: AppTheme.textPrimary,
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (_playlists.isEmpty)
-            const Text(
-              'No tienes playlists aún.\nCrea una desde la pestaña de playlists.',
-              style: TextStyle(
-                color: AppTheme.textSecondary,
-                fontSize: 13,
-                height: 1.5,
-              ),
-            )
-          else
-            ..._playlists.map((playlist) => ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: AppTheme.primary.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(
-                      Icons.queue_music_rounded,
-                      color: AppTheme.primary,
-                      size: 20,
-                    ),
-                  ),
-                  title: Text(
-                    playlist.name,
-                    style: const TextStyle(
-                      color: AppTheme.textPrimary,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  subtitle: Text(
-                    '${playlist.songCount} canciones',
-                    style: const TextStyle(
-                      color: AppTheme.textSecondary,
-                      fontSize: 12,
-                    ),
-                  ),
-                  trailing: const Icon(
-                    Icons.add_circle_outline_rounded,
-                    color: AppTheme.primary,
-                    size: 22,
-                  ),
-                  onTap: () async {
-                    final repo = ref.read(songRepositoryProvider);
-                    await repo.addSongToPlaylist(playlist.id, song.id);
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                              'Agregada a "${playlist.name}"'),
-                          backgroundColor: AppTheme.cardDark,
-                          behavior: SnackBarBehavior.floating,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                      );
-                      setState(() => _showPlaylistPicker = false);
-                    }
-                  },
-                )),
-        ],
-      ),
     );
   }
 }

@@ -4,6 +4,7 @@ import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/domain/entities/song.dart';
 import 'package:audi_rep/features/equalizer/equalizer_screen.dart';
 import 'package:audi_rep/features/favorites/favorites_screen.dart';
+import 'package:audi_rep/features/library/folder_songs_screen.dart';
 import 'package:audi_rep/features/library/library_provider.dart';
 import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
 import 'package:audi_rep/features/library/widgets/song_detail_sheet.dart';
@@ -51,7 +52,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 5, vsync: this);
+    _tabController = TabController(length: 7, vsync: this);
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _restoreViewPreferences();
@@ -89,6 +90,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
 
       final notifier = ref.read(libraryProvider.notifier);
       await notifier.loadFromDatabase(); // lista guardada: instantánea
+      if (mounted) {
+        // Deja lista, en pausa, la última canción donde se quedó.
+        await ref
+            .read(audioPlayerServiceProvider.notifier)
+            .restoreLastSession(ref.read(libraryProvider).songs);
+      }
       if (mounted) await notifier.rescanDevice(); // sincroniza cambios
     } finally {
       _scanInProgress = false;
@@ -260,8 +267,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
         unselectedLabelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
         tabs: const [
           Tab(text: 'Canciones'),
+          Tab(text: 'Recientes'),
           Tab(text: 'Álbumes'),
           Tab(text: 'Artistas'),
+          Tab(text: 'Carpetas'),
           Tab(text: 'Favoritos'),
           Tab(text: 'Playlists'),
         ],
@@ -287,8 +296,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       controller: _tabController,
       children: [
         _SongsTab(songs: _sortSongs(songs), isGridView: _isGridView, sortOrder: _sortOrder),
+        const _RecentTab(),
         _AlbumsTab(songs: songs),
         _ArtistsTab(songs: songs),
+        const _FoldersTab(),
         _FavoritesTab(favorites: favorites),
         _PlaylistsTab(),
       ],
@@ -1163,6 +1174,108 @@ class _ArtistsTab extends ConsumerWidget {
                   Icons.play_circle_fill_rounded,
                   color: AppTheme.primary,
                   size: 32,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+// ──────────────────────────── Recent Tab ───────────────────────────
+
+/// Agregadas recientemente (las más nuevas primero).
+class _RecentTab extends ConsumerWidget {
+  const _RecentTab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final recent = ref.watch(recentSongsProvider);
+    if (recent.isEmpty) return const SizedBox.shrink();
+    return _SongsTab(
+      songs: recent,
+      isGridView: false,
+      sortOrder: SortOrder.dateNewest,
+    );
+  }
+}
+
+// ──────────────────────────── Folders Tab ──────────────────────────
+
+class _FoldersTab extends ConsumerWidget {
+  const _FoldersTab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final folders = ref.watch(folderGroupsProvider);
+    if (folders.isEmpty) return const SizedBox.shrink();
+
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 80),
+      itemCount: folders.length,
+      itemBuilder: (context, index) {
+        final folder = folders[index];
+        return GestureDetector(
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => FolderSongsScreen(folder: folder),
+            ),
+          ),
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppTheme.cardDark,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: AppTheme.primary.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: const Icon(
+                    Icons.folder_rounded,
+                    color: AppTheme.primary,
+                    size: 28,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        folder.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppTheme.textPrimary,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${folder.songs.length} canciones · ${folder.displayPath}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppTheme.textSecondary,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppTheme.textSecondary,
                 ),
               ],
             ),
