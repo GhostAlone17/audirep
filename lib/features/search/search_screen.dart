@@ -403,7 +403,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               color: AppTheme.primary.withValues(alpha: 0.1),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.search_rounded,
               size: 48,
               color: AppTheme.primary,
@@ -567,7 +567,7 @@ class _SearchResultTile extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            const Icon(
+            Icon(
               Icons.play_circle_fill_rounded,
               color: AppTheme.primary,
               size: 28,

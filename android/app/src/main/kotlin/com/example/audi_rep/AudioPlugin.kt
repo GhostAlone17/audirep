@@ -44,6 +44,13 @@ class AudioPlugin(
     private var audioSessionId: Int = 0
     private var noisyReceiver: BroadcastReceiver? = null
 
+    // Ajustes elegidos; se conservan aunque los efectos se vuelvan a crear.
+    private var eqEnabled = true
+    private var eqFrequencies: List<Int> = emptyList()
+    private var eqLevels: List<Int> = emptyList()
+    private var bassStrength = 0
+    private var surroundStrength = 0
+
     init {
         methodChannel.setMethodCallHandler { call, result ->
             when (call.method) {
@@ -67,33 +74,13 @@ class AudioPlugin(
                     initEqualizerEffect()
                     result.success(null)
                 }
-                "getEqualizerBandCount" -> {
-                    result.success(equalizer?.numberOfBands ?: 0)
-                }
-                "getEqualizerBandRange" -> {
-                    val range = equalizer?.bandLevelRange
-                    result.success(
-                        range?.let { listOf(it.first().toInt(), it.last().toInt()) })
-                }
-                "setEqualizerBand" -> {
-                    val band = (call.argument<Int>("band") ?: 0).toShort()
-                    val level = (call.argument<Int>("level") ?: 0).toShort()
-                    equalizer?.setBandLevel(band, level)
-                    result.success(null)
-                }
-                "setBassBoostEnabled" -> {
-                    val enabled = call.argument<Boolean>("enabled") ?: false
-                    bassBoost?.enabled = enabled
-                    result.success(null)
-                }
-                "setBassBoostStrength" -> {
-                    val strength = (call.argument<Int>("strength") ?: 0).toShort()
-                    bassBoost?.setStrength(strength)
-                    result.success(null)
-                }
-                "setVirtualizerEnabled" -> {
-                    val enabled = call.argument<Boolean>("enabled") ?: false
-                    virtualizer?.enabled = enabled
+                "setEffects" -> {
+                    eqEnabled = call.argument<Boolean>("enabled") ?: true
+                    eqFrequencies = call.argument<List<Int>>("frequencies") ?: emptyList()
+                    eqLevels = call.argument<List<Int>>("levels") ?: emptyList()
+                    bassStrength = call.argument<Int>("bass") ?: 0
+                    surroundStrength = call.argument<Int>("surround") ?: 0
+                    applyEffects()
                     result.success(null)
                 }
                 "startVisualizer" -> {
@@ -162,6 +149,50 @@ class AudioPlugin(
         initEqualizerEffect()
         initBassBoost()
         initVirtualizer()
+        applyEffects()
+    }
+
+    // Cada efecto por separado: si el teléfono no soporta uno, los demás siguen.
+    private fun applyEffects() {
+        try {
+            equalizer?.let { eq ->
+                if (eqLevels.isNotEmpty() && eqLevels.size == eqFrequencies.size) {
+                    val range = eq.bandLevelRange
+                    for (band in 0 until eq.numberOfBands) {
+                        val hz = eq.getCenterFreq(band.toShort()) / 1000.0
+                        val level = levelAt(hz)
+                            .coerceIn(range[0].toInt(), range[1].toInt())
+                        eq.setBandLevel(band.toShort(), level.toShort())
+                    }
+                }
+                eq.enabled = eqEnabled
+            }
+        } catch (e: Exception) {}
+        try {
+            bassBoost?.let {
+                if (bassStrength > 0) it.setStrength(bassStrength.toShort())
+                it.enabled = eqEnabled && bassStrength > 0
+            }
+        } catch (e: Exception) {}
+        try {
+            virtualizer?.let {
+                if (surroundStrength > 0) it.setStrength(surroundStrength.toShort())
+                it.enabled = eqEnabled && surroundStrength > 0
+            }
+        } catch (e: Exception) {}
+    }
+
+    /** Nivel de la curva en [hz], interpolando en escala logarítmica. */
+    private fun levelAt(hz: Double): Int {
+        if (hz <= eqFrequencies.first()) return eqLevels.first()
+        for (i in 1 until eqFrequencies.size) {
+            if (hz <= eqFrequencies[i]) {
+                val low = eqFrequencies[i - 1].toDouble()
+                val t = log10(hz / low) / log10(eqFrequencies[i] / low)
+                return (eqLevels[i - 1] + t * (eqLevels[i] - eqLevels[i - 1])).toInt()
+            }
+        }
+        return eqLevels.last()
     }
 
     // Algunos dispositivos no soportan ciertos efectos y lanzan excepciones
@@ -169,7 +200,8 @@ class AudioPlugin(
     private fun initEqualizerEffect() {
         if (equalizer != null || audioSessionId == 0) return
         try {
-            equalizer = Equalizer(0, audioSessionId).also { it.enabled = true }
+            equalizer = Equalizer(0, audioSessionId)
+            applyEffects()
         } catch (e: Exception) {
             equalizer = null
         }

@@ -225,7 +225,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
           const SizedBox(width: 2),
           // Scan indicator / refresh
           if (isScanning)
-            const SizedBox(
+            SizedBox(
               width: 40,
               height: 40,
               child: Padding(
@@ -430,7 +430,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const SizedBox(
+          SizedBox(
             width: 48,
             height: 48,
             child: CircularProgressIndicator(
@@ -525,7 +525,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
                 color: AppTheme.primary.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.library_music_rounded,
                 size: 56,
                 color: AppTheme.primary,
@@ -576,7 +576,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
                 color: AppTheme.primary.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.lock_outline_rounded,
                 size: 56,
                 color: AppTheme.primary,
@@ -653,7 +653,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
         NavigationBar(
           selectedIndex: 0,
           height: 64,
-          backgroundColor: const Color(0xFF0F0F1A),
+          backgroundColor: AppTheme.navDark,
           surfaceTintColor: Colors.transparent,
           indicatorColor: AppTheme.primary.withValues(alpha: 0.2),
           labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
@@ -1080,7 +1080,7 @@ class _AlbumsTab extends ConsumerWidget {
                     ],
                   ),
                 ),
-                const Icon(
+                Icon(
                   Icons.play_circle_fill_rounded,
                   color: AppTheme.primary,
                   size: 32,
@@ -1137,7 +1137,7 @@ class _ArtistsTab extends ConsumerWidget {
                   width: 52,
                   height: 52,
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
+                    gradient: LinearGradient(
                       colors: [AppTheme.primary, AppTheme.primaryLight],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
@@ -1176,7 +1176,7 @@ class _ArtistsTab extends ConsumerWidget {
                     ],
                   ),
                 ),
-                const Icon(
+                Icon(
                   Icons.play_circle_fill_rounded,
                   color: AppTheme.primary,
                   size: 32,
@@ -1245,7 +1245,7 @@ class _FoldersTab extends ConsumerWidget {
                     color: AppTheme.primary.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(16),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.folder_rounded,
                     color: AppTheme.primary,
                     size: 28,
@@ -1379,7 +1379,7 @@ class _PlaylistsTab extends ConsumerWidget {
               color: AppTheme.primary.withValues(alpha: 0.1),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.queue_music_rounded,
               size: 48,
               color: AppTheme.primary,

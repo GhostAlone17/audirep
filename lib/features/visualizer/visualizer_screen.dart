@@ -14,7 +14,7 @@ import 'package:audi_rep/features/visualizer/live_visualizer.dart';
 import 'package:audi_rep/features/visualizer/visualizer_style.dart';
 import 'package:audi_rep/features/visualizer/styles/bars_style.dart';
 import 'package:audi_rep/features/visualizer/styles/radial_style.dart';
-import 'package:audi_rep/features/visualizer/styles/particles_style.dart';
+import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
 import 'package:audi_rep/features/visualizer/styles/oscilloscope_style.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -62,11 +62,11 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
   bool _showControls = true;
   Timer? _hideTimer;
 
-  // Cache styles so they persist across rebuilds (particles keep state).
+  // Cache styles so they persist across rebuilds (el líquido conserva su movimiento).
   late final List<VisualizerStyle> _styles = [
     BarsStyle(),
     RadialStyle(),
-    ParticlesStyle(),
+    LiquidStyle(),
     OscilloscopeStyle(),
   ];
 
@@ -111,7 +111,9 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
     final lock = await prefs.getString(_orientationKey);
     if (!mounted) return;
     setState(() {
-      final index = _styles.indexWhere((s) => s.name == style);
+      // "Partículas" se sustituyó por "Líquido".
+      final wanted = style == 'Partículas' ? 'Líquido' : style;
+      final index = _styles.indexWhere((s) => s.name == wanted);
       if (index >= 0) _styleIndex = index;
       _lock = OrientationLock.values.asNameMap()[lock] ?? OrientationLock.auto;
     });

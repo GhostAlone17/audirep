@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:audi_rep/app.dart';
 import 'package:audi_rep/core/preferences/app_preferences.dart';
+import 'package:audi_rep/core/providers/theme_provider.dart';
+import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/features/player/audio_handler.dart';
 import 'package:audi_rep/features/player/audio_player_service.dart';
 import 'package:flutter/material.dart';
@@ -23,6 +25,10 @@ void main() {
     final prefs = AppPreferences();
     final keepPlaying =
         await prefs.getString(AudioPlayerService.keepPlayingPrefKey) == '1';
+
+    // Antes de pintar, para que no parpadee el color por defecto.
+    AppTheme.palette =
+        AppPalette.byId(await prefs.getString(PaletteNotifier.prefKey));
 
     runApp(
       ProviderScope(

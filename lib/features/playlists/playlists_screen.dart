@@ -100,7 +100,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
             // Lista
             Expanded(
               child: _loading
-                  ? const Center(
+                  ? Center(
                       child: CircularProgressIndicator(
                         color: AppTheme.primary,
                       ),
@@ -128,7 +128,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
                 color: AppTheme.primary.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.playlist_play_rounded,
                 size: 56,
                 color: AppTheme.primary,
@@ -418,7 +418,7 @@ class _PlaylistTile extends StatelessWidget {
               width: 52,
               height: 52,
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
+                gradient: LinearGradient(
                   colors: [AppTheme.primary, AppTheme.primaryLight],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
@@ -641,7 +641,7 @@ class _PlaylistDetailScreenState extends ConsumerState<_PlaylistDetailScreen> {
             // Songs
             Expanded(
               child: _loading
-                  ? const Center(
+                  ? Center(
                       child: CircularProgressIndicator(
                         color: AppTheme.primary,
                       ),

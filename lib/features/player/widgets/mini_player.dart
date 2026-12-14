@@ -28,7 +28,7 @@ class MiniPlayer extends ConsumerWidget {
     final player = ref.read(audioPlayerServiceProvider.notifier);
 
     return Material(
-      color: const Color(0xFF0F0F1A),
+      color: AppTheme.navDark,
       child: InkWell(
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(builder: (_) => VisualizerScreen(song: song)),

@@ -151,7 +151,7 @@ class _PlaylistPickerSheetState extends ConsumerState<_PlaylistPickerSheet> {
             ),
             Flexible(
               child: _loading
-                  ? const Padding(
+                  ? Padding(
                       padding: EdgeInsets.all(24),
                       child: Center(
                         child: CircularProgressIndicator(
@@ -175,7 +175,7 @@ class _PlaylistPickerSheetState extends ConsumerState<_PlaylistPickerSheet> {
                               color: AppTheme.primary.withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.queue_music_rounded,
                               color: AppTheme.primary,
                             ),

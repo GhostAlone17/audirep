@@ -75,7 +75,7 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
       maxChildSize: 0.9,
       builder: (context, scrollController) {
         return Container(
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             color: AppTheme.surfaceDark,
             borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
           ),

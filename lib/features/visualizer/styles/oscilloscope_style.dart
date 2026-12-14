@@ -1,3 +1,4 @@
+import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/features/visualizer/visualizer_style.dart';
 import 'package:flutter/material.dart';
 
@@ -7,11 +8,12 @@ class OscilloscopeStyle extends VisualizerStyle {
   @override
   String get name => 'Osciloscopio';
 
-  final Color color;
+  /// Si es null se usa el color del tema.
+  final Color? color;
   final double strokeWidth;
 
   OscilloscopeStyle({
-    this.color = const Color(0xFF6C5CE7),
+    this.color,
     this.strokeWidth = 2.5,
   });
 
@@ -20,7 +22,7 @@ class OscilloscopeStyle extends VisualizerStyle {
     if (data.length < 2) return;
 
     final paint = Paint()
-      ..color = color
+      ..color = color ?? AppTheme.primary
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round;

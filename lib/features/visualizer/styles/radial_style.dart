@@ -1,3 +1,4 @@
+import 'package:audi_rep/core/theme/app_theme.dart';
 import 'dart:math';
 
 import 'package:audi_rep/features/visualizer/visualizer_style.dart';
@@ -11,9 +12,10 @@ class RadialStyle extends VisualizerStyle {
   /// Radio interior como fracción del lado menor del área.
   static const double innerFactor = 0.31;
 
-  final Color color;
+  /// Si es null se usa el color del tema.
+  final Color? color;
 
-  RadialStyle({this.color = const Color(0xFF6C5CE7)});
+  RadialStyle({this.color});
 
   @override
   void paint(Canvas canvas, Size size, List<double> data) {
@@ -27,7 +29,7 @@ class RadialStyle extends VisualizerStyle {
     final total = data.length * 2;
 
     final paint = Paint()
-      ..color = color
+      ..color = color ?? AppTheme.primary
       ..strokeCap = StrokeCap.round
       ..strokeWidth = max(2.0, inner * 2 * pi / total * 0.5);
 

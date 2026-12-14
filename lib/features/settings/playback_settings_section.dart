@@ -68,7 +68,7 @@ class PlaybackSettingsSection extends ConsumerWidget {
                   ),
                   Text(
                     '${config.crossfadeDuration.inSeconds}s',
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppTheme.primary,
                       fontSize: 14,
                       fontWeight: FontWeight.w600,

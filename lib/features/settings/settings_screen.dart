@@ -1,3 +1,4 @@
+import 'package:audi_rep/core/providers/theme_provider.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/features/settings/playback_settings_section.dart';
 import 'package:audi_rep/features/settings/sleep_timer_service.dart';
@@ -58,22 +59,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             // ── Apariencia ──
             _SectionTitle('Apariencia'),
             const SizedBox(height: 12),
-            _SettingsCard(
-              child: Column(
-                children: [
-                  _SettingsTile(
-                    icon: Icons.dark_mode_rounded,
-                    iconColor: AppTheme.primary,
-                    title: 'Tema oscuro',
-                    subtitle: 'AudiRep usa siempre la interfaz oscura',
-                    trailing: const Icon(
-                      Icons.check_circle_rounded,
-                      color: AppTheme.primary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            const _SettingsCard(child: _PalettePicker()),
             const SizedBox(height: 24),
 
             // ── Reproducción ──
@@ -173,7 +159,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Entendido',
+            child: Text('Entendido',
                 style: TextStyle(color: AppTheme.primary)),
           ),
         ],
@@ -409,6 +395,75 @@ class _SleepTimerSheetState extends ConsumerState<_SleepTimerSheet> {
               ),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Selector de tema: un círculo por paleta.
+class _PalettePicker extends ConsumerWidget {
+  const _PalettePicker();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = ref.watch(paletteProvider);
+
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 12,
+        children: [
+          for (final palette in AppPalette.all)
+            Semantics(
+              button: true,
+              selected: palette.id == current.id,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () =>
+                    ref.read(paletteProvider.notifier).select(palette),
+                child: SizedBox(
+                  width: 72,
+                  child: Column(
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [palette.primary, palette.accent],
+                          ),
+                          border: Border.all(
+                            color: palette.id == current.id
+                                ? Colors.white
+                                : Colors.transparent,
+                            width: 3,
+                          ),
+                        ),
+                        child: palette.id == current.id
+                            ? const Icon(Icons.check_rounded,
+                                color: Colors.white)
+                            : null,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        palette.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppTheme.textSecondary,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );

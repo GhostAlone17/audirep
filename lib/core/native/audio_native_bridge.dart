@@ -13,7 +13,7 @@ class _AudioChannels {
 ///
 /// Expone:
 /// - [setAudioSessionId]: vincula ecualizador y visualizador a la sesión de `just_audio`.
-/// - [initEqualizer], [setEqualizerBand], [setBassBoost*], [setVirtualizerEnabled]: ecualizador.
+/// - [initEqualizer], [setAudioEffects]: ecualizador, graves y envolvente.
 /// - [startVisualizer] / [stopVisualizer]: captura de datos FFT vía `EventChannel`.
 /// - [visualizerStream]: stream de 32 valores normalizados (0.0 - 1.0) para `CustomPainter`.
 class AudioNativeBridge {
@@ -60,52 +60,25 @@ class AudioNativeBridge {
     await _methodChannel.invokeMethod('initEqualizer');
   }
 
-  /// Número de bandas disponibles del ecualizador.
-  Future<int> getEqualizerBandCount() async {
-    final result = await _methodChannel.invokeMethod<int>(
-      'getEqualizerBandCount',
-    );
-    return result ?? 0;
-  }
-
-  /// Rango [mínimo, máximo] de niveles para cada banda (milibelios).
-  Future<List<int>> getEqualizerBandRange() async {
-    final result = await _methodChannel.invokeMethod<List<int>>(
-      'getEqualizerBandRange',
-    );
-    return result ?? [0, 1000];
-  }
-
-  /// Establece el nivel de una banda del ecualizador.
-  Future<void> setEqualizerBand(int band, int level) async {
-    await _methodChannel.invokeMethod(
-      'setEqualizerBand',
-      {'band': band, 'level': level},
-    );
-  }
-
-  /// Habilita/deshabilita BassBoost.
-  Future<void> setBassBoostEnabled(bool enabled) async {
-    await _methodChannel.invokeMethod(
-      'setBassBoostEnabled',
-      {'enabled': enabled},
-    );
-  }
-
-  /// Fuerza de BassBoost (0 - 1000).
-  Future<void> setBassBoostStrength(int strength) async {
-    await _methodChannel.invokeMethod(
-      'setBassBoostStrength',
-      {'strength': strength},
-    );
-  }
-
-  /// Habilita/deshabilita Virtualizer (audio espacial).
-  Future<void> setVirtualizerEnabled(bool enabled) async {
-    await _methodChannel.invokeMethod(
-      'setVirtualizerEnabled',
-      {'enabled': enabled},
-    );
+  /// Ajustes de sonido. El lado nativo los recuerda y los vuelve a aplicar en
+  /// cada sesión de audio nueva, y reparte la curva entre las bandas que tenga
+  /// el teléfono.
+  ///
+  /// [levels] va en milibelios; [bass] y [surround] de 0 a 1000.
+  Future<void> setAudioEffects({
+    required bool enabled,
+    required List<int> frequencies,
+    required List<int> levels,
+    required int bass,
+    required int surround,
+  }) async {
+    await _methodChannel.invokeMethod('setEffects', {
+      'enabled': enabled,
+      'frequencies': frequencies,
+      'levels': levels,
+      'bass': bass,
+      'surround': surround,
+    });
   }
 
   /// Inicia la captura de datos FFT para el visualizador.

@@ -1,6 +1,6 @@
 import 'package:audi_rep/features/visualizer/styles/bars_style.dart';
 import 'package:audi_rep/features/visualizer/styles/radial_style.dart';
-import 'package:audi_rep/features/visualizer/styles/particles_style.dart';
+import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
 import 'package:audi_rep/features/visualizer/styles/oscilloscope_style.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'dart:ui';
@@ -9,7 +9,7 @@ void main() {
   test('Todos los estilos tienen nombre', () {
     expect(BarsStyle().name, 'Barras');
     expect(RadialStyle().name, 'Radial');
-    expect(ParticlesStyle().name, 'Partículas');
+    expect(LiquidStyle().name, 'Líquido');
     expect(OscilloscopeStyle().name, 'Osciloscopio');
   });
 
@@ -35,8 +35,8 @@ void main() {
     recorder.endRecording();
   });
 
-  test('ParticlesStyle pinta sin errores', () {
-    final style = ParticlesStyle();
+  test('LiquidStyle pinta sin errores', () {
+    final style = LiquidStyle();
     final recorder = PictureRecorder();
     final canvas = Canvas(recorder);
     expect(
@@ -61,7 +61,7 @@ void main() {
     final styles = [
       BarsStyle(),
       RadialStyle(),
-      ParticlesStyle(),
+      LiquidStyle(),
       OscilloscopeStyle(),
     ];
     for (final style in styles) {
@@ -73,5 +73,12 @@ void main() {
       );
       recorder.endRecording();
     }
+  });
+
+  test('La energía de cada zona del líquido está entre 0 y 1', () {
+    expect(LiquidStyle.energy([1, 1, 0, 0], 0, 0.5), 1);
+    expect(LiquidStyle.energy([1, 1, 0, 0], 0.5, 1), 0);
+    expect(LiquidStyle.energy([5], 0, 0.25), 1);
+    expect(LiquidStyle.energy([], 0, 1), 0);
   });
 }

@@ -1,3 +1,4 @@
+import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/features/visualizer/visualizer_style.dart';
 import 'package:flutter/material.dart';
 
@@ -7,11 +8,12 @@ class BarsStyle extends VisualizerStyle {
   @override
   String get name => 'Barras';
 
-  final Color color;
+  /// Si es null se usa el color del tema.
+  final Color? color;
   final double spacing;
 
   BarsStyle({
-    this.color = const Color(0xFF6C5CE7),
+    this.color,
     this.spacing = 3.0,
   });
 
@@ -19,7 +21,7 @@ class BarsStyle extends VisualizerStyle {
   void paint(Canvas canvas, Size size, List<double> data) {
     if (data.isEmpty) return;
 
-    final paint = Paint()..color = color;
+    final paint = Paint()..color = color ?? AppTheme.primary;
     final count = data.length;
     final barWidth = (size.width - spacing * (count - 1)) / count;
     if (barWidth <= 0) return;
