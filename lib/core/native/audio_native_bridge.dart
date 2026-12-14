@@ -34,6 +34,18 @@ class AudioNativeBridge {
     );
   }
 
+  /// Con [onNoisy] avisa cuando se desconectan los audífonos; con null deja de
+  /// vigilar. Solo se usa cuando la app no pide el foco de audio.
+  Future<void> watchBecomingNoisy(void Function()? onNoisy) async {
+    _methodChannel.setMethodCallHandler((call) async {
+      if (call.method == 'becomingNoisy') onNoisy?.call();
+    });
+    await _methodChannel.invokeMethod(
+      'watchBecomingNoisy',
+      {'enabled': onNoisy != null},
+    );
+  }
+
   /// Versión de Android (API level). 0 si no se pudo obtener.
   Future<int> getSdkInt() async {
     try {

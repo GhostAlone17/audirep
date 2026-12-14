@@ -97,6 +97,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
             .restoreLastSession(ref.read(libraryProvider).songs);
       }
       if (mounted) await notifier.rescanDevice(); // sincroniza cambios
+      // Al final, para que el diálogo no tape la carga de la biblioteca.
+      if (granted && mounted) {
+        await ref
+            .read(permissionsServiceProvider)
+            .requestNotificationPermission();
+      }
     } finally {
       _scanInProgress = false;
     }

@@ -60,6 +60,17 @@ class PermissionsService {
     return false;
   }
 
+  /// Notificaciones (Android 13+): sin este permiso puede no verse la
+  /// notificación de reproducción. La música suena igual si se rechaza.
+  Future<void> requestNotificationPermission() async {
+    try {
+      final status = await Permission.notification.status;
+      if (status.isDenied) await Permission.notification.request();
+    } catch (_) {
+      // Plugin no disponible (pruebas): no es crítico.
+    }
+  }
+
   /// Micrófono: Android lo exige para el `Visualizer` (captura FFT).
   Future<bool> requestMicrophonePermission(BuildContext context) async {
     var status = await Permission.microphone.status;

@@ -1,4 +1,5 @@
 import 'package:audi_rep/core/theme/app_theme.dart';
+import 'package:audi_rep/features/player/audio_player_service.dart';
 import 'package:audi_rep/features/player/gapless_config.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +12,9 @@ class PlaybackSettingsSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final config = ref.watch(playbackConfigProvider);
     final notifier = ref.read(playbackConfigProvider.notifier);
+    final keepPlaying = ref.watch(
+      audioPlayerServiceProvider.select((s) => s.keepPlaying),
+    );
 
     return Container(
       decoration: BoxDecoration(
@@ -19,6 +23,18 @@ class PlaybackSettingsSection extends ConsumerWidget {
       ),
       child: Column(
         children: [
+          _PlaybackTile(
+            icon: Icons.headphones_rounded,
+            iconColor: Colors.greenAccent,
+            title: 'Seguir sonando ante interrupciones',
+            subtitle: 'No pausar por avisos ni por otras apps. Al desconectar '
+                'los audífonos sí se pausa. Una llamada puede silenciarlo.',
+            value: keepPlaying,
+            onChanged: (v) => ref
+                .read(audioPlayerServiceProvider.notifier)
+                .setKeepPlaying(v),
+          ),
+          const Divider(height: 1, indent: 56),
           _PlaybackTile(
             icon: Icons.queue_music_rounded,
             iconColor: AppTheme.primary,

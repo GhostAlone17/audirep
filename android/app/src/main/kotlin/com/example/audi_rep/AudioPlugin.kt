@@ -1,5 +1,10 @@
 package com.example.audi_rep
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioManager
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import android.media.audiofx.Visualizer
@@ -23,7 +28,10 @@ import kotlin.math.pow
  * - Capturar datos FFT con [Visualizer] y enviarlos a Flutter por [EventChannel].
  * - Toda la configuración se recibe por [MethodChannel].
  */
-class AudioPlugin(private val binaryMessenger: BinaryMessenger) {
+class AudioPlugin(
+    private val context: Context,
+    binaryMessenger: BinaryMessenger
+) {
 
     private val methodChannel = MethodChannel(binaryMessenger, "audi_rep/audio")
     private val eventChannel = EventChannel(binaryMessenger, "audi_rep/visualizer")
@@ -34,11 +42,16 @@ class AudioPlugin(private val binaryMessenger: BinaryMessenger) {
     private var visualizer: Visualizer? = null
     private var eventSink: EventChannel.EventSink? = null
     private var audioSessionId: Int = 0
+    private var noisyReceiver: BroadcastReceiver? = null
 
     init {
         methodChannel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "getSdkInt" -> result.success(Build.VERSION.SDK_INT)
+                "watchBecomingNoisy" -> {
+                    watchBecomingNoisy(call.argument<Boolean>("enabled") ?: false)
+                    result.success(null)
+                }
                 "setAudioSessionId" -> {
                     val newId = call.argument<Int>("sessionId") ?: 0
                     if (newId != audioSessionId || equalizer == null) {
@@ -106,6 +119,30 @@ class AudioPlugin(private val binaryMessenger: BinaryMessenger) {
                 stopVisualizerCapture()
             }
         })
+    }
+
+    /** Avisa a Flutter cuando se desconectan los audífonos. */
+    private fun watchBecomingNoisy(enabled: Boolean) {
+        if (!enabled) {
+            noisyReceiver?.let { context.unregisterReceiver(it) }
+            noisyReceiver = null
+            return
+        }
+        if (noisyReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context?, intent: Intent?) {
+                if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
+                    methodChannel.invokeMethod("becomingNoisy", null)
+                }
+            }
+        }
+        val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+        if (Build.VERSION.SDK_INT >= 33) {
+            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            context.registerReceiver(receiver, filter)
+        }
+        noisyReceiver = receiver
     }
 
     private fun releaseEffects() {
@@ -252,6 +289,7 @@ class AudioPlugin(private val binaryMessenger: BinaryMessenger) {
     }
 
     fun dispose() {
+        watchBecomingNoisy(false)
         stopVisualizerCapture()
         releaseEffects()
         eventSink = null
