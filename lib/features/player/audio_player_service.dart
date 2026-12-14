@@ -67,6 +67,10 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState>
 
   AudioPlayer get _player => _playerInstance ??= _createPlayer();
 
+  /// Canciones de la cola actual y posición de la que suena.
+  List<Song> get queueSongs => _queue.songs;
+  int get queueIndex => _queue.currentIndex;
+
   AudioPlayer _createPlayer() {
     // Normal: just_audio pide el foco de audio y pausa solo ante llamadas,
     // otras apps o al desconectar audífonos. Con "seguir sonando" no se pide

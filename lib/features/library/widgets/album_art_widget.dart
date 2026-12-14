@@ -11,11 +11,19 @@ class AlbumArtWidget extends StatefulWidget {
   /// Lado en píxeles lógicos; `double.infinity` para llenar el espacio.
   final double size;
 
+  /// Radio de las esquinas; por defecto, proporcional al tamaño.
+  final double? radius;
+
+  /// Tope de resolución pedida (fondos borrosos no necesitan más).
+  final int? maxPixels;
+
   const AlbumArtWidget({
     super.key,
     required this.audioId,
     this.albumId,
     this.size = 50,
+    this.radius,
+    this.maxPixels,
   });
 
   @override
@@ -36,7 +44,8 @@ class _AlbumArtWidgetState extends State<AlbumArtWidget> {
   void didUpdateWidget(AlbumArtWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.audioId != widget.audioId ||
-        oldWidget.size != widget.size) {
+        oldWidget.size != widget.size ||
+        oldWidget.maxPixels != widget.maxPixels) {
       _pixels = null;
       _load();
     }
@@ -45,12 +54,20 @@ class _AlbumArtWidgetState extends State<AlbumArtWidget> {
   /// Pide miniaturas pequeñas para listas y grandes solo para el reproductor.
   void _load() {
     final ratio = MediaQuery.devicePixelRatioOf(context);
-    final wanted = widget.size.isFinite ? widget.size * ratio : 800.0;
-    final pixels = wanted <= 200
+    // "Llenar el espacio": se pide según la pantalla (antes, un máximo de 800 px
+    // que se estiraba y se veía pixelado en pantallas grandes).
+    final wanted = widget.size.isFinite
+        ? widget.size * ratio
+        : MediaQuery.sizeOf(context).longestSide * ratio * 0.6;
+    var pixels = wanted <= 200
         ? 200
         : wanted <= 400
             ? 400
-            : 800;
+            : wanted <= 800
+                ? 800
+                : 1200;
+    final cap = widget.maxPixels;
+    if (cap != null && pixels > cap) pixels = cap;
     if (pixels == _pixels) return;
     _pixels = pixels;
     _artwork = AlbumArtService.instance.artwork(widget.audioId, pixels);
@@ -59,7 +76,9 @@ class _AlbumArtWidgetState extends State<AlbumArtWidget> {
   @override
   Widget build(BuildContext context) {
     final size = widget.size;
-    final radius = BorderRadius.circular(size.isFinite ? size * 0.22 : 16);
+    final radius = BorderRadius.circular(
+      widget.radius ?? (size.isFinite ? size * 0.22 : 16),
+    );
 
     return SizedBox(
       width: size,
@@ -78,6 +97,7 @@ class _AlbumArtWidgetState extends State<AlbumArtWidget> {
               width: double.infinity,
               height: double.infinity,
               fit: BoxFit.cover,
+              filterQuality: FilterQuality.high,
               gaplessPlayback: true,
               errorBuilder: (_, __, ___) => _placeholder(),
             );

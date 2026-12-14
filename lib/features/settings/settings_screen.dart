@@ -1,6 +1,8 @@
 import 'package:audi_rep/core/providers/theme_provider.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/features/settings/playback_settings_section.dart';
+import 'package:audi_rep/features/visualizer/visualizer_settings.dart';
+import 'package:audi_rep/features/visualizer/wave_style_picker.dart';
 import 'package:audi_rep/features/settings/sleep_timer_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -62,6 +64,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             const _SettingsCard(child: _PalettePicker()),
             const SizedBox(height: 24),
 
+            // ── Ondas ──
+            _SectionTitle('Ondas'),
+            const SizedBox(height: 12),
+            const _SettingsCard(child: _WaveSettings()),
+            const SizedBox(height: 24),
+
             // ── Reproducción ──
             _SectionTitle('Reproducción'),
             const SizedBox(height: 12),
@@ -121,16 +129,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  void _showSleepTimerPicker() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: AppTheme.surfaceDark,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) => _SleepTimerSheet(),
-    );
-  }
+  void _showSleepTimerPicker() => showSleepTimerSheet(context);
 
   void _showPrivacyPolicy() {
     showDialog(
@@ -464,6 +463,64 @@ class _PalettePicker extends ConsumerWidget {
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Hoja del temporizador de sueño (también se abre desde el reproductor).
+void showSleepTimerSheet(BuildContext context) {
+  showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: AppTheme.surfaceDark,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (context) => _SleepTimerSheet(),
+  );
+}
+
+/// Estilo de onda y orientación de la pantalla completa.
+class _WaveSettings extends ConsumerWidget {
+  const _WaveSettings();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lock = ref.watch(orientationLockProvider);
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Estilo de ondas',
+            style: TextStyle(color: AppTheme.textPrimary, fontSize: 15),
+          ),
+          const SizedBox(height: 12),
+          const WaveStylePicker(),
+          const SizedBox(height: 20),
+          const Text(
+            'Pantalla completa',
+            style: TextStyle(color: AppTheme.textPrimary, fontSize: 15),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final option in OrientationLock.values)
+                ChoiceChip(
+                  avatar: Icon(option.icon, size: 18),
+                  label: Text(option.label),
+                  selected: option == lock,
+                  selectedColor: AppTheme.primary,
+                  onSelected: (_) => ref
+                      .read(orientationLockProvider.notifier)
+                      .select(option),
+                ),
+            ],
+          ),
         ],
       ),
     );

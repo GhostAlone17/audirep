@@ -35,7 +35,7 @@ class AlbumArtService {
         ArtworkType.AUDIO,
         format: ArtworkFormat.JPEG,
         size: pixels,
-        quality: 90,
+        quality: 95,
       );
       return (bytes == null || bytes.isEmpty) ? null : bytes;
     } catch (_) {

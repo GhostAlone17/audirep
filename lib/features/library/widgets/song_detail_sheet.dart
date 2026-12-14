@@ -27,10 +27,11 @@ class SongDetailSheet extends ConsumerStatefulWidget {
     List<Song>? queue,
     int? queueIndex,
   }) {
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (_) => SongDetailSheet(
         song: song,
         queue: queue,
@@ -69,19 +70,23 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
     final playerState = ref.watch(audioPlayerServiceProvider);
     final isCurrentSong = playerState.currentSong?.id == song.id;
 
-    return DraggableScrollableSheet(
-      initialChildSize: 0.6,
-      minChildSize: 0.4,
-      maxChildSize: 0.9,
-      builder: (context, scrollController) {
-        return Container(
+    // La hoja mide lo que mida su contenido (con tope del 90 % de la pantalla,
+    // y desplazable si no cabe), en vez de un alto fijo con mucho vacío.
+    return SafeArea(
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+        ),
+        child: Container(
           decoration: BoxDecoration(
             color: AppTheme.surfaceDark,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
           ),
-          child: ListView(
-            controller: scrollController,
-            padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+            child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
               // Drag handle
               Center(
@@ -165,7 +170,7 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
                   if (song.trackNumber > 0)
                     _MetadataChip(
                       icon: Icons.music_note_rounded,
-                      label: '${song.trackNumber} plays',
+                      label: 'Pista ${song.trackNumber}',
                     ),
                 ],
               ),
@@ -252,8 +257,9 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
               ),
             ],
           ),
-        );
-      },
+          ),
+        ),
+      ),
     );
   }
 }
