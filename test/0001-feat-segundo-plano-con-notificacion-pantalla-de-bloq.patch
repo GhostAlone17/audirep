@@ -1,0 +1,1042 @@
+From 9561d35e42eaf7bf96d4b64f60d4d713ba8b4fe2 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 01:56:32 +0000
+Subject: [PATCH] feat: segundo plano con notificacion, pantalla de bloqueo,
+ botones de audifonos y ajuste de interrupciones (tanda 3)
+
+- audio_service inicializado; MainActivity extiende AudioServiceActivity
+- Notificacion con caratula, anterior/play/siguiente/detener y barra
+- Receptor de botones multimedia (cable, Bluetooth)
+- Ajuste 'Seguir sonando ante interrupciones' (se recuerda)
+- AudioPlugin se crea una sola vez y vigila la desconexion de audifonos
+- Permiso de notificaciones (Android 13+)
+- Pruebas: test/audio_handler_test.dart
+---
+ android/app/src/main/AndroidManifest.xml      |  14 +-
+ .../com/example/audi_rep/AudioPlugin.kt       |  40 +++-
+ .../com/example/audi_rep/MainActivity.kt      |  30 ++-
+ .../src/main/res/drawable/ic_stat_audirep.xml |  11 +
+ android/app/src/main/res/raw/keep.xml         |   4 +
+ lib/core/native/audio_native_bridge.dart      |  12 +
+ lib/core/permissions/permissions_service.dart |  11 +
+ lib/features/library/library_screen.dart      |   6 +
+ lib/features/player/audio_handler.dart        | 226 ++++++++++++++++++
+ lib/features/player/audio_player_service.dart | 182 ++++++++------
+ lib/features/player/audio_player_state.dart   |  62 +++++
+ .../settings/playback_settings_section.dart   |  16 ++
+ lib/main.dart                                 |  20 +-
+ test/audio_handler_test.dart                  |  93 +++++++
+ 14 files changed, 649 insertions(+), 78 deletions(-)
+ create mode 100644 android/app/src/main/res/drawable/ic_stat_audirep.xml
+ create mode 100644 android/app/src/main/res/raw/keep.xml
+ create mode 100644 lib/features/player/audio_handler.dart
+ create mode 100644 lib/features/player/audio_player_state.dart
+ create mode 100644 test/audio_handler_test.dart
+
+diff --git a/android/app/src/main/AndroidManifest.xml b/android/app/src/main/AndroidManifest.xml
+index 923d21f..10c8d6e 100644
+--- a/android/app/src/main/AndroidManifest.xml
++++ b/android/app/src/main/AndroidManifest.xml
+@@ -1,4 +1,5 @@
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:tools="http://schemas.android.com/tools"
+     package="com.example.audi_rep">
+ 
+     <!-- Permisos requeridos por el plan -->
+@@ -42,12 +43,23 @@
+         <service
+             android:name="com.ryanheise.audioservice.AudioService"
+             android:foregroundServiceType="mediaPlayback"
+-            android:exported="true">
++            android:exported="true"
++            tools:ignore="Instantiatable">
+             <intent-filter>
+                 <action android:name="android.media.browse.MediaBrowserService" />
+             </intent-filter>
+         </service>
+ 
++        <!-- Botones multimedia: audífonos con cable, Bluetooth, carro -->
++        <receiver
++            android:name="com.ryanheise.audioservice.MediaButtonReceiver"
++            android:exported="true"
++            tools:ignore="Instantiatable">
++            <intent-filter>
++                <action android:name="android.intent.action.MEDIA_BUTTON" />
++            </intent-filter>
++        </receiver>
++
+         <meta-data
+             android:name="flutterEmbedding"
+             android:value="2" />
+diff --git a/android/app/src/main/kotlin/com/example/audi_rep/AudioPlugin.kt b/android/app/src/main/kotlin/com/example/audi_rep/AudioPlugin.kt
+index 7dee934..2f0f3a5 100644
+--- a/android/app/src/main/kotlin/com/example/audi_rep/AudioPlugin.kt
++++ b/android/app/src/main/kotlin/com/example/audi_rep/AudioPlugin.kt
+@@ -1,5 +1,10 @@
+ package com.example.audi_rep
+ 
++import android.content.BroadcastReceiver
++import android.content.Context
++import android.content.Intent
++import android.content.IntentFilter
++import android.media.AudioManager
+ import android.media.audiofx.BassBoost
+ import android.media.audiofx.Equalizer
+ import android.media.audiofx.Visualizer
+@@ -23,7 +28,10 @@ import kotlin.math.pow
+  * - Capturar datos FFT con [Visualizer] y enviarlos a Flutter por [EventChannel].
+  * - Toda la configuración se recibe por [MethodChannel].
+  */
+-class AudioPlugin(private val binaryMessenger: BinaryMessenger) {
++class AudioPlugin(
++    private val context: Context,
++    binaryMessenger: BinaryMessenger
++) {
+ 
+     private val methodChannel = MethodChannel(binaryMessenger, "audi_rep/audio")
+     private val eventChannel = EventChannel(binaryMessenger, "audi_rep/visualizer")
+@@ -34,11 +42,16 @@ class AudioPlugin(private val binaryMessenger: BinaryMessenger) {
+     private var visualizer: Visualizer? = null
+     private var eventSink: EventChannel.EventSink? = null
+     private var audioSessionId: Int = 0
++    private var noisyReceiver: BroadcastReceiver? = null
+ 
+     init {
+         methodChannel.setMethodCallHandler { call, result ->
+             when (call.method) {
+                 "getSdkInt" -> result.success(Build.VERSION.SDK_INT)
++                "watchBecomingNoisy" -> {
++                    watchBecomingNoisy(call.argument<Boolean>("enabled") ?: false)
++                    result.success(null)
++                }
+                 "setAudioSessionId" -> {
+                     val newId = call.argument<Int>("sessionId") ?: 0
+                     if (newId != audioSessionId || equalizer == null) {
+@@ -108,6 +121,30 @@ class AudioPlugin(private val binaryMessenger: BinaryMessenger) {
+         })
+     }
+ 
++    /** Avisa a Flutter cuando se desconectan los audífonos. */
++    private fun watchBecomingNoisy(enabled: Boolean) {
++        if (!enabled) {
++            noisyReceiver?.let { context.unregisterReceiver(it) }
++            noisyReceiver = null
++            return
++        }
++        if (noisyReceiver != null) return
++        val receiver = object : BroadcastReceiver() {
++            override fun onReceive(c: Context?, intent: Intent?) {
++                if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
++                    methodChannel.invokeMethod("becomingNoisy", null)
++                }
++            }
++        }
++        val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
++        if (Build.VERSION.SDK_INT >= 33) {
++            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
++        } else {
++            context.registerReceiver(receiver, filter)
++        }
++        noisyReceiver = receiver
++    }
++
+     private fun releaseEffects() {
+         try { equalizer?.release() } catch (e: Exception) {}
+         try { bassBoost?.release() } catch (e: Exception) {}
+@@ -252,6 +289,7 @@ class AudioPlugin(private val binaryMessenger: BinaryMessenger) {
+     }
+ 
+     fun dispose() {
++        watchBecomingNoisy(false)
+         stopVisualizerCapture()
+         releaseEffects()
+         eventSink = null
+diff --git a/android/app/src/main/kotlin/com/example/audi_rep/MainActivity.kt b/android/app/src/main/kotlin/com/example/audi_rep/MainActivity.kt
+index 083fe40..4511ec2 100644
+--- a/android/app/src/main/kotlin/com/example/audi_rep/MainActivity.kt
++++ b/android/app/src/main/kotlin/com/example/audi_rep/MainActivity.kt
+@@ -1,13 +1,31 @@
+ package com.example.audi_rep
+ 
+-import androidx.annotation.NonNull
+-import io.flutter.embedding.android.FlutterActivity
++import com.ryanheise.audioservice.AudioServiceActivity
+ import io.flutter.embedding.engine.FlutterEngine
++import io.flutter.plugin.common.BinaryMessenger
+ 
+-class MainActivity : FlutterActivity() {
+-    override fun configureFlutterEngine(@NonNull flutterEngine: FlutterEngine) {
++/**
++ * Extiende AudioServiceActivity (no FlutterActivity): la actividad y el
++ * servicio de audio comparten el mismo motor de Flutter, así la música sigue
++ * cuando la app se cierra o se vuelve a abrir.
++ */
++class MainActivity : AudioServiceActivity() {
++
++    companion object {
++        // El motor sobrevive a la actividad. Crear otro AudioPlugin al reabrir
++        // la app perdería el ecualizador de la canción que ya está sonando.
++        private var plugin: AudioPlugin? = null
++        private var pluginMessenger: BinaryMessenger? = null
++    }
++
++    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+         super.configureFlutterEngine(flutterEngine)
+-        // Registra el puente nativo (MethodChannel + EventChannel)
+-        AudioPlugin(flutterEngine.dartExecutor.binaryMessenger)
++        val messenger = flutterEngine.dartExecutor.binaryMessenger
++        if (plugin == null || pluginMessenger !== messenger) {
++            plugin?.dispose()
++            // Registra el puente nativo (MethodChannel + EventChannel)
++            plugin = AudioPlugin(applicationContext, messenger)
++            pluginMessenger = messenger
++        }
+     }
+ }
+diff --git a/android/app/src/main/res/drawable/ic_stat_audirep.xml b/android/app/src/main/res/drawable/ic_stat_audirep.xml
+new file mode 100644
+index 0000000..05316ae
+--- /dev/null
++++ b/android/app/src/main/res/drawable/ic_stat_audirep.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Icono de la notificación: de un solo color, Android lo tiñe. -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="#FFFFFFFF"
++        android:pathData="M12,3v10.55c-0.59,-0.34 -1.27,-0.55 -2,-0.55 -2.21,0 -4,1.79 -4,4s1.79,4 4,4 4,-1.79 4,-4V7h4V3h-6z" />
++</vector>
+diff --git a/android/app/src/main/res/raw/keep.xml b/android/app/src/main/res/raw/keep.xml
+new file mode 100644
+index 0000000..c3cb2bb
+--- /dev/null
++++ b/android/app/src/main/res/raw/keep.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Si se activa shrinkResources, no borrar los iconos usados por nombre. -->
++<resources xmlns:tools="http://schemas.android.com/tools"
++    tools:keep="@drawable/*" />
+diff --git a/lib/core/native/audio_native_bridge.dart b/lib/core/native/audio_native_bridge.dart
+index 56f5774..437e93c 100644
+--- a/lib/core/native/audio_native_bridge.dart
++++ b/lib/core/native/audio_native_bridge.dart
+@@ -34,6 +34,18 @@ class AudioNativeBridge {
+     );
+   }
+ 
++  /// Con [onNoisy] avisa cuando se desconectan los audífonos; con null deja de
++  /// vigilar. Solo se usa cuando la app no pide el foco de audio.
++  Future<void> watchBecomingNoisy(void Function()? onNoisy) async {
++    _methodChannel.setMethodCallHandler((call) async {
++      if (call.method == 'becomingNoisy') onNoisy?.call();
++    });
++    await _methodChannel.invokeMethod(
++      'watchBecomingNoisy',
++      {'enabled': onNoisy != null},
++    );
++  }
++
+   /// Versión de Android (API level). 0 si no se pudo obtener.
+   Future<int> getSdkInt() async {
+     try {
+diff --git a/lib/core/permissions/permissions_service.dart b/lib/core/permissions/permissions_service.dart
+index 6df1bf3..f2493e6 100644
+--- a/lib/core/permissions/permissions_service.dart
++++ b/lib/core/permissions/permissions_service.dart
+@@ -60,6 +60,17 @@ class PermissionsService {
+     return false;
+   }
+ 
++  /// Notificaciones (Android 13+): sin este permiso puede no verse la
++  /// notificación de reproducción. La música suena igual si se rechaza.
++  Future<void> requestNotificationPermission() async {
++    try {
++      final status = await Permission.notification.status;
++      if (status.isDenied) await Permission.notification.request();
++    } catch (_) {
++      // Plugin no disponible (pruebas): no es crítico.
++    }
++  }
++
+   /// Micrófono: Android lo exige para el `Visualizer` (captura FFT).
+   Future<bool> requestMicrophonePermission(BuildContext context) async {
+     var status = await Permission.microphone.status;
+diff --git a/lib/features/library/library_screen.dart b/lib/features/library/library_screen.dart
+index 8d60d2d..20e4978 100644
+--- a/lib/features/library/library_screen.dart
++++ b/lib/features/library/library_screen.dart
+@@ -97,6 +97,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
+             .restoreLastSession(ref.read(libraryProvider).songs);
+       }
+       if (mounted) await notifier.rescanDevice(); // sincroniza cambios
++      // Al final, para que el diálogo no tape la carga de la biblioteca.
++      if (granted && mounted) {
++        await ref
++            .read(permissionsServiceProvider)
++            .requestNotificationPermission();
++      }
+     } finally {
+       _scanInProgress = false;
+     }
+diff --git a/lib/features/player/audio_handler.dart b/lib/features/player/audio_handler.dart
+new file mode 100644
+index 0000000..9239b52
+--- /dev/null
++++ b/lib/features/player/audio_handler.dart
+@@ -0,0 +1,226 @@
++import 'dart:async';
++import 'dart:io';
++
++import 'package:audi_rep/data/local/album_art_service.dart';
++import 'package:audi_rep/domain/entities/song.dart';
++import 'package:audi_rep/features/player/audio_player_state.dart';
++import 'package:audio_service/audio_service.dart';
++import 'package:flutter/foundation.dart';
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++import 'package:path/path.dart' as p;
++import 'package:path_provider/path_provider.dart';
++
++/// Lo que el sistema (notificación, pantalla de bloqueo, botones de audífonos
++/// o Bluetooth) puede pedirle al reproductor.
++abstract interface class PlaybackControls {
++  Future<void> resume();
++  Future<void> pause();
++  Future<void> stop();
++  Future<void> next();
++  Future<void> previous();
++  Future<void> seek(Duration position);
++}
++
++/// Puente entre el reproductor de la app y `audio_service`.
++///
++/// Publica la canción y el estado para que Android muestre la notificación y
++/// los controles de la pantalla de bloqueo, y mantenga el servicio en primer
++/// plano mientras suena. Los botones del sistema se reenvían al reproductor.
++class AudiRepAudioHandler extends BaseAudioHandler {
++  PlaybackControls? _controls;
++
++  // Lo último publicado, para no avisar al sistema en cada tick de posición.
++  String? _publishedSongId;
++  Duration? _publishedDuration;
++  bool? _publishedPlaying;
++  bool? _publishedHasNext;
++  Duration _lastPosition = Duration.zero;
++  DateTime _lastPositionTime = DateTime.now();
++  int _artGeneration = 0;
++
++  /// Diferencia máxima entre la posición real y la que el sistema calcula por
++  /// su cuenta antes de considerar que hubo un salto.
++  static const Duration _seekTolerance = Duration(milliseconds: 1500);
++
++  /// Carátulas que se conservan en la caché para la notificación.
++  static const int _maxArtFiles = 15;
++
++  /// Inicia `audio_service`. Si falla o tarda demasiado devuelve null y la app
++  /// funciona igual, solo sin notificación ni segundo plano.
++  static Future<AudiRepAudioHandler?> start() async {
++    try {
++      return await AudioService.init<AudiRepAudioHandler>(
++        builder: AudiRepAudioHandler.new,
++        config: const AudioServiceConfig(
++          androidNotificationChannelId: 'com.example.audi_rep.audio',
++          androidNotificationChannelName: 'Reproducción de AudiRep',
++          androidNotificationIcon: 'drawable/ic_stat_audirep',
++        ),
++      ).timeout(const Duration(seconds: 5));
++    } catch (e) {
++      debugPrint('audio_service no disponible: $e');
++      return null;
++    }
++  }
++
++  void attach(PlaybackControls controls) => _controls = controls;
++
++  void detach() => _controls = null;
++
++  // ─── Órdenes que llegan del sistema ───
++
++  @override
++  Future<void> play() async => _controls?.resume();
++
++  @override
++  Future<void> pause() async => _controls?.pause();
++
++  @override
++  Future<void> stop() async => _controls?.stop();
++
++  @override
++  Future<void> skipToNext() async => _controls?.next();
++
++  @override
++  Future<void> skipToPrevious() async => _controls?.previous();
++
++  @override
++  Future<void> seek(Duration position) async => _controls?.seek(position);
++
++  // ─── Estado que va hacia el sistema ───
++
++  /// Se llama con cada cambio del estado del reproductor.
++  void publish(AudioPlayerState s) {
++    final song = s.currentSong;
++    if (song == null) {
++      _publishIdle();
++      return;
++    }
++
++    final duration = s.duration > Duration.zero
++        ? s.duration
++        : Duration(milliseconds: song.durationMs);
++    final songChanged = song.id != _publishedSongId;
++
++    if (songChanged || duration != _publishedDuration) {
++      _publishedSongId = song.id;
++      _publishedDuration = duration;
++      mediaItem.add(
++        MediaItem(
++          id: song.id,
++          title: song.title,
++          artist: song.artist,
++          album: song.album,
++          duration: duration,
++          // La carátula llega después; si solo cambió la duración, se conserva.
++          artUri: songChanged ? null : mediaItem.value?.artUri,
++        ),
++      );
++      if (songChanged) unawaited(_loadArt(song));
++    }
++
++    final now = DateTime.now();
++    final expected = _lastPosition +
++        (_publishedPlaying == true
++            ? now.difference(_lastPositionTime)
++            : Duration.zero);
++    final jumped = (s.position - expected).abs() > _seekTolerance;
++
++    if (songChanged ||
++        jumped ||
++        s.isPlaying != _publishedPlaying ||
++        s.hasNext != _publishedHasNext) {
++      _publishedPlaying = s.isPlaying;
++      _publishedHasNext = s.hasNext;
++      _lastPosition = s.position;
++      _lastPositionTime = now;
++      playbackState.add(_buildState(s));
++    }
++  }
++
++  PlaybackState _buildState(AudioPlayerState s) {
++    return PlaybackState(
++      controls: [
++        MediaControl.skipToPrevious,
++        s.isPlaying ? MediaControl.pause : MediaControl.play,
++        if (s.hasNext) MediaControl.skipToNext,
++        MediaControl.stop,
++      ],
++      // Para la barra de la notificación y los botones de audífonos.
++      systemActions: const {
++        MediaAction.seek,
++        MediaAction.skipToNext,
++        MediaAction.skipToPrevious,
++      },
++      androidCompactActionIndices: s.hasNext ? const [0, 1, 2] : const [0, 1],
++      processingState: AudioProcessingState.ready,
++      playing: s.isPlaying,
++      updatePosition: s.position,
++    );
++  }
++
++  void _publishIdle() {
++    if (_publishedSongId == null) return;
++    _publishedSongId = null;
++    _publishedDuration = null;
++    _publishedPlaying = null;
++    _publishedHasNext = null;
++    _artGeneration++;
++    // `idle` hace que audio_service cierre el servicio y la notificación.
++    playbackState.add(PlaybackState());
++    mediaItem.add(null);
++  }
++
++  // ─── Carátula de la notificación ───
++
++  Future<void> _loadArt(Song song) async {
++    final generation = ++_artGeneration;
++    try {
++      final id = int.tryParse(song.id);
++      if (id == null) return;
++      final bytes = await AlbumArtService.instance.artwork(id, 400);
++      if (bytes == null || generation != _artGeneration) return;
++
++      final dir = await getTemporaryDirectory();
++      // Un archivo por canción: el sistema cachea las imágenes por URI.
++      final file = File(p.join(dir.path, 'notif_art_${song.id}.jpg'));
++      if (!await file.exists()) {
++        await file.writeAsBytes(bytes, flush: true);
++        unawaited(_pruneArtCache(dir));
++      }
++      if (generation != _artGeneration) return;
++
++      final current = mediaItem.value;
++      if (current != null && current.id == song.id) {
++        mediaItem.add(current.copyWith(artUri: Uri.file(file.path)));
++      }
++    } catch (e) {
++      debugPrint('Sin carátula para la notificación: $e');
++    }
++  }
++
++  Future<void> _pruneArtCache(Directory dir) async {
++    try {
++      final files = <File>[
++        await for (final e in dir.list())
++          if (e is File && p.basename(e.path).startsWith('notif_art_')) e,
++      ];
++      if (files.length <= _maxArtFiles) return;
++      files.sort(
++        (a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()),
++      );
++      for (final old in files.skip(_maxArtFiles)) {
++        await old.delete();
++      }
++    } catch (_) {
++      // Limpiar la caché no es crítico.
++    }
++  }
++}
++
++/// El manejador activo (null en pruebas o si `audio_service` no inició).
++/// `main()` lo reemplaza con el real.
++final audioHandlerProvider = Provider<AudiRepAudioHandler?>((ref) => null);
++
++/// Valor guardado de "seguir sonando ante interrupciones", leído en `main()`.
++final initialKeepPlayingProvider = Provider<bool>((ref) => false);
+diff --git a/lib/features/player/audio_player_service.dart b/lib/features/player/audio_player_service.dart
+index 39857b6..859ae87 100644
+--- a/lib/features/player/audio_player_service.dart
++++ b/lib/features/player/audio_player_service.dart
+@@ -4,64 +4,15 @@ import 'dart:io';
+ import 'package:audi_rep/core/native/audio_native_bridge.dart';
+ import 'package:audi_rep/core/preferences/app_preferences.dart';
+ import 'package:audi_rep/domain/entities/song.dart';
++import 'package:audi_rep/features/player/audio_handler.dart';
++import 'package:audi_rep/features/player/audio_player_state.dart';
+ import 'package:audi_rep/features/player/play_queue.dart';
++import 'package:audio_session/audio_session.dart';
+ import 'package:flutter/foundation.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ import 'package:just_audio/just_audio.dart';
+ 
+-/// Estado de reproducción expuesto a la UI y al visualizador.
+-class AudioPlayerState {
+-  final bool isPlaying;
+-  final Duration position;
+-  final Duration duration;
+-  final Song? currentSong;
+-
+-  /// Hay una canción siguiente en la cola actual.
+-  final bool hasNext;
+-
+-  /// Reproducción aleatoria activada.
+-  final bool shuffle;
+-
+-  /// Modo de repetición (desactivado, toda la lista o una canción).
+-  final RepeatSetting repeat;
+-
+-  /// Último error de reproducción (archivo faltante, formato no soportado...).
+-  final String? errorMessage;
+-
+-  const AudioPlayerState({
+-    this.isPlaying = false,
+-    this.position = Duration.zero,
+-    this.duration = Duration.zero,
+-    this.currentSong,
+-    this.hasNext = false,
+-    this.shuffle = false,
+-    this.repeat = RepeatSetting.off,
+-    this.errorMessage,
+-  });
+-
+-  AudioPlayerState copyWith({
+-    bool? isPlaying,
+-    Duration? position,
+-    Duration? duration,
+-    Song? currentSong,
+-    bool? hasNext,
+-    bool? shuffle,
+-    RepeatSetting? repeat,
+-    String? errorMessage,
+-    bool clearError = false,
+-  }) {
+-    return AudioPlayerState(
+-      isPlaying: isPlaying ?? this.isPlaying,
+-      position: position ?? this.position,
+-      duration: duration ?? this.duration,
+-      currentSong: currentSong ?? this.currentSong,
+-      hasNext: hasNext ?? this.hasNext,
+-      shuffle: shuffle ?? this.shuffle,
+-      repeat: repeat ?? this.repeat,
+-      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+-    );
+-  }
+-}
++export 'package:audi_rep/features/player/audio_player_state.dart';
+ 
+ /// Servicio que envuelve `just_audio` y el puente nativo de Android.
+ ///
+@@ -71,7 +22,8 @@ class AudioPlayerState {
+ /// El `AudioPlayer` se crea de forma diferida (al reproducir la primera
+ /// canción): así abrir la app no inicializa el motor de audio y los widgets
+ /// que solo leen el estado (mini-reproductor) no tocan plugins nativos.
+-class AudioPlayerService extends StateNotifier<AudioPlayerState> {
++class AudioPlayerService extends StateNotifier<AudioPlayerState>
++    implements PlaybackControls {
+   AudioPlayer? _playerInstance;
+   final AudioNativeBridge _native = AudioNativeBridge();
+   final List<StreamSubscription<dynamic>> _subs = [];
+@@ -85,6 +37,12 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState> {
+   static const String _kQueue = 'session.queue';
+   static const String _kState = 'session.state';
+ 
++  /// Clave del ajuste "seguir sonando ante interrupciones" (la lee main()).
++  static const String keepPlayingPrefKey = 'playback.keepPlaying';
++
++  /// true = no pausar por otras apps ni avisos del sistema.
++  bool _keepPlaying;
++
+   /// Máximo de canciones de la cola que se guardan para la próxima sesión.
+   static const int _persistWindow = 500;
+ 
+@@ -102,14 +60,23 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState> {
+   /// Si ya pasaron más de estos segundos, "anterior" reinicia la canción.
+   static const Duration _restartThreshold = Duration(seconds: 3);
+ 
+-  AudioPlayerService({AppPreferences? prefs})
++  AudioPlayerService({AppPreferences? prefs, bool keepPlaying = false})
+       : _prefs = prefs,
+-        super(const AudioPlayerState());
++        _keepPlaying = keepPlaying,
++        super(AudioPlayerState(keepPlaying: keepPlaying));
+ 
+   AudioPlayer get _player => _playerInstance ??= _createPlayer();
+ 
+   AudioPlayer _createPlayer() {
+-    final p = AudioPlayer();
++    // Normal: just_audio pide el foco de audio y pausa solo ante llamadas,
++    // otras apps o al desconectar audífonos. Con "seguir sonando" no se pide
++    // el foco (si se pidiera, Android 12+ podría silenciarnos al sonar otra
++    // app) y los audífonos se vigilan desde el código nativo.
++    final p = AudioPlayer(
++      handleInterruptions: !_keepPlaying,
++      handleAudioSessionActivation: !_keepPlaying,
++    );
++    unawaited(_configureSession());
+     _subs.add(p
+         .createPositionStream(
+           minPeriod: _positionPeriod,
+@@ -153,6 +120,55 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState> {
+     return p;
+   }
+ 
++  /// Configura la sesión como "música" y activa o quita la vigilancia de
++  /// audífonos según el ajuste de interrupciones.
++  Future<void> _configureSession() async {
++    try {
++      final session = await AudioSession.instance;
++      await session.configure(const AudioSessionConfiguration.music());
++      // Al pasar a "seguir sonando" hay que soltar el foco que se tuviera.
++      if (_keepPlaying) await session.setActive(false);
++    } catch (e) {
++      debugPrint('Sesión de audio no disponible: $e');
++    }
++    try {
++      await _native.watchBecomingNoisy(
++        _keepPlaying
++            ? () {
++                if (mounted && state.isPlaying) unawaited(pause());
++              }
++            : null,
++      );
++    } catch (e) {
++      debugPrint('No se pueden vigilar los audífonos: $e');
++    }
++  }
++
++  /// Activa o desactiva "seguir sonando ante interrupciones". Es un parámetro
++  /// del reproductor, así que se recrea y se retoma donde iba.
++  Future<void> setKeepPlaying(bool value) async {
++    if (value == _keepPlaying) return;
++    _keepPlaying = value;
++    unawaited(_prefs?.setString(keepPlayingPrefKey, value ? '1' : '0'));
++    state = state.copyWith(keepPlaying: value);
++
++    final old = _playerInstance;
++    if (old == null) return; // aún no existe: nacerá con el valor nuevo
++
++    final song = state.currentSong;
++    final position = state.position;
++    final wasPlaying = state.isPlaying;
++    for (final s in _subs) {
++      unawaited(s.cancel());
++    }
++    _subs.clear();
++    _playerInstance = null;
++    await old.dispose();
++    if (song != null && mounted) {
++      await _load(song, autoPlay: wasPlaying, startAt: position);
++    }
++  }
++
+   Future<void> _attachNative(int sessionId) async {
+     try {
+       await _native.setAudioSessionId(sessionId);
+@@ -167,6 +183,7 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState> {
+       hasNext: _queue.hasNext,
+       shuffle: _queue.shuffle,
+       repeat: _queue.repeat,
++      keepPlaying: _keepPlaying,
+     );
+   }
+ 
+@@ -267,6 +284,7 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState> {
+   }
+ 
+   /// Canción anterior: si ya avanzó más de 3 s (o es la primera), reinicia.
++  @override
+   Future<void> previous() async {
+     if (state.currentSong == null) return;
+     if (state.position > _restartThreshold) {
+@@ -282,6 +300,7 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState> {
+   }
+ 
+   /// Canción siguiente en la cola (no hace nada en la última sin repetir).
++  @override
+   Future<void> next() async {
+     final next = _queue.next();
+     if (next == null) return;
+@@ -366,19 +385,28 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState> {
+     }
+   }
+ 
+-  /// Pausa / reanuda.
+-  Future<void> toggle() async {
++  /// Reanuda (también lo pide el sistema: notificación, audífonos).
++  @override
++  Future<void> resume() async {
+     if (state.currentSong == null) return;
+-    if (_player.playing) {
+-      await _player.pause();
+-      _savePosition();
+-    } else {
+-      unawaited(_player.play());
+-    }
+-    state = state.copyWith(isPlaying: _player.playing);
++    // No se espera: el Future de play() termina al pausar o acabar.
++    unawaited(_player.play());
++    state = state.copyWith(isPlaying: true);
+   }
+ 
++  @override
++  Future<void> pause() async {
++    if (state.currentSong == null) return;
++    await _player.pause();
++    state = state.copyWith(isPlaying: false);
++    _savePosition();
++  }
++
++  /// Pausa / reanuda.
++  Future<void> toggle() => state.isPlaying ? pause() : resume();
++
+   /// Busca a una posición.
++  @override
+   Future<void> seek(Duration position) async {
+     await _player.seek(position);
+     // Actualiza al instante para que la barra responda sin esperar el tick.
+@@ -386,11 +414,13 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState> {
+   }
+ 
+   /// Detiene todo y cierra el visualizador.
++  @override
+   Future<void> stop() async {
++    _savePosition(); // para retomarla al volver a abrir la app
+     await _playerInstance?.stop();
+     await stopVisualizer();
+     _queue.clear();
+-    state = const AudioPlayerState();
++    state = AudioPlayerState(keepPlaying: _keepPlaying);
+     _syncQueueFlags();
+   }
+ 
+@@ -426,5 +456,21 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState> {
+ 
+ final audioPlayerServiceProvider =
+     StateNotifierProvider<AudioPlayerService, AudioPlayerState>((ref) {
+-  return AudioPlayerService(prefs: ref.read(appPreferencesProvider));
++  final handler = ref.read(audioHandlerProvider);
++  final service = AudioPlayerService(
++    prefs: ref.read(appPreferencesProvider),
++    keepPlaying: ref.read(initialKeepPlayingProvider),
++  );
++  if (handler != null) {
++    // Notificación y pantalla de bloqueo: reciben cada cambio de estado y
++    // devuelven sus botones al reproductor.
++    handler.attach(service);
++    final removeListener =
++        service.addListener(handler.publish, fireImmediately: false);
++    ref.onDispose(() {
++      removeListener();
++      handler.detach();
++    });
++  }
++  return service;
+ });
+diff --git a/lib/features/player/audio_player_state.dart b/lib/features/player/audio_player_state.dart
+new file mode 100644
+index 0000000..a479e8c
+--- /dev/null
++++ b/lib/features/player/audio_player_state.dart
+@@ -0,0 +1,62 @@
++import 'package:audi_rep/domain/entities/song.dart';
++import 'package:audi_rep/features/player/play_queue.dart';
++
++/// Estado de reproducción expuesto a la UI y al visualizador.
++class AudioPlayerState {
++  final bool isPlaying;
++  final Duration position;
++  final Duration duration;
++  final Song? currentSong;
++
++  /// Hay una canción siguiente en la cola actual.
++  final bool hasNext;
++
++  /// Reproducción aleatoria activada.
++  final bool shuffle;
++
++  /// Modo de repetición (desactivado, toda la lista o una canción).
++  final RepeatSetting repeat;
++
++  /// Ajuste: seguir sonando ante interrupciones (otras apps, avisos).
++  final bool keepPlaying;
++
++  /// Último error de reproducción (archivo faltante, formato no soportado...).
++  final String? errorMessage;
++
++  const AudioPlayerState({
++    this.isPlaying = false,
++    this.position = Duration.zero,
++    this.duration = Duration.zero,
++    this.currentSong,
++    this.hasNext = false,
++    this.shuffle = false,
++    this.repeat = RepeatSetting.off,
++    this.keepPlaying = false,
++    this.errorMessage,
++  });
++
++  AudioPlayerState copyWith({
++    bool? isPlaying,
++    Duration? position,
++    Duration? duration,
++    Song? currentSong,
++    bool? hasNext,
++    bool? shuffle,
++    RepeatSetting? repeat,
++    bool? keepPlaying,
++    String? errorMessage,
++    bool clearError = false,
++  }) {
++    return AudioPlayerState(
++      isPlaying: isPlaying ?? this.isPlaying,
++      position: position ?? this.position,
++      duration: duration ?? this.duration,
++      currentSong: currentSong ?? this.currentSong,
++      hasNext: hasNext ?? this.hasNext,
++      shuffle: shuffle ?? this.shuffle,
++      repeat: repeat ?? this.repeat,
++      keepPlaying: keepPlaying ?? this.keepPlaying,
++      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
++    );
++  }
++}
+diff --git a/lib/features/settings/playback_settings_section.dart b/lib/features/settings/playback_settings_section.dart
+index 6a851b6..c12a71d 100644
+--- a/lib/features/settings/playback_settings_section.dart
++++ b/lib/features/settings/playback_settings_section.dart
+@@ -1,4 +1,5 @@
+ import 'package:audi_rep/core/theme/app_theme.dart';
++import 'package:audi_rep/features/player/audio_player_service.dart';
+ import 'package:audi_rep/features/player/gapless_config.dart';
+ import 'package:flutter/material.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+@@ -11,6 +12,9 @@ class PlaybackSettingsSection extends ConsumerWidget {
+   Widget build(BuildContext context, WidgetRef ref) {
+     final config = ref.watch(playbackConfigProvider);
+     final notifier = ref.read(playbackConfigProvider.notifier);
++    final keepPlaying = ref.watch(
++      audioPlayerServiceProvider.select((s) => s.keepPlaying),
++    );
+ 
+     return Container(
+       decoration: BoxDecoration(
+@@ -19,6 +23,18 @@ class PlaybackSettingsSection extends ConsumerWidget {
+       ),
+       child: Column(
+         children: [
++          _PlaybackTile(
++            icon: Icons.headphones_rounded,
++            iconColor: Colors.greenAccent,
++            title: 'Seguir sonando ante interrupciones',
++            subtitle: 'No pausar por avisos ni por otras apps. Al desconectar '
++                'los audífonos sí se pausa. Una llamada puede silenciarlo.',
++            value: keepPlaying,
++            onChanged: (v) => ref
++                .read(audioPlayerServiceProvider.notifier)
++                .setKeepPlaying(v),
++          ),
++          const Divider(height: 1, indent: 56),
+           _PlaybackTile(
+             icon: Icons.queue_music_rounded,
+             iconColor: AppTheme.primary,
+diff --git a/lib/main.dart b/lib/main.dart
+index a9873cf..e9c1fc3 100644
+--- a/lib/main.dart
++++ b/lib/main.dart
+@@ -1,5 +1,8 @@
+ import 'dart:async';
+ import 'package:audi_rep/app.dart';
++import 'package:audi_rep/core/preferences/app_preferences.dart';
++import 'package:audi_rep/features/player/audio_handler.dart';
++import 'package:audi_rep/features/player/audio_player_service.dart';
+ import 'package:flutter/material.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ 
+@@ -13,9 +16,22 @@ void main() {
+       debugPrint('STACK: ${details.stack}');
+     };
+ 
++    // Segundo plano: notificación, pantalla de bloqueo y audífonos.
++    final handler = await AudiRepAudioHandler.start();
++
++    // El ajuste de interrupciones se necesita al crear el reproductor.
++    final prefs = AppPreferences();
++    final keepPlaying =
++        await prefs.getString(AudioPlayerService.keepPlayingPrefKey) == '1';
++
+     runApp(
+-      const ProviderScope(
+-        child: AudiRepApp(),
++      ProviderScope(
++        overrides: [
++          appPreferencesProvider.overrideWithValue(prefs),
++          audioHandlerProvider.overrideWithValue(handler),
++          initialKeepPlayingProvider.overrideWithValue(keepPlaying),
++        ],
++        child: const AudiRepApp(),
+       ),
+     );
+   }, (error, stack) {
+diff --git a/test/audio_handler_test.dart b/test/audio_handler_test.dart
+new file mode 100644
+index 0000000..f30f0fc
+--- /dev/null
++++ b/test/audio_handler_test.dart
+@@ -0,0 +1,93 @@
++import 'package:audi_rep/domain/entities/song.dart';
++import 'package:audi_rep/features/player/audio_handler.dart';
++import 'package:audi_rep/features/player/audio_player_state.dart';
++import 'package:audio_service/audio_service.dart';
++import 'package:flutter_test/flutter_test.dart';
++
++// El id no numérico evita que se intente leer la carátula (plugin nativo).
++Song _song(String id) => Song(
++      id: id,
++      title: 'Título $id',
++      artist: 'Artista',
++      data: '/music/$id.mp3',
++      durationMs: 200000,
++      dateAdded: DateTime(2026),
++    );
++
++void main() {
++  late AudiRepAudioHandler handler;
++
++  setUp(() => handler = AudiRepAudioHandler());
++
++  AudioPlayerState playing({
++    String id = 'a',
++    Duration position = Duration.zero,
++    bool isPlaying = true,
++    bool hasNext = true,
++  }) =>
++      AudioPlayerState(
++        currentSong: _song(id),
++        isPlaying: isPlaying,
++        position: position,
++        hasNext: hasNext,
++      );
++
++  test('publica la canción y el estado para la notificación', () {
++    handler.publish(playing());
++
++    expect(handler.mediaItem.value!.title, 'Título a');
++    expect(handler.mediaItem.value!.duration, const Duration(seconds: 200));
++    expect(handler.playbackState.value.playing, isTrue);
++    expect(
++      handler.playbackState.value.controls,
++      contains(MediaControl.skipToNext),
++    );
++  });
++
++  test('un tick normal de posición no vuelve a avisar al sistema', () {
++    handler.publish(playing());
++    final first = handler.playbackState.value;
++
++    handler.publish(playing(position: const Duration(milliseconds: 250)));
++
++    expect(identical(handler.playbackState.value, first), isTrue);
++  });
++
++  test('un salto en la canción sí se avisa', () {
++    handler.publish(playing());
++    handler.publish(playing(position: const Duration(seconds: 90)));
++
++    expect(
++      handler.playbackState.value.updatePosition,
++      const Duration(seconds: 90),
++    );
++  });
++
++  test('al pausar cambia el botón de la notificación', () {
++    handler.publish(playing());
++    handler.publish(playing(isPlaying: false));
++
++    expect(handler.playbackState.value.playing, isFalse);
++    expect(handler.playbackState.value.controls, contains(MediaControl.play));
++  });
++
++  test('en la última canción no hay botón de siguiente', () {
++    handler.publish(playing(hasNext: false));
++
++    expect(
++      handler.playbackState.value.controls,
++      isNot(contains(MediaControl.skipToNext)),
++    );
++  });
++
++  test('al detener se cierra la notificación', () {
++    handler.publish(playing());
++    handler.publish(const AudioPlayerState());
++
++    expect(handler.mediaItem.value, isNull);
++    expect(
++      handler.playbackState.value.processingState,
++      AudioProcessingState.idle,
++    );
++  });
++}
+-- 
+2.43.0
+
