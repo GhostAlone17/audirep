@@ -1,0 +1,401 @@
+From 2a9532e1dfeacbdd9e2f0e92950850243383334f Mon Sep 17 00:00:00 2001
+From: GhostAlone17 <150566604+GhostAlone17@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 13:00:45 -0700
+Subject: [PATCH] refactor(ajustes): reorganizar secciones, unificar colores de
+ iconos y subir a 2.0.0+2
+
+Reorganizacion de la pantalla de Ajustes
+Antes las opciones estaban agrupadas por "lo que cabia juntos" y no por lo
+que el usuario busca: "Ondas" mezclaba el estilo de onda con la orientacion
+de la pantalla completa, "Temporizador de sueno" era una seccion entera con
+un solo boton, y "Reproduccion" iba despues de "Ondas", que es justo lo
+contrario de como se piensa (primero como suena, luego como se ve).
+
+Nuevo orden, de lo mas general a lo concreto:
+- Apariencia: modo claro/oscuro/sistema + colores de la paleta.
+- Reproduccion: los cuatro interruptores juntos y, separados por un
+  divisor, el temporizador de sueno, que abre una hoja y no conmuta un
+  valor (por eso no mezcla con los switches).
+- Reproductor: estilo de ondas y orientacion de pantalla completa, que
+  son propiedades de la pantalla del reproductor, no del sonido.
+- Acerca de: version, desarrollador y politica de privacidad.
+
+Colores de iconos con un criterio fijo
+Se sustituyen los colores arbitrarios que traia cada fila (verde fluo en
+"Seguir sonando", naranja en "Normalizacion", turquesa en "Crossfade",
+verde/naranja tambien en los interruptores) por una regla documentada en
+el codigo: AppTheme.primary para interruptores y AppTheme.accent para lo
+que abre una hoja o un dialogo. Asi la pantalla se lee como un conjunto
+en vez de como una lista de atajos, y el color sigue a la paleta elegida.
+
+Version y desarrollador
+- pubspec.yaml: 1.0.0+1 -> 2.0.0+2, de donde Android toma versionName y
+  versionCode (build.gradle.kts los lee de flutter.versionName/Code).
+- La version que se muestra en Ajustes ya no esta escrita a mano: se lee
+  con package_info_plus desde el propio paquete, asi no puede quedar
+  desincronizada del pubspec. Dependencia que ya venia de forma
+  transitive, ahora es directa.
+- Nueva fila "Desarrollador: GhostAlone17" en Acerca de.
+
+analyze: 0 errores, 0 avisos. flutter test: 100/100.
+---
+ .../settings/playback_settings_section.dart   | 132 +++++++++---------
+ lib/features/settings/settings_screen.dart    | 116 ++++++++++-----
+ pubspec.yaml                                  |   5 +-
+ 3 files changed, 151 insertions(+), 102 deletions(-)
+
+diff --git a/lib/features/settings/playback_settings_section.dart b/lib/features/settings/playback_settings_section.dart
+index 80fd041..92ef7bf 100644
+--- a/lib/features/settings/playback_settings_section.dart
++++ b/lib/features/settings/playback_settings_section.dart
+@@ -5,6 +5,10 @@ import 'package:flutter/material.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ 
+ /// Sección de ajustes de reproducción con diseño moderno.
++///
++/// Criterio de color de los iconos: `AppTheme.primary` para interruptores
++/// (ajustes binarios) y `AppTheme.accent` para lo que abre una hoja o un
++/// diálogo. Nunca colores sueltos, así la pantalla entera se lee igual.
+ class PlaybackSettingsSection extends ConsumerWidget {
+   const PlaybackSettingsSection({super.key});
+ 
+@@ -16,79 +20,73 @@ class PlaybackSettingsSection extends ConsumerWidget {
+       audioPlayerServiceProvider.select((s) => s.keepPlaying),
+     );
+ 
+-    return Container(
+-      decoration: BoxDecoration(
+-        color: AppTheme.cardDark,
+-        borderRadius: BorderRadius.circular(16),
+-      ),
+-      child: Column(
+-        children: [
+-          _PlaybackTile(
+-            icon: Icons.headphones_rounded,
+-            iconColor: Colors.greenAccent,
+-            title: 'Seguir sonando ante interrupciones',
+-            subtitle: 'No pausar por avisos ni por otras apps. Al desconectar '
+-                'los audífonos sí se pausa. Una llamada puede silenciarlo.',
+-            value: keepPlaying,
+-            onChanged: (v) => ref
+-                .read(audioPlayerServiceProvider.notifier)
+-                .setKeepPlaying(v),
+-          ),
+-          const Divider(height: 1, indent: 56),
+-          _PlaybackTile(
+-            icon: Icons.queue_music_rounded,
+-            iconColor: AppTheme.primary,
+-            title: 'Gapless playback',
+-            subtitle: 'Reproducción continua sin pausas',
+-            value: config.gaplessEnabled,
+-            onChanged: (v) => notifier.setGapless(v),
+-          ),
+-          const Divider(height: 1, indent: 56),
+-          _PlaybackTile(
+-            icon: Icons.swap_horiz_rounded,
+-            iconColor: AppTheme.accent,
+-            title: 'Crossfade',
+-            subtitle: 'Transición suave entre canciones',
+-            value: config.crossfadeEnabled,
+-            onChanged: (v) => notifier.setCrossfade(v),
+-          ),
+-          if (config.crossfadeEnabled) ...[
+-            Padding(
+-              padding: EdgeInsets.fromLTRB(56, 4, 20, 16),
+-              child: Row(
+-                children: [
+-                  Expanded(
+-                    child: Text(
+-                      'Duración',
+-                      style: TextStyle(
+-                        color: AppTheme.textSecondary,
+-                        fontSize: 13,
+-                      ),
+-                    ),
+-                  ),
+-                  Text(
+-                    '${config.crossfadeDuration.inSeconds}s',
++    return Column(
++      children: [
++        _PlaybackTile(
++          icon: Icons.headphones_rounded,
++          iconColor: AppTheme.primary,
++          title: 'Seguir sonando ante interrupciones',
++          subtitle: 'No pausar por avisos ni por otras apps. Al desconectar '
++              'los audífonos sí se pausa. Una llamada puede silenciarlo.',
++          value: keepPlaying,
++          onChanged: (v) => ref
++              .read(audioPlayerServiceProvider.notifier)
++              .setKeepPlaying(v),
++        ),
++        const Divider(height: 1, indent: 56),
++        _PlaybackTile(
++          icon: Icons.queue_music_rounded,
++          iconColor: AppTheme.primary,
++          title: 'Gapless playback',
++          subtitle: 'Reproducción continua sin pausas',
++          value: config.gaplessEnabled,
++          onChanged: (v) => notifier.setGapless(v),
++        ),
++        const Divider(height: 1, indent: 56),
++        _PlaybackTile(
++          icon: Icons.swap_horiz_rounded,
++          iconColor: AppTheme.primary,
++          title: 'Crossfade',
++          subtitle: 'Transición suave entre canciones',
++          value: config.crossfadeEnabled,
++          onChanged: (v) => notifier.setCrossfade(v),
++        ),
++        if (config.crossfadeEnabled) ...[
++          Padding(
++            padding: EdgeInsets.fromLTRB(56, 4, 20, 16),
++            child: Row(
++              children: [
++                Expanded(
++                  child: Text(
++                    'Duración',
+                     style: TextStyle(
+-                      color: AppTheme.primary,
+-                      fontSize: 14,
+-                      fontWeight: FontWeight.w600,
++                      color: AppTheme.textSecondary,
++                      fontSize: 13,
+                     ),
+                   ),
+-                ],
+-              ),
++                ),
++                Text(
++                  '${config.crossfadeDuration.inSeconds}s',
++                  style: TextStyle(
++                    color: AppTheme.primary,
++                    fontSize: 14,
++                    fontWeight: FontWeight.w600,
++                  ),
++                ),
++              ],
+             ),
+-          ],
+-          const Divider(height: 1, indent: 56),
+-          _PlaybackTile(
+-            icon: Icons.volume_up_rounded,
+-            iconColor: Colors.orangeAccent,
+-            title: 'Normalización',
+-            subtitle: 'Nivelar volumen entre canciones',
+-            value: config.normalizeVolume,
+-            onChanged: (v) => notifier.setNormalize(v),
+           ),
+         ],
+-      ),
++        const Divider(height: 1, indent: 56),
++        _PlaybackTile(
++          icon: Icons.volume_up_rounded,
++          iconColor: AppTheme.primary,
++          title: 'Normalización',
++          subtitle: 'Nivelar volumen entre canciones',
++          value: config.normalizeVolume,
++          onChanged: (v) => notifier.setNormalize(v),
++        ),
++      ],
+     );
+   }
+ }
+diff --git a/lib/features/settings/settings_screen.dart b/lib/features/settings/settings_screen.dart
+index ea95b95..9f2e08e 100644
+--- a/lib/features/settings/settings_screen.dart
++++ b/lib/features/settings/settings_screen.dart
+@@ -6,6 +6,7 @@ import 'package:audi_rep/features/visualizer/wave_style_picker.dart';
+ import 'package:audi_rep/features/settings/sleep_timer_service.dart';
+ import 'package:flutter/material.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
++import 'package:package_info_plus/package_info_plus.dart';
+ 
+ /// Pantalla de ajustes con diseño moderno.
+ class SettingsScreen extends ConsumerStatefulWidget {
+@@ -18,8 +19,6 @@ class SettingsScreen extends ConsumerStatefulWidget {
+ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+   @override
+   Widget build(BuildContext context) {
+-    final sleepTimer = ref.watch(sleepTimerProvider);
+-
+     return Scaffold(
+       body: SafeArea(
+         child: ListView(
+@@ -72,36 +71,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+             ),
+             const SizedBox(height: 24),
+ 
+-            // ── Ondas ──
+-            _SectionTitle('Ondas'),
+-            const SizedBox(height: 12),
+-            const _SettingsCard(child: _WaveSettings()),
+-            const SizedBox(height: 24),
+-
+             // ── Reproducción ──
++            // Los interruptores van juntos y el temporizador (que abre una
++            // hoja, no conmuta) queda separado al final de la misma tarjeta.
+             _SectionTitle('Reproducción'),
+             const SizedBox(height: 12),
+-            const _ReproductionSettings(),
++            const _SettingsCard(
++              child: Column(
++                children: [
++                  PlaybackSettingsSection(),
++                  Divider(height: 1, indent: 16, endIndent: 16),
++                  _SleepTimerTile(),
++                ],
++              ),
++            ),
+             const SizedBox(height: 24),
+ 
+-            // ── Temporizador de sueño ──
+-            _SectionTitle('Temporizador de sueño'),
++            // ── Reproductor ──
++            _SectionTitle('Reproductor'),
+             const SizedBox(height: 12),
+-            _SettingsCard(
+-              child: _SettingsTile(
+-                icon: Icons.timer_rounded,
+-                iconColor: AppTheme.accent,
+-                title: 'Detener reproducción',
+-                subtitle: sleepTimer.isActive
+-                    ? 'Se detendrá en ${sleepTimer.remaining.inMinutes} min'
+-                    : 'Apagado',
+-                trailing: Icon(
+-                  Icons.chevron_right_rounded,
+-                  color: AppTheme.textSecondary,
+-                ),
+-                onTap: () => _showSleepTimerPicker(),
+-              ),
+-            ),
++            const _SettingsCard(child: _WaveSettings()),
+             const SizedBox(height: 24),
+ 
+             // ── Acerca de ──
+@@ -110,11 +99,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+             _SettingsCard(
+               child: Column(
+                 children: [
++                  const _AppVersionTile(),
++                  const Divider(height: 1, indent: 56),
+                   _SettingsTile(
+-                    icon: Icons.music_note_rounded,
++                    icon: Icons.code_rounded,
+                     iconColor: AppTheme.primary,
+-                    title: 'AudiRep',
+-                    subtitle: 'Versión 1.0.0',
++                    title: 'Desarrollador',
++                    subtitle: 'GhostAlone17',
+                   ),
+                   const Divider(height: 1, indent: 56),
+                   _SettingsTile(
+@@ -137,8 +128,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+     );
+   }
+ 
+-  void _showSleepTimerPicker() => showSleepTimerSheet(context);
+-
+   void _showPrivacyPolicy() {
+     showDialog(
+       context: context,
+@@ -279,12 +268,71 @@ class _SettingsTile extends StatelessWidget {
+   }
+ }
+ 
+-class _ReproductionSettings extends ConsumerWidget {
+-  const _ReproductionSettings();
++/// Interruptor que abre la hoja del temporizador de sueño. Va en la tarjeta
++/// de Reproducción, separado de los interruptores porque no conmuta un
++/// valor: lanza una acción.
++class _SleepTimerTile extends ConsumerWidget {
++  const _SleepTimerTile();
+ 
+   @override
+   Widget build(BuildContext context, WidgetRef ref) {
+-    return const PlaybackSettingsSection();
++    final sleepTimer = ref.watch(sleepTimerProvider);
++    return _SettingsTile(
++      icon: Icons.timer_rounded,
++      iconColor: AppTheme.accent,
++      title: 'Temporizador de sueño',
++      subtitle: sleepTimer.isActive
++          ? 'Se detendrá en ${sleepTimer.remaining.inMinutes} min'
++          : 'Apagado',
++      trailing: Icon(
++        Icons.chevron_right_rounded,
++        color: AppTheme.textSecondary,
++      ),
++      onTap: () => showSleepTimerSheet(context),
++    );
++  }
++}
++
++/// Versión leída del propio paquete (pubspec.yaml / versionCode de Android),
++/// así no hay que mantener el número a mano en dos sitios.
++class _AppVersionTile extends StatefulWidget {
++  const _AppVersionTile();
++
++  @override
++  State<_AppVersionTile> createState() => _AppVersionTileState();
++}
++
++class _AppVersionTileState extends State<_AppVersionTile> {
++  String _version = '';
++
++  @override
++  void initState() {
++    super.initState();
++    _load();
++  }
++
++  Future<void> _load() async {
++    try {
++      final info = await PackageInfo.fromPlatform();
++      if (!mounted) return;
++      setState(() {
++        _version = info.buildNumber.isEmpty
++            ? info.version
++            : '${info.version}+${info.buildNumber}';
++      });
++    } catch (_) {
++      // Plugin no disponible (p. ej. en pruebas): se queda sin versión.
++    }
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    return _SettingsTile(
++      icon: Icons.music_note_rounded,
++      iconColor: AppTheme.primary,
++      title: 'AudiRep',
++      subtitle: _version.isEmpty ? 'Cargando versión…' : 'Versión $_version',
++    );
+   }
+ }
+ 
+diff --git a/pubspec.yaml b/pubspec.yaml
+index dd51277..3143abb 100644
+--- a/pubspec.yaml
++++ b/pubspec.yaml
+@@ -2,7 +2,7 @@ name: audi_rep
+ description: AudiRep - Reproductor de música móvil moderno y simple.
+ publish_to: 'none'
+ 
+-version: 1.0.0+1
++version: 2.0.0+2
+ 
+ environment:
+   sdk: '>=3.3.0 <4.0.0'
+@@ -43,6 +43,9 @@ dependencies:
+   # Pantalla encendida (visualizador)
+   wakelock_plus: ^1.4.0
+ 
++  # Versi�n real de la app (la lee de pubspec.yaml / Android)
++  package_info_plus: ^10.2.2
++
+   # Utilidades
+   uuid: ^4.3.3
+   intl: ^0.19.0
+-- 
+2.46.2.windows.1
+
