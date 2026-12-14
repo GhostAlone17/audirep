@@ -56,24 +56,59 @@ class _FilteredSongsState extends State<FilteredSongs> {
                   ),
                 ),
               ),
+              // Elegir por qué campo se ordena (menú con tamaño según el
+              // número de opciones, sin el espacio vacío de antes).
               PopupMenuButton<(String, SortOrder, SortOrder)>(
-                tooltip: 'Ordenar',
+                tooltip: 'Ordenar por',
+                icon: Icon(
+                  Icons.sort_rounded,
+                  color: AppTheme.textSecondary,
+                ),
+                color: AppTheme.surfaceDark,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                onSelected: (c) => setState(() => _order = defaultOrder(c)),
+                itemBuilder: (_) => [
+                  for (final c in sortCriteria)
+                    PopupMenuItem(
+                      value: c,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 18,
+                            child: c == selected
+                                ? Icon(
+                                    Icons.check_rounded,
+                                    size: 18,
+                                    color: AppTheme.primary,
+                                  )
+                                : null,
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            c.$1,
+                            style: TextStyle(color: AppTheme.textPrimary),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+              // La dirección (arriba/abajo) se cambia con su propio botón, en
+              // vez de depender de tocar dos veces el mismo criterio.
+              IconButton(
+                tooltip: descending
+                    ? 'Descendente; tocar para ascendente'
+                    : 'Ascendente; tocar para descendente',
+                onPressed: () => setState(() => _order = flipOrder(_order)),
                 icon: Icon(
                   descending
                       ? Icons.arrow_downward_rounded
                       : Icons.arrow_upward_rounded,
-                  color: AppTheme.textSecondary,
+                  color: AppTheme.primary,
                 ),
-                onSelected: (c) =>
-                    setState(() => _order = nextOrder(_order, c)),
-                itemBuilder: (_) => [
-                  for (final c in sortCriteria)
-                    CheckedPopupMenuItem(
-                      value: c,
-                      checked: c == selected,
-                      child: Text(c.$1),
-                    ),
-                ],
               ),
             ],
           ),

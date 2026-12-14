@@ -16,17 +16,22 @@ void main() {
   final songs = [_song('Beta', 100), _song('Alfa', 300), _song('Gama', 200)];
   List<String> titles(List<Song> l) => [for (final s in l) s.title];
 
-  test('Tocar el mismo criterio invierte el orden', () {
-    final title = sortCriteria.first;
-    expect(nextOrder(SortOrder.titleAsc, title), SortOrder.titleDesc);
-    expect(nextOrder(SortOrder.titleDesc, title), SortOrder.titleAsc);
+  test('Elegir un criterio usa su orden por defecto', () {
+    expect(defaultOrder(sortCriteria.first), SortOrder.titleAsc);
+    expect(defaultOrder(sortCriteria[1]), SortOrder.artistAsc);
+    expect(defaultOrder(sortCriteria[3]), SortOrder.durationShort);
   });
 
   test('La fecha empieza por lo más nuevo', () {
-    expect(
-      nextOrder(SortOrder.titleAsc, sortCriteria[2]),
-      SortOrder.dateNewest,
-    );
+    expect(defaultOrder(sortCriteria[2]), SortOrder.dateNewest);
+  });
+
+  test('La dirección se invierte por separado', () {
+    expect(flipOrder(SortOrder.titleAsc), SortOrder.titleDesc);
+    expect(flipOrder(SortOrder.titleDesc), SortOrder.titleAsc);
+    expect(flipOrder(SortOrder.dateNewest), SortOrder.dateOldest);
+    expect(flipOrder(SortOrder.dateOldest), SortOrder.dateNewest);
+    expect(flipOrder(SortOrder.durationShort), SortOrder.durationLong);
   });
 
   test('Ordena sin modificar la lista original', () {

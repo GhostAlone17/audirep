@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:audi_rep/data/local/album_art_service.dart';
 import 'package:audi_rep/domain/entities/song.dart';
@@ -28,6 +29,11 @@ abstract interface class PlaybackControls {
 /// plano mientras suena. Los botones del sistema se reenvían al reproductor.
 class AudiRepAudioHandler extends BaseAudioHandler {
   PlaybackControls? _controls;
+
+  /// Consulta la carátula propia del usuario para una canción (null si no la
+  /// tiene). La pasa `audioPlayerServiceProvider` para que la notificación
+  /// muestre lo mismo que la lista.
+  String? Function(String songId)? _customCover;
 
   // Lo último publicado, para no avisar al sistema en cada tick de posición.
   String? _publishedSongId;
@@ -63,9 +69,18 @@ class AudiRepAudioHandler extends BaseAudioHandler {
     }
   }
 
-  void attach(PlaybackControls controls) => _controls = controls;
+  void attach(
+    PlaybackControls controls, {
+    String? Function(String songId)? customCover,
+  }) {
+    _controls = controls;
+    _customCover = customCover;
+  }
 
-  void detach() => _controls = null;
+  void detach() {
+    _controls = null;
+    _customCover = null;
+  }
 
   // ─── Órdenes que llegan del sistema ───
 
@@ -178,16 +193,30 @@ class AudiRepAudioHandler extends BaseAudioHandler {
     try {
       final id = int.tryParse(song.id);
       if (id == null) return;
-      final bytes = await AlbumArtService.instance.artwork(id, 400);
+
+      // Primero la carátula que eligió el usuario (misma prioridad que en la
+      // lista); si no tiene, la incrustada en el archivo.
+      Uint8List? bytes;
+      String? customPath;
+      try {
+        customPath = _customCover?.call(song.id);
+      } catch (_) {
+        customPath = null; // el ámbito de Riverpod ya se cerró
+      }
+      if (customPath != null && customPath.isNotEmpty) {
+        final custom = File(customPath);
+        if (await custom.exists()) bytes = await custom.readAsBytes();
+      }
+      bytes ??= await AlbumArtService.instance.artwork(id, 400);
       if (bytes == null || generation != _artGeneration) return;
 
       final dir = await getTemporaryDirectory();
       // Un archivo por canción: el sistema cachea las imágenes por URI.
       final file = File(p.join(dir.path, 'notif_art_${song.id}.jpg'));
-      if (!await file.exists()) {
-        await file.writeAsBytes(bytes, flush: true);
-        unawaited(_pruneArtCache(dir));
-      }
+      // Se reescribe siempre: la carátula propia puede haber cambiado.
+      await file.writeAsBytes(bytes, flush: true);
+      unawaited(_pruneArtCache(dir));
+
       if (generation != _artGeneration) return;
 
       final current = mediaItem.value;

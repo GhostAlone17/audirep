@@ -1,4 +1,5 @@
 import 'package:audi_rep/core/theme/app_theme.dart';
+import 'package:audi_rep/core/widgets/choice_button.dart';
 import 'package:audi_rep/features/equalizer/equalizer_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -64,18 +65,14 @@ class EqualizerScreen extends ConsumerWidget {
             const SizedBox(height: 16),
             Wrap(
               spacing: 8,
-              runSpacing: 4,
+              runSpacing: 8,
               children: [
                 for (final name in [...eqPresets.keys, eqCustomPreset])
-                  ChoiceChip(
-                    label: Text(name),
+                  ChoiceButton(
+                    label: name,
                     // Sin palomita: el ancho no cambia al elegir.
-                    showCheckmark: false,
                     selected: state.presetName == name,
-                    selectedColor: AppTheme.primary,
-                    backgroundColor: AppTheme.cardDark,
-                    onSelected:
-                        enabled ? (_) => notifier.applyPreset(name) : null,
+                    onTap: enabled ? () => notifier.applyPreset(name) : null,
                   ),
               ],
             ),

@@ -1,6 +1,7 @@
 import 'package:audi_rep/core/widgets/fast_scrollbar.dart';
 import 'dart:async';
 import 'package:audi_rep/core/theme/app_theme.dart';
+import 'package:audi_rep/core/widgets/choice_button.dart';
 import 'package:audi_rep/domain/entities/song.dart';
 import 'package:audi_rep/features/library/library_provider.dart';
 import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
@@ -233,30 +234,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             runSpacing: 8,
             children: _searchFields.map((f) {
               final isSelected = _searchField == f['value'];
-              return GestureDetector(
+              return ChoiceButton(
+                label: f['label']!,
+                selected: isSelected,
                 onTap: () {
                   setState(() => _searchField = f['value']!);
                   _performSearch();
                 },
-                child: Container(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isSelected ? AppTheme.primary : AppTheme.cardDarkHover,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    f['label']!,
-                    style: TextStyle(
-                      color: isSelected ? Colors.white : AppTheme.textSecondary,
-                      fontSize: 13,
-                      fontWeight:
-                          isSelected ? FontWeight.w600 : FontWeight.w500,
-                    ),
-                  ),
-                ),
               );
             }).toList(),
           ),
@@ -278,7 +262,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             children: _durationPresets.map((d) {
               final isSelected = _minDuration == d['min'] &&
                   _maxDuration == d['max'];
-              return GestureDetector(
+              return ChoiceButton(
+                label: d['label'],
+                selected: isSelected,
                 onTap: () {
                   setState(() {
                     if (isSelected) {
@@ -291,26 +277,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   });
                   _performSearch();
                 },
-                child: Container(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isSelected ? AppTheme.accent : AppTheme.cardDarkHover,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    d['label'],
-                    style: TextStyle(
-                      color:
-                          isSelected ? Colors.white : AppTheme.textSecondary,
-                      fontSize: 13,
-                      fontWeight:
-                          isSelected ? FontWeight.w600 : FontWeight.w500,
-                    ),
-                  ),
-                ),
               );
             }).toList(),
           ),

@@ -36,6 +36,9 @@ class SongDetailSheet extends ConsumerStatefulWidget {
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       useSafeArea: true,
+      // El cierre arrastrando lo maneja la propia hoja (ver _dragY): con el
+      // arrastre nativo, la lista interior ganaba el gesto y no pasaba nada.
+      enableDrag: false,
       builder: (_) => SongDetailSheet(
         song: song,
         queue: queue,
@@ -49,6 +52,36 @@ class SongDetailSheet extends ConsumerStatefulWidget {
 }
 
 class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
+  /// Desplazamiento vertical arrastrado hacia abajo (en píxeles).
+  double _dragY = 0;
+  double _dragStartY = 0;
+  bool _dragging = false;
+
+  /// Para saber si la lista está en el tope: solo entonces un arrastre hacia
+  /// abajo cierra la hoja (si no, primero se debería poder bajar la lista).
+  final ScrollController _scroll = ScrollController();
+
+  /// Píxeles que hay que arrastrar para cerrar.
+  static const double _closeThreshold = 120;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _endDrag() {
+    if (!_dragging) return;
+    if (_dragY > _closeThreshold) {
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() {
+      _dragging = false;
+      _dragY = 0;
+    });
+  }
+
   String _formatDuration(int ms) {
     final duration = Duration(milliseconds: ms);
     final minutes = duration.inMinutes;
@@ -202,13 +235,35 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(context).height * 0.9,
         ),
-        child: Container(
-          decoration: BoxDecoration(
-            color: AppTheme.surfaceDark,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(24, 12, 24, 24),
+        // Arrastrar hacia abajo desde el tope cierra la hoja (Listener en vez
+        // de GestureDetector: escucha el puntero aunque la lista gane el gesto).
+        child: Listener(
+          onPointerDown: (e) => _dragStartY = e.position.dy,
+          onPointerMove: (e) {
+            final dy = e.position.dy - _dragStartY;
+            final atTop = !_scroll.hasClients || _scroll.offset <= 0.5;
+            if (dy <= 0 || !atTop) return;
+            if (!_dragging) _dragging = true;
+            if ((dy - _dragY).abs() < 0.5) return;
+            setState(() => _dragY = dy);
+          },
+          onPointerUp: (_) => _endDrag(),
+          onPointerCancel: (_) => _endDrag(),
+          child: AnimatedContainer(
+            // Mientras se arrastra, sin animación; al soltar, vuelve suave.
+            duration: _dragging
+                ? Duration.zero
+                : const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+            transform: Matrix4.translationValues(0, _dragY, 0),
+            transformAlignment: Alignment.topCenter,
+            decoration: BoxDecoration(
+              color: AppTheme.surfaceDark,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: SingleChildScrollView(
+              controller: _scroll,
+              padding: EdgeInsets.fromLTRB(24, 12, 24, 24),
             child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -466,8 +521,9 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
                 ),
               ),
             ],
+            ),
           ),
-          ),
+        ),
         ),
       ),
     );

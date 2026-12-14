@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:audi_rep/core/native/audio_native_bridge.dart';
 import 'package:audi_rep/core/preferences/app_preferences.dart';
 import 'package:audi_rep/domain/entities/song.dart';
+import 'package:audi_rep/features/library/custom_covers.dart';
 import 'package:audi_rep/features/player/audio_handler.dart';
 import 'package:audi_rep/features/player/audio_player_state.dart';
 import 'package:audi_rep/features/player/play_queue.dart';
@@ -52,6 +53,14 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState>
   DateTime _lastPositionSave = DateTime.fromMillisecondsSinceEpoch(0);
   bool _completionHandled = false;
   bool _sessionRestored = false;
+
+  /// Número de la carga pedida más recientemente. Las anteriores, al llegar su
+  /// turno, ven que quedaron viejas y se descartan sin tocar el estado.
+  int _loadSeq = 0;
+
+  /// Serializa las cargas para que `setFilePath` no se solape cuando se saltan
+  /// varias canciones seguidas (era lo que provocaba "No se pudo reproducir").
+  Future<void> _loadChain = Future.value();
 
   /// La posición se emite cada 250 ms como máximo (suficiente para una barra
   /// de progreso y evita reconstruir la UI en cada frame).
@@ -267,24 +276,52 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState>
   /// Carga una canción desde un archivo local. Devuelve false si falló.
   ///
   /// Con [autoPlay] en false la deja lista y en pausa (restaurar sesión).
+  ///
+  /// Las cargas se encadenan y la más reciente pisa a las anteriores: así, al
+  /// saltar canciones seguidas, solo se carga la última y ninguna cancelada
+  /// deja el aviso de "No se pudo reproducir".
   Future<bool> _load(
     Song song, {
     bool autoPlay = true,
     Duration? startAt,
+  }) {
+    final seq = ++_loadSeq;
+    final run = _loadChain.then(
+      (_) => _performLoad(song, seq, autoPlay: autoPlay, startAt: startAt),
+    );
+    // La cadena nunca se rompe: un fallo no debe frenar la siguiente carga.
+    _loadChain = run.then((_) {}, onError: (_) {});
+    return run;
+  }
+
+  Future<bool> _performLoad(
+    Song song,
+    int seq, {
+    bool autoPlay = true,
+    Duration? startAt,
   }) async {
+    // Llegó una carga más reciente mientras esta esperaba su turno: no interesa.
+    if (seq != _loadSeq) return false;
+
     state = state.copyWith(clearError: true);
     try {
       if (!await File(song.data).exists()) {
         throw const FileSystemException('El archivo ya no existe');
       }
+      if (seq != _loadSeq) return false; // cambió mientras comprobábamos
       await _player.setFilePath(song.data, initialPosition: startAt);
     } catch (e) {
       debugPrint('No se pudo cargar "${song.title}": $e');
-      state = state.copyWith(
-        errorMessage: 'No se pudo reproducir "${song.title}"',
-      );
+      // Solo la carga vigente puede avisar; una descartada se calla.
+      if (seq == _loadSeq) {
+        state = state.copyWith(
+          errorMessage: 'No se pudo reproducir "${song.title}"',
+        );
+      }
       return false;
     }
+
+    if (seq != _loadSeq) return false;
 
     state = state.copyWith(
       currentSong: song,
@@ -482,8 +519,13 @@ final audioPlayerServiceProvider =
   );
   if (handler != null) {
     // Notificación y pantalla de bloqueo: reciben cada cambio de estado y
-    // devuelven sus botones al reproductor.
-    handler.attach(service);
+    // devuelven sus botones al reproductor. La carátula propia del usuario se
+    // le pasa como consulta para que la notificación la muestre igual que la
+    // lista (si no, solo salía la incrustada en el archivo).
+    handler.attach(
+      service,
+      customCover: (id) => ref.read(customCoversProvider)[id],
+    );
     final removeListener =
         service.addListener(handler.publish, fireImmediately: false);
     ref.onDispose(() {

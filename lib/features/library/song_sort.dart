@@ -21,12 +21,21 @@ const List<(String, SortOrder, SortOrder)> sortCriteria = [
   ('Duración', SortOrder.durationShort, SortOrder.durationLong),
 ];
 
-/// Orden que resulta al tocar un criterio: si ya estaba elegido se invierte.
-/// La fecha empieza por lo más nuevo; lo demás, en ascendente.
-SortOrder nextOrder(SortOrder current, (String, SortOrder, SortOrder) tapped) {
-  if (current == tapped.$2) return tapped.$3;
-  if (current == tapped.$3) return tapped.$2;
+/// Orden por defecto al elegir un criterio (sin invertir nada): la fecha
+/// empieza por lo más nuevo; lo demás, en ascendente. La dirección se cambia
+/// después con [flipOrder], en vez de depender de tocar dos veces.
+SortOrder defaultOrder((String, SortOrder, SortOrder) tapped) {
   return tapped.$2 == SortOrder.dateOldest ? tapped.$3 : tapped.$2;
+}
+
+/// Invierte la dirección del criterio actual (ascendente <-> descendente)
+/// manteniendo el mismo campo de orden.
+SortOrder flipOrder(SortOrder current) {
+  for (final c in sortCriteria) {
+    if (c.$2 == current) return c.$3;
+    if (c.$3 == current) return c.$2;
+  }
+  return current;
 }
 
 List<Song> sortSongs(List<Song> songs, SortOrder order) {

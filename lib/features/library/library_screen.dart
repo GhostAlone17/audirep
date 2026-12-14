@@ -40,7 +40,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   /// null = aún preguntando; true/false = resultado del permiso de audio.
   bool? _permissionGranted;
   SortOrder _sortOrder = SortOrder.titleAsc;
-  bool _isGridView = false;
 
   @override
   void initState() {
@@ -228,7 +227,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
           // Sort
           _HeaderButton(
             icon: Icons.sort_rounded,
-            tooltip: 'Ordenar y vista',
+            tooltip: 'Ordenar',
             onTap: _showSortMenu,
           ),
           const SizedBox(width: 2),
@@ -310,7 +309,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     return TabBarView(
       controller: _tabController,
       children: [
-        _SongsTab(songs: sortSongs(songs, _sortOrder), isGridView: _isGridView, sortOrder: _sortOrder),
+        _SongsTab(songs: sortSongs(songs, _sortOrder), sortOrder: _sortOrder),
         const _RecentTab(),
         _AlbumsTab(songs: songs),
         _ArtistsTab(songs: songs),
@@ -322,16 +321,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   }
 
   static const String _sortKey = 'library.sort';
-  static const String _viewKey = 'library.view';
 
   Future<void> _restoreViewPreferences() async {
     final prefs = ref.read(appPreferencesProvider);
     final sort = await prefs.getString(_sortKey);
-    final view = await prefs.getString(_viewKey);
     if (!mounted) return;
     setState(() {
       _sortOrder = SortOrder.values.asNameMap()[sort] ?? _sortOrder;
-      _isGridView = view == 'grid';
     });
   }
 
@@ -345,16 +341,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       showDragHandle: true,
       builder: (context) => StatefulBuilder(
         builder: (context, setSheetState) {
-          void apply({SortOrder? order, bool? grid}) {
-            setState(() {
-              _sortOrder = order ?? _sortOrder;
-              _isGridView = grid ?? _isGridView;
-            });
+          void apply(SortOrder order) {
+            setState(() => _sortOrder = order);
             setSheetState(() {});
-            final prefs = ref.read(appPreferencesProvider);
-            prefs.setString(_sortKey, _sortOrder.name);
-            prefs.setString(_viewKey, _isGridView ? 'grid' : 'list');
+            ref.read(appPreferencesProvider).setString(_sortKey, order.name);
           }
+
+          // Elegir el campo usa su orden por defecto; la dirección (arriba/
+          // abajo) se cambia con su propio botón, igual que en Favoritos.
+          final matched = sortCriteria.firstWhere(
+            (c) => c.$2 == _sortOrder || c.$3 == _sortOrder,
+            orElse: () => sortCriteria.first,
+          );
+          final descending = matched.$3 == _sortOrder;
 
           return SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -362,34 +361,33 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SegmentedButton<bool>(
-                  segments: const [
-                    ButtonSegment(
-                      value: false,
-                      icon: Icon(Icons.view_list_rounded),
-                      label: Text('Lista'),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Ordenar por',
+                        style: TextStyle(
+                          color: AppTheme.textSecondary,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
                     ),
-                    ButtonSegment(
-                      value: true,
-                      icon: Icon(Icons.grid_view_rounded),
-                      label: Text('Cuadrícula'),
+                    IconButton(
+                      tooltip:
+                          descending ? 'Descendente' : 'Ascendente',
+                      onPressed: () => apply(flipOrder(_sortOrder)),
+                      icon: Icon(
+                        descending
+                            ? Icons.arrow_downward_rounded
+                            : Icons.arrow_upward_rounded,
+                        color: AppTheme.primary,
+                      ),
                     ),
                   ],
-                  selected: {_isGridView},
-                  showSelectedIcon: false,
-                  onSelectionChanged: (v) => apply(grid: v.first),
                 ),
-                const SizedBox(height: 12),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  child: Text(
-                    'Ordenar por (toca otra vez para invertir)',
-                    style: TextStyle(
-                      color: AppTheme.textSecondary,
-                      fontSize: 13,
-                    ),
-                  ),
-                ),
+                const SizedBox(height: 4),
                 for (final c in sortCriteria)
                   Builder(
                     builder: (context) {
@@ -402,16 +400,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
                         title: Text(c.$1),
                         trailing: selected
                             ? Icon(
-                                _sortOrder == c.$3
-                                    ? Icons.arrow_downward_rounded
-                                    : Icons.arrow_upward_rounded,
-                                semanticLabel: _sortOrder == c.$3
-                                    ? 'Descendente'
-                                    : 'Ascendente',
+                                Icons.check_rounded,
+                                color: AppTheme.primary,
+                                semanticLabel: 'Orden actual',
                               )
                             : null,
-                        onTap: () =>
-                            apply(order: nextOrder(_sortOrder, c)),
+                        onTap: () => apply(defaultOrder(c)),
                       );
                     },
                   ),
@@ -775,52 +769,16 @@ void _onSongLongPress(WidgetRef ref, Song song) {
 
 class _SongsTab extends ConsumerWidget {
   final List<Song> songs;
-  final bool isGridView;
   final SortOrder sortOrder;
 
   const _SongsTab({
     required this.songs,
-    required this.isGridView,
     required this.sortOrder,
   });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (songs.isEmpty) return const SizedBox.shrink();
-
-    if (isGridView) {
-      return FastScrollbar(
-      builder: (controller) => GridView.builder(
-        controller: controller,
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 80),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 200, // 2 columnas en móvil, más en tablet
-          childAspectRatio: 0.75,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12,
-        ),
-        itemCount: songs.length,
-        itemBuilder: (context, index) {
-          final song = songs[index];
-          return _SongGridTile(
-            song: song,
-            onTap: () => _onSongTap(ref, songs, index, () {
-              ref
-                  .read(audioPlayerServiceProvider.notifier)
-                  .playSongFromQueue(songs, index);
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => VisualizerScreen(song: song),
-                ),
-              );
-            }),
-            onLongPress: () => _onSongLongPress(ref, song),
-            onMoreTap: () => SongDetailSheet.show(context, song),
-          );
-        },
-      ),
-    );
-    }
 
     // Altura fija (rápida), pero crece si el usuario amplió el texto del
     // sistema: 52 (carátula) + 12*2 (padding) + 8 (margen) = 84 a escala 1.0.
@@ -974,137 +932,6 @@ class _SongTile extends ConsumerWidget {
                 Icons.more_vert_rounded,
                 color: AppTheme.textSecondary,
                 size: 20,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ──────────────────────────── Song Grid Tile ────────────────────────
-
-class _SongGridTile extends ConsumerWidget {
-  final Song song;
-  final VoidCallback onTap;
-  final VoidCallback onLongPress;
-  final VoidCallback onMoreTap;
-
-  const _SongGridTile({
-    required this.song,
-    required this.onTap,
-    required this.onLongPress,
-    required this.onMoreTap,
-  });
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final isFavorite = ref.watch(
-      favoriteIdsProvider.select((ids) => ids.contains(song.id)),
-    );
-    final selected =
-        ref.watch(selectionProvider.select((ids) => ids.contains(song.id)));
-
-    return GestureDetector(
-      onTap: onTap,
-      onLongPress: onLongPress,
-      child: Container(
-        decoration: BoxDecoration(
-          color: AppTheme.cardDark,
-          borderRadius: BorderRadius.circular(16),
-          border: selected
-              ? Border.all(color: AppTheme.primary, width: 2.5)
-              : null,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Album art
-            Expanded(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  AlbumArtWidget(
-                    audioId: int.tryParse(song.id) ?? 0,
-                    size: double.infinity,
-                  ),
-                  if (selected)
-                    const Positioned(
-                      top: 8,
-                      left: 8,
-                      child: _SelectedBadge(),
-                    ),
-                  // Favorite badge
-                  if (isFavorite)
-                    Positioned(
-                      top: 8,
-                      right: 8,
-                      child: Container(
-                        padding: EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.5),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.favorite_rounded,
-                          color: Colors.redAccent,
-                          size: 16,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            // Info
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 10, 4, 10),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          song.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: AppTheme.textPrimary,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          song.artist,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: AppTheme.textSecondary,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  // El mantenimiento largo ahora entra en selección, así que
-                  // la cuadrícula necesita su propio botón de detalles.
-                  IconButton(
-                    tooltip: 'Opciones de la canción',
-                    visualDensity: VisualDensity.compact,
-                    iconSize: 20,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(
-                      minWidth: 32,
-                      minHeight: 32,
-                    ),
-                    color: AppTheme.textSecondary,
-                    icon: const Icon(Icons.more_vert_rounded),
-                    onPressed: onMoreTap,
-                  ),
-                ],
               ),
             ),
           ],
@@ -1314,7 +1141,6 @@ class _RecentTab extends ConsumerWidget {
     if (recent.isEmpty) return const SizedBox.shrink();
     return _SongsTab(
       songs: recent,
-      isGridView: false,
       sortOrder: SortOrder.dateNewest,
     );
   }

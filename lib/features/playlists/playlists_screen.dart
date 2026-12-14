@@ -1,9 +1,13 @@
+import 'dart:io';
+
+import 'package:audi_rep/core/files/file_actions.dart';
 import 'package:audi_rep/core/widgets/fast_scrollbar.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/data/scanner/implementation/audio_scanner_service.dart';
 import 'package:audi_rep/data/scanner/interfaces/song_repository.dart';
 import 'package:audi_rep/domain/entities/song.dart';
 import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
+import 'package:audi_rep/features/playlists/playlist_covers.dart';
 import 'package:audi_rep/features/player/audio_player_service.dart';
 import 'package:audi_rep/features/visualizer/visualizer_screen.dart';
 import 'package:flutter/material.dart';
@@ -206,155 +210,17 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
   }
 
   void _showCreateDialog() {
-    final nameController = TextEditingController();
-    final descController = TextEditingController();
-
-    showDialog(
+    showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: AppTheme.surfaceDark,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: Text(
-          'Nueva playlist',
-          style: TextStyle(color: AppTheme.textPrimary, fontSize: 20),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameController,
-              style: TextStyle(color: AppTheme.textPrimary),
-              decoration: InputDecoration(
-                hintText: 'Nombre',
-                hintStyle: TextStyle(color: AppTheme.textSecondary),
-                filled: true,
-                fillColor: AppTheme.cardDark,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: descController,
-              style: TextStyle(color: AppTheme.textPrimary),
-              decoration: InputDecoration(
-                hintText: 'Descripción (opcional)',
-                hintStyle: TextStyle(color: AppTheme.textSecondary),
-                filled: true,
-                fillColor: AppTheme.cardDark,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(
-              'Cancelar',
-              style: TextStyle(color: AppTheme.textSecondary),
-            ),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              if (nameController.text.trim().isEmpty) return;
-              final repo = ref.read(songRepositoryProvider);
-              await repo.createPlaylist(
-                nameController.text.trim(),
-                description: descController.text.trim().isEmpty
-                    ? null
-                    : descController.text.trim(),
-              );
-              if (context.mounted) Navigator.pop(context);
-              _loadPlaylists();
-            },
-            child: const Text('Crear'),
-          ),
-        ],
-      ),
-    );
+      builder: (_) => const _PlaylistDialog(),
+    ).then((_) => _loadPlaylists());
   }
 
   void _showEditDialog(PlaylistInfo playlist) {
-    final nameController = TextEditingController(text: playlist.name);
-    final descController =
-        TextEditingController(text: playlist.description ?? '');
-
-    showDialog(
+    showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: AppTheme.surfaceDark,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: Text(
-          'Editar playlist',
-          style: TextStyle(color: AppTheme.textPrimary, fontSize: 20),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameController,
-              style: TextStyle(color: AppTheme.textPrimary),
-              decoration: InputDecoration(
-                hintText: 'Nombre',
-                hintStyle: TextStyle(color: AppTheme.textSecondary),
-                filled: true,
-                fillColor: AppTheme.cardDark,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: descController,
-              style: TextStyle(color: AppTheme.textPrimary),
-              decoration: InputDecoration(
-                hintText: 'Descripción',
-                hintStyle: TextStyle(color: AppTheme.textSecondary),
-                filled: true,
-                fillColor: AppTheme.cardDark,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(
-              'Cancelar',
-              style: TextStyle(color: AppTheme.textSecondary),
-            ),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              if (nameController.text.trim().isEmpty) return;
-              final repo = ref.read(songRepositoryProvider);
-              await repo.updatePlaylist(
-                playlist.id,
-                name: nameController.text.trim(),
-                description: descController.text.trim().isEmpty
-                    ? null
-                    : descController.text.trim(),
-              );
-              if (context.mounted) Navigator.pop(context);
-              _loadPlaylists();
-            },
-            child: const Text('Guardar'),
-          ),
-        ],
-      ),
-    );
+      builder: (_) => _PlaylistDialog(playlist: playlist),
+    ).then((_) => _loadPlaylists());
   }
 
   Future<void> _deletePlaylist(PlaylistInfo playlist) async {
@@ -409,9 +275,231 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
   }
 }
 
+// ────────────────────────── Playlist Dialog ──────────────────────────
+
+/// Diálogo para crear o editar una playlist, con carátula opcional.
+///
+/// En crear, la carátula se guarda recién cuando la base devuelve el id
+/// (si no, quedaría huérfana en preferencias).
+class _PlaylistDialog extends ConsumerStatefulWidget {
+  final PlaylistInfo? playlist;
+
+  const _PlaylistDialog({this.playlist});
+
+  @override
+  ConsumerState<_PlaylistDialog> createState() => _PlaylistDialogState();
+}
+
+class _PlaylistDialogState extends ConsumerState<_PlaylistDialog> {
+  late final TextEditingController _name;
+  late final TextEditingController _desc;
+
+  /// Ruta elegida en esta sesión (null = sin cambios respecto a lo guardado).
+  String? _pickedPath;
+
+  bool get _isEditing => widget.playlist != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _name = TextEditingController(text: widget.playlist?.name ?? '');
+    _desc = TextEditingController(text: widget.playlist?.description ?? '');
+    if (_isEditing) {
+      _pickedPath = ref.read(playlistCoversProvider)['${widget.playlist!.id}'];
+    }
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _desc.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickCover() async {
+    final path = await ref.read(fileActionsProvider).pickImage();
+    if (path == null) return; // el usuario canceló
+    setState(() => _pickedPath = path);
+  }
+
+  void _removeCover() => setState(() => _pickedPath = null);
+
+  InputDecoration _fieldDecoration(String hint) {
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: TextStyle(color: AppTheme.textSecondary),
+      filled: true,
+      fillColor: AppTheme.cardDark,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide.none,
+      ),
+    );
+  }
+
+  Future<void> _save() async {
+    final name = _name.text.trim();
+    if (name.isEmpty) return;
+    final repo = ref.read(songRepositoryProvider);
+
+    int id;
+    if (_isEditing) {
+      id = widget.playlist!.id;
+      await repo.updatePlaylist(
+        id,
+        name: name,
+        description: _desc.text.trim().isEmpty ? null : _desc.text.trim(),
+      );
+    } else {
+      id = await repo.createPlaylist(
+        name,
+        description: _desc.text.trim().isEmpty ? null : _desc.text.trim(),
+      );
+    }
+
+    // La carátula se guarda con el id definitivo.
+    final covers = ref.read(playlistCoversProvider.notifier);
+    final current = ref.read(playlistCoversProvider)['$id'];
+    if (_pickedPath != null && _pickedPath != current) {
+      await covers.setCover(id, _pickedPath!);
+    } else if (_pickedPath == null && current != null) {
+      await covers.removeCover(id);
+    }
+
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: AppTheme.surfaceDark,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      title: Text(
+        _isEditing ? 'Editar playlist' : 'Nueva playlist',
+        style: TextStyle(color: AppTheme.textPrimary, fontSize: 20),
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _name,
+              style: TextStyle(color: AppTheme.textPrimary),
+              decoration: _fieldDecoration('Nombre'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _desc,
+              style: TextStyle(color: AppTheme.textPrimary),
+              decoration: _fieldDecoration(
+                _isEditing ? 'Descripción' : 'Descripción (opcional)',
+              ),
+            ),
+            const SizedBox(height: 20),
+            // Carátula: vista previa + elegir/quitar.
+            Row(
+              children: [
+                Container(
+                  width: 56,
+                  height: 56,
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: AppTheme.cardDark,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: _pickedPath == null
+                      ? Icon(
+                          Icons.queue_music_rounded,
+                          color: AppTheme.primary,
+                          size: 26,
+                        )
+                      : Image.file(
+                          File(_pickedPath!),
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Icon(
+                            Icons.queue_music_rounded,
+                            color: AppTheme.primary,
+                            size: 26,
+                          ),
+                        ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Carátula',
+                        style: TextStyle(
+                          color: AppTheme.textPrimary,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          TextButton.icon(
+                            onPressed: _pickCover,
+                            icon: Icon(
+                              Icons.image_rounded,
+                              size: 18,
+                              color: AppTheme.accent,
+                            ),
+                            label: Text(
+                              _pickedPath == null ? 'Elegir' : 'Cambiar',
+                              style: TextStyle(
+                                color: AppTheme.accent,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                          if (_pickedPath != null)
+                            TextButton.icon(
+                              onPressed: _removeCover,
+                              icon: const Icon(
+                                Icons.close_rounded,
+                                size: 18,
+                                color: Colors.redAccent,
+                              ),
+                              label: const Text(
+                                'Quitar',
+                                style: TextStyle(
+                                  color: Colors.redAccent,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(
+            'Cancelar',
+            style: TextStyle(color: AppTheme.textSecondary),
+          ),
+        ),
+        ElevatedButton(
+          onPressed: _save,
+          child: Text(_isEditing ? 'Guardar' : 'Crear'),
+        ),
+      ],
+    );
+  }
+}
+
 // ────────────────────────── Playlist Tile ──────────────────────────
 
-class _PlaylistTile extends StatelessWidget {
+class _PlaylistTile extends ConsumerWidget {
   final PlaylistInfo playlist;
   final VoidCallback onTap;
   final VoidCallback onDelete;
@@ -425,7 +513,12 @@ class _PlaylistTile extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Carátula propia si la hay; si no, el degradado de siempre.
+    final coverPath =
+        ref.watch(playlistCoversProvider)['${playlist.id}'];
+    final hasCover = coverPath != null && File(coverPath).existsSync();
+
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -437,23 +530,36 @@ class _PlaylistTile extends StatelessWidget {
         ),
         child: Row(
           children: [
-            // Icono
+            // Carátula o icono
             Container(
               width: 52,
               height: 52,
+              clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [AppTheme.primary, AppTheme.primaryLight],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
+                gradient: hasCover
+                    ? null
+                    : LinearGradient(
+                        colors: [AppTheme.primary, AppTheme.primaryLight],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
                 borderRadius: BorderRadius.circular(16),
               ),
-              child: const Icon(
-                Icons.queue_music_rounded,
-                color: Colors.white,
-                size: 28,
-              ),
+              child: hasCover
+                  ? Image.file(
+                      File(coverPath),
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const Icon(
+                        Icons.queue_music_rounded,
+                        color: Colors.white,
+                        size: 28,
+                      ),
+                    )
+                  : const Icon(
+                      Icons.queue_music_rounded,
+                      color: Colors.white,
+                      size: 28,
+                    ),
             ),
             const SizedBox(width: 14),
             // Info

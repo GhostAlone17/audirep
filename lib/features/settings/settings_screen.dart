@@ -1,5 +1,6 @@
 import 'package:audi_rep/core/providers/theme_provider.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
+import 'package:audi_rep/core/widgets/choice_button.dart';
 import 'package:audi_rep/features/settings/playback_settings_section.dart';
 import 'package:audi_rep/features/visualizer/visualizer_settings.dart';
 import 'package:audi_rep/features/visualizer/wave_style_picker.dart';
@@ -348,90 +349,110 @@ class _SleepTimerSheetState extends ConsumerState<_SleepTimerSheet> {
   Widget build(BuildContext context) {
     final currentSleepTimer = ref.watch(sleepTimerProvider);
 
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(24, 20, 24, 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: AppTheme.textSecondary.withOpacity(0.3),
-              borderRadius: BorderRadius.circular(2),
-            ),
+    // Misma estructura que la hoja de detalle de canción (que sí se ve
+    // completa): SafeArea + tope de alto + contenido desplazable. Sin el tope,
+    // la hoja se cortaba a media pantalla y no se alcanzaban las opciones.
+    return SafeArea(
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+        ),
+        child: Container(
+          decoration: BoxDecoration(
+            color: AppTheme.surfaceDark,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
           ),
-          const SizedBox(height: 24),
-          Text(
-            'Temporizador de sueño',
-            style: TextStyle(
-              color: AppTheme.textPrimary,
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'La música se detendrá automáticamente',
-            style: TextStyle(color: AppTheme.textSecondary, fontSize: 14),
-          ),
-          const SizedBox(height: 24),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: _durations.map((min) {
-              // Se redondea hacia arriba: recién puesto quedan 4:59 de 5.
-              final isSelected = currentSleepTimer.isActive &&
-                  (currentSleepTimer.remaining.inSeconds / 60).ceil() == min;
-              return GestureDetector(
-                onTap: () {
-                  ref.read(sleepTimerProvider.notifier).startMinutes(min);
-                  Navigator.pop(context);
-                },
-                child: Container(
-                  width: 70,
-                  padding: EdgeInsets.symmetric(vertical: 14),
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(24, 12, 24, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 40,
+                  height: 4,
                   decoration: BoxDecoration(
-                    color: isSelected
-                        ? AppTheme.primary
-                        : AppTheme.cardDarkHover,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: isSelected
-                          ? AppTheme.primary
-                          : AppTheme.cardDarkHover,
-                      width: 1.5,
-                    ),
-                  ),
-                  child: Center(
-                    child: Text(
-                      '${min}m',
-                      style: TextStyle(
-                        color:
-                            isSelected ? Colors.white : AppTheme.textPrimary,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                    color: AppTheme.textSecondary.withOpacity(0.3),
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
-              );
-            }).toList(),
-          ),
-          if (currentSleepTimer.isActive) ...[
-            const SizedBox(height: 20),
-            TextButton(
-              onPressed: () {
-                ref.read(sleepTimerProvider.notifier).stop();
-                Navigator.pop(context);
-              },
-              child: const Text(
-                'Detener temporizador',
-                style: TextStyle(color: Colors.redAccent),
-              ),
+                const SizedBox(height: 24),
+                Text(
+                  'Temporizador de sueño',
+                  style: TextStyle(
+                    color: AppTheme.textPrimary,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'La música se detendrá automáticamente',
+                  style:
+                      TextStyle(color: AppTheme.textSecondary, fontSize: 14),
+                ),
+                const SizedBox(height: 24),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: _durations.map((min) {
+                    // Se redondea hacia arriba: recién puesto quedan 4:59 de 5.
+                    final isSelected = currentSleepTimer.isActive &&
+                        (currentSleepTimer.remaining.inSeconds / 60).ceil() ==
+                            min;
+                    return GestureDetector(
+                      onTap: () {
+                        ref.read(sleepTimerProvider.notifier).startMinutes(min);
+                        Navigator.pop(context);
+                      },
+                      child: Container(
+                        width: 70,
+                        padding: EdgeInsets.symmetric(vertical: 14),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? AppTheme.primary
+                              : AppTheme.cardDarkHover,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: isSelected
+                                ? AppTheme.primary
+                                : AppTheme.cardDarkHover,
+                            width: 1.5,
+                          ),
+                        ),
+                        child: Center(
+                          child: Text(
+                            '${min}m',
+                            style: TextStyle(
+                              color: isSelected
+                                  ? Colors.white
+                                  : AppTheme.textPrimary,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+                if (currentSleepTimer.isActive) ...[
+                  const SizedBox(height: 20),
+                  TextButton(
+                    onPressed: () {
+                      ref.read(sleepTimerProvider.notifier).stop();
+                      Navigator.pop(context);
+                    },
+                    child: const Text(
+                      'Detener temporizador',
+                      style: TextStyle(color: Colors.redAccent),
+                    ),
+                  ),
+                ],
+              ],
             ),
-          ],
-        ],
+          ),
+        ),
       ),
     );
   }
@@ -486,12 +507,11 @@ class _ThemeModePicker extends ConsumerWidget {
             runSpacing: 8,
             children: [
               for (final option in _ThemeOption.list)
-                ChoiceChip(
-                  avatar: Icon(option.icon, size: 18),
-                  label: Text(option.label),
+                ChoiceButton(
+                  icon: option.icon,
+                  label: option.label,
                   selected: option.mode == mode,
-                  selectedColor: AppTheme.primary,
-                  onSelected: (_) => ref
+                  onTap: () => ref
                       .read(themeModeProvider.notifier)
                       .select(option.mode),
                 ),
@@ -578,10 +598,9 @@ void showSleepTimerSheet(BuildContext context) {
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: AppTheme.surfaceDark,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
+    // Fondo transparente: el redondeado y el color van en el contenido, igual
+    // que en la hoja de detalle de canción, para que respete el alto máximo.
+    backgroundColor: Colors.transparent,
     builder: (context) => _SleepTimerSheet(),
   );
 }
@@ -612,15 +631,14 @@ class _WaveSettings extends ConsumerWidget {
           const SizedBox(height: 12),
           Wrap(
             spacing: 8,
-            runSpacing: 4,
+            runSpacing: 8,
             children: [
               for (final option in OrientationLock.values)
-                ChoiceChip(
-                  avatar: Icon(option.icon, size: 18),
-                  label: Text(option.label),
+                ChoiceButton(
+                  icon: option.icon,
+                  label: option.label,
                   selected: option == lock,
-                  selectedColor: AppTheme.primary,
-                  onSelected: (_) => ref
+                  onTap: () => ref
                       .read(orientationLockProvider.notifier)
                       .select(option),
                 ),

@@ -178,6 +178,39 @@ causa raíz y cómo evitarlos. Documentado para no recaer.
   widget que desmontan el árbol lo detectan; ejecutarlos siempre después
   de aplicar un parche.
 
+### 2.10 "No se pudo reproducir" al saltar canciones seguidas
+
+- Síntoma: de vez en cuando, al pulsar siguiente/anterior varias veces
+  seguidas, salía el aviso `No se pudo reproducir "..."` de `_load`.
+- Causa: cada salto lanzaba `setFilePath()` SIN esperar al anterior. Dos
+  cargas solapadas sobre el mismo reproductor se pisaban y la que perdía
+  lanzaba excepción, que se mostraba como error real (aunque la canción
+  correcta llegaba a sonar).
+- Hoy (`audio_player_service.dart`): `_load` solo encadena
+  (`_loadChain`) y lleva un contador `_loadSeq`. Al entrar a
+  `_performLoad` se comprueba `seq != _loadSeq`: una carga vieja se
+  descarta SIN tocar estado y SIN escribir mensaje de error; solo la
+  última puede avisar. La cadena se reconoce con `onError: (_) {}` para
+  que un fallo no frenie la siguiente carga.
+- **Lección:** nunca solapar llamadas al mismo reproductor. Toda carga
+  debe pasar por una cola/serialización y llevar un número de secuencia
+  para que las obsoletas se callen.
+
+### 2.11 La notificación no mostraba la carátula propia
+
+- `_loadArt` solo consultaba `AlbumArtService.artwork()` (la incrustada
+  en el archivo). Si el usuario había elegido una carátula manual, la
+  lista la mostraba y la notificación salía vacía.
+- Hoy: `AudiRepAudioHandler.attach()` acepta un `customCover` (función
+  `songId -> ruta?`) que pasa `audioPlayerServiceProvider` leyendo
+  `customCoversProvider`; `_loadArt` la consulta PRIMERO y solo si no
+  existe cae a la incrustada. La caché `notif_art_<id>.jpg` se reescribe
+  siempre (antes solo se creaba si no existía, así que un cambio de
+  carátula propia no se reflejaba).
+- **Lección:** cada pantalla que muestre carátulas (lista, mini
+  reproductor, notificación) debe pasar por el MISMO resolver de
+  prioridad: propia > incrustada > degradado.
+
 ---
 
 ## 3. Rendimiento (UI y datos)
@@ -305,6 +338,28 @@ referencie deja de ser constante y el analizador la marca como error
 - Verificar siempre con `flutter analyze` filtrando solo `error` y
   `warning`: los `info` de estilo no bloquean.
 
+### 5.8 `SemanticsFlag` no sale de `material.dart`
+
+- `flutter analyze` marcaba `Undefined name 'SemanticsFlag'` en un test
+  aunque se importara `material.dart` y `flutter_test`.
+- Viene de `dart:ui`; en tests hay que añadir
+  `import 'package:flutter/rendering.dart';` (o `dart:ui`).
+- OJO en cascada: ese mismo error hizo que el frontend Dart compartido
+  revienta ("The Dart compiler exited unexpectedly") y OTRO test
+  (`audio_handler_test.dart`) apareciera como `loading ... [E]` sin
+  mostrar ningún error propio. Si un test falla en "loading", mirar
+  PRIMERO los errores de compilación del resto de tests antes de
+  sospechar de ese archivo.
+
+### 5.9 Renombrar o borrar una función: barrer usos antes
+
+- Se cambió `nextOrder()` por `defaultOrder()`/`flipOrder()` y
+  `flutter analyze` devolvió 2 `undefined_method` en archivos que no se
+  tocaban (`library_screen.dart`, `favorites_filter.dart`).
+- No es un error grave, pero el cambio de firma SIEMPRE debe ir
+  acompañado de un barrido: `grep -r "nombreAntiguo" lib test` antes de
+  dar por cerrado el cambio.
+
 ---
 
 ## 6. Checklist antes de dar un APK por bueno
@@ -335,3 +390,75 @@ referencie deja de ser constante y el analizador la marca como error
 - Caché de carátulas reales con `cacheWidth` reducido.
 - Firma release con keystore propio (hoy usa debug) y `applicationId` fuera
   de `com.example` antes de Play Store.
+
+---
+
+## 8. Tanda 8: selectores, hojas y estructura de la UI
+
+### 8.1 Hoja inferior cortada a media pantalla
+
+- `showSleepTimerSheet` usaba `backgroundColor` + `shape` propios del
+  `showModalBottomSheet`; con eso la hoja se limitaba a media pantalla y
+  las últimas opciones (45m/60m/90m) quedaban fuera.
+- Solución que sí funciona (la misma que ya usaba la hoja de detalle):
+  `backgroundColor: Colors.transparent` + `isScrollControlled: true` +
+  `useSafeArea: true`, y el redondeado y el color van en el CONTENIDO,
+  dentro de un `SafeArea(top: false)` → `ConstrainedBox(maxHeight:
+  0.85 * pantalla)` → `SingleChildScrollView`.
+- **Lección:** el `shape`/`backgroundColor` del propio
+  `showModalBottomSheet` compite con el alto del contenido; para hojas
+  con tope y desplazamiento, transparentes y con la forma pintada
+  dentro.
+
+### 8.2 Arrastrar para cerrar no funciona con una lista dentro
+
+- La hoja de detalle solo se cerraba con el botón atrás: el
+  `enableDrag: true` nativo pierde el gesto vertical contra el
+  `SingleChildScrollView` interior (la lista se queda en su tope y no
+  pasa nada).
+- Solución: `enableDrag: false` en el `showModalBottomSheet` + un
+  `Listener` envolviendo la hoja. `Listener` escucha el puntero SIN
+  entrar en la arena de gestos, así que gana aunque la lista reclame el
+  arrastre. Solo traduce la hoja si `scrollController.offset <= 0.5`
+  (lista arriba) y la arrastre hacia abajo; al soltar, si superó 120 px
+  cierra, si no vuelve suave con `AnimatedContainer(transform: ...,
+  duration: _dragging ? Duration.zero : 220ms)`.
+- **Lección:** para arrastre de cierre sobre contenido desplazable, usar
+  `Listener` (puntero bruto) en vez de `GestureDetector`, y condicionar
+  al offset del scroll.
+
+### 8.3 Envolver un widget en más niveles olvida un paréntesis
+
+- Al meter `Container` dentro de `Listener` + `AnimatedContainer` se
+  añadieron dos aperturas y solo un cierre: `error - Expected to find ')'`
+  apuntando a la línea FINAL del archivo (la del `);` del `build`), que
+  confunde porque el fallo real está en el cierre del medio.
+- **Lección:** al envolver bloques grandes, contar niveles antes y
+  después (o dejar que el analizador diga la línea y volver a leer el
+  final del método). Verificar con `flutter analyze` en cuanto cambia el
+  esqueleto de un widget largo.
+
+### 8.4 Selectores con aspecto distinto por pantalla
+
+- `Modo`, `Pantalla completa`, preajustes del ecualizador y los filtros
+  de búsqueda usaban `ChoiceChip`/pills hechos a mano con radios,
+  rellenos y pesos distintos: misma función, cuatro aspectos.
+- Hoy existe UN widget: `lib/core/widgets/choice_button.dart`
+  (`ChoiceButton`), con icono opcional, relleno de `AppTheme.primary`
+  cuando está elegido, borde sutil cuando no, opacidad 0.45 si está
+  deshabilitado y `Semantics(button/selected/enabled)` incluido.
+- La dirección de orden (arriba/abajo) también es un control único:
+  botón con flecha junto al campo de orden, en Biblioteca y en
+  Favoritos, en vez de "tocar dos veces el mismo criterio".
+- **Lección:** todo selector de opciones simples de la app pasa por
+  `ChoiceButton` o por el botón de flecha de dirección; no crear estilos
+  nuevos por pantalla.
+
+### 8.5 Se quitó la vista de cuadrícula
+
+- Se eliminó `_isGridView`, `_SongGridTile`, el segmento `Cuadrícula` y
+  la persistencia `library.view`. Al borrar una opción de UI, barrer:
+  estados, parámetros de widgets (`_SongsTab` ya no recibe
+  `isGridView`), claves de preferencias y tests.
+- La clave `library.view` queda huérfana en preferencias del usuario; se
+  ignora sin romper nada (nunca se lee).
