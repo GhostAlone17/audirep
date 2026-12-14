@@ -5,8 +5,6 @@ import android.content.ContentUris
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
-import android.os.Handler
-import android.os.Looper
 import android.provider.MediaStore
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors

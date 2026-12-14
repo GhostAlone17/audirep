@@ -29,8 +29,18 @@ class MarqueeText extends StatefulWidget {
 
 class _MarqueeTextState extends State<MarqueeText>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(vsync: this);
+  late final AnimationController _controller;
   double _overflow = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // Se crea en initState: si el texto nunca desborda, dispose() es la
+    // primera vez que se toca el campo, y crear el ticker con el elemento
+    // ya desactivado lanza "Looking up a deactivated widget's ancestor"
+    // (rompe los tests; en release seria un fallo potencial al cerrar).
+    _controller = AnimationController(vsync: this);
+  }
 
   /// Ajusta la animación fuera del `build`.
   void _sync(double overflow) {

@@ -160,6 +160,24 @@ causa raíz y cómo evitarlos. Documentado para no recaer.
 - `getAllPlaylists()` hacía un `COUNT` por playlist. Hoy: un solo
   `customSelect` con `LEFT JOIN ... GROUP BY`.
 
+### 2.9 `MarqueeText`: `late final` tocado por primera vez en `dispose()`
+
+- Síntoma: 2 tests de `mini_player` fallaban con "Looking up a deactivated
+  widget's ancestor is unsafe" tras aplicar el parche tanda 6.
+- Causa: `late final AnimationController _controller = AnimationController(...)`
+  se inicializa de forma perezosa. Si el texto nunca desborda (caso normal:
+  cabe en pantalla), ningún método lo toca durante la vida del widget, y
+  `dispose()` era su primer acceso: crear el ticker con el elemento ya
+  desactivado rompe la búsqueda de antecesores (assert de debug; en release
+  sería un cierre potencialmente inestable al desmontar la pantalla).
+- Hoy: el controlador se crea en `initState()` (elemento activo) y
+  `dispose()` solo lo libera.
+- **Lección:** un `late` con inicializador perezosa + `dispose()` que lo
+  toca sin garantía de uso previo = crash al desmontar. Inicializar en
+  `initState()` o hacer el campo nullable con `?.dispose()`. Los tests de
+  widget que desmontan el árbol lo detectan; ejecutarlos siempre después
+  de aplicar un parche.
+
 ---
 
 ## 3. Rendimiento (UI y datos)
