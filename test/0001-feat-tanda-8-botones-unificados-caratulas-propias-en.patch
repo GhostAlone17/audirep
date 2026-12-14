@@ -1,0 +1,2248 @@
+From 74e7a547d90d57a28e081bc4ead4fc5ab6dd90fd Mon Sep 17 00:00:00 2001
+From: GhostAlone17 <150566604+GhostAlone17@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 14:56:09 -0700
+Subject: [PATCH] feat(tanda 8): botones unificados, caratulas propias en
+ notificacion y playlists, orden con flecha y hojas corregidas
+
+Corrige los 9 puntos del feedback del 14/12:
+
+1. Incoherencia visual de botones. Se crea lib/core/widgets/choice_button.dart
+   (ChoiceButton), un unico selector de opcion: icono opcional, relleno de
+   AppTheme.primary cuando esta elegido, borde sutil cuando no, opacidad 0.45
+   si esta deshabilitado y Semantics(button/selected/enabled). Sustituye a los
+   ChoiceChip y a los pills hechos a mano en Modo (Claro/Oscuro/Sistema),
+   Pantalla completa (Giro/Fija vertical/Fija horizontal), preajustes del
+   ecualizador y en los filtros de Busqueda (campo y duracion), que antes
+   tenian radios, rellenos y pesos distintos entre si.
+
+2. La notificacion no mostraba la caratula propia. AudiRepAudioHandler.attach()
+   ahora recibe un resolver customCover (songId -> ruta) que pasa
+   audioPlayerServiceProvider leyendo customCoversProvider. _loadArt consulta
+   primero la caratula elegida por el usuario y solo si no existe cae a la
+   incrustada, ademas de reescribir siempre notif_art_<id>.jpg para que un
+   cambio de caratula se refleje (antes solo se creaba si no existia).
+
+3. El temporizador de sueno se cortaba a media pantalla. showSleepTimerSheet
+   pasa a fondo transparente con el redondeado pintado dentro del contenido y
+   _SleepTimerSheet usa SafeArea + ConstrainedBox(max 0.85 de la pantalla) +
+   SingleChildScrollView, la misma estructura que si funciona en la hoja de
+   detalle: ahora entran las 8 opciones (5m a 90m) en pantallas pequenas.
+
+4. Caratula para playlists. Nuevo proveedor playlistCoversProvider
+   (playlists.covers en preferencias, mismo patron que custom_covers). El
+   dialogo crear/editar se extrae a _PlaylistDialog, que guarda la imagen
+   elegida recien cuando la base devuelve el id (asi no queda huerfana) y
+   ofrece Elegir/Cambiar/Quitar. _PlaylistTile muestra la imagen cuando existe
+   y si no conserva el degradado con icono.
+
+5. Orden ascendente/descendente explicito. En song_sort.dart se sustituye
+   nextOrder por defaultOrder (campo elegido con su direccion por defecto) y
+   flipOrder (invierte la direccion sin cambiar de campo). La hoja de
+   Biblioteca y el menu de Favoritos ganan un boton de flecha arriba/abajo
+   junto al campo de orden, en vez de depender de tocar dos veces el mismo
+   criterio. Se actualizan song_sort_test y los textos de ayuda.
+
+6. Menu "Ordenar por" de Favoritos con tamano correcto (PopupMenuItem con fila
+   propia en vez de CheckedPopupMenuItem) y hoja de detalle cerrable
+   arrastrando hacia abajo: enableDrag:false + Listener sobre la hoja, que
+   solo traslada si la lista esta en el tope y cierra al pasar 120 px.
+
+7. Fallo "No se pudo reproducir" al saltar canciones seguidas. _load se
+   serializa en una cadena (_loadChain) y lleva numero de secuencia
+   (_loadSeq): las cargas obsoletas se descartan sin tocar estado ni escribir
+   el aviso de error, de modo que solo la ultima puede fallar a la vista del
+   usuario.
+
+8. Paleta "Negro" dejo de ser azul: el primario pasa de 0xFF3D8BFF a un gris
+   neutro (0xFF757575) acorde al fondo puro negro. Se anaden 6 paletas nuevas
+   (Ambar, Turquesa, Fucsia, Lima, Indigo, Rosa) con primarios lo bastante
+   oscuros para llevar texto blanco encima.
+
+9. Se elimina por completo la vista de Cuadricula: _isGridView, _SongGridTile,
+   el segmento Lista/Cuadricula y la persistencia library.view.
+
+Anade tests de ChoiceButton (texto, semantica, callback, deshabilitado y
+color) y de playlistCovers (guardar, quitar, no pisar entre playlists y
+persistir). LECCIONES_ERRORES.md documenta la carrera de cargas, la caratula
+de la notificacion, las hojas cortadas, el arrastre con lista dentro, el
+parentesis olvidado, SemanticsFlag (y el test que falla en "loading" por el
+error de otro) y el barrido de usos al cambiar una firma.
+
+flutter analyze: 0 errores, 0 avisos. flutter test: 109/109.
+---
+ docs/LECCIONES_ERRORES.md                     | 127 ++++++
+ lib/core/theme/app_theme.dart                 |  78 +++-
+ lib/core/widgets/choice_button.dart           |  78 ++++
+ lib/features/equalizer/equalizer_screen.dart  |  13 +-
+ lib/features/favorites/favorites_filter.dart  |  53 ++-
+ lib/features/library/library_screen.dart      | 254 ++---------
+ lib/features/library/song_sort.dart           |  19 +-
+ .../library/widgets/song_detail_sheet.dart    |  72 ++-
+ lib/features/player/audio_handler.dart        |  43 +-
+ lib/features/player/audio_player_service.dart |  52 ++-
+ lib/features/playlists/playlist_covers.dart   |  63 +++
+ lib/features/playlists/playlists_screen.dart  | 420 +++++++++++-------
+ lib/features/search/search_screen.dart        |  48 +-
+ lib/features/settings/settings_screen.dart    | 202 +++++----
+ test/choice_button_test.dart                  |  61 +++
+ test/playlist_covers_test.dart                |  55 +++
+ test/song_sort_test.dart                      |  21 +-
+ 17 files changed, 1102 insertions(+), 557 deletions(-)
+ create mode 100644 lib/core/widgets/choice_button.dart
+ create mode 100644 lib/features/playlists/playlist_covers.dart
+ create mode 100644 test/choice_button_test.dart
+ create mode 100644 test/playlist_covers_test.dart
+
+diff --git a/docs/LECCIONES_ERRORES.md b/docs/LECCIONES_ERRORES.md
+index fb442c8..63e34f7 100644
+--- a/docs/LECCIONES_ERRORES.md
++++ b/docs/LECCIONES_ERRORES.md
+@@ -178,6 +178,39 @@ causa raíz y cómo evitarlos. Documentado para no recaer.
+   widget que desmontan el árbol lo detectan; ejecutarlos siempre después
+   de aplicar un parche.
+ 
++### 2.10 "No se pudo reproducir" al saltar canciones seguidas
++
++- Síntoma: de vez en cuando, al pulsar siguiente/anterior varias veces
++  seguidas, salía el aviso `No se pudo reproducir "..."` de `_load`.
++- Causa: cada salto lanzaba `setFilePath()` SIN esperar al anterior. Dos
++  cargas solapadas sobre el mismo reproductor se pisaban y la que perdía
++  lanzaba excepción, que se mostraba como error real (aunque la canción
++  correcta llegaba a sonar).
++- Hoy (`audio_player_service.dart`): `_load` solo encadena
++  (`_loadChain`) y lleva un contador `_loadSeq`. Al entrar a
++  `_performLoad` se comprueba `seq != _loadSeq`: una carga vieja se
++  descarta SIN tocar estado y SIN escribir mensaje de error; solo la
++  última puede avisar. La cadena se reconoce con `onError: (_) {}` para
++  que un fallo no frenie la siguiente carga.
++- **Lección:** nunca solapar llamadas al mismo reproductor. Toda carga
++  debe pasar por una cola/serialización y llevar un número de secuencia
++  para que las obsoletas se callen.
++
++### 2.11 La notificación no mostraba la carátula propia
++
++- `_loadArt` solo consultaba `AlbumArtService.artwork()` (la incrustada
++  en el archivo). Si el usuario había elegido una carátula manual, la
++  lista la mostraba y la notificación salía vacía.
++- Hoy: `AudiRepAudioHandler.attach()` acepta un `customCover` (función
++  `songId -> ruta?`) que pasa `audioPlayerServiceProvider` leyendo
++  `customCoversProvider`; `_loadArt` la consulta PRIMERO y solo si no
++  existe cae a la incrustada. La caché `notif_art_<id>.jpg` se reescribe
++  siempre (antes solo se creaba si no existía, así que un cambio de
++  carátula propia no se reflejaba).
++- **Lección:** cada pantalla que muestre carátulas (lista, mini
++  reproductor, notificación) debe pasar por el MISMO resolver de
++  prioridad: propia > incrustada > degradado.
++
+ ---
+ 
+ ## 3. Rendimiento (UI y datos)
+@@ -305,6 +338,28 @@ referencie deja de ser constante y el analizador la marca como error
+ - Verificar siempre con `flutter analyze` filtrando solo `error` y
+   `warning`: los `info` de estilo no bloquean.
+ 
++### 5.8 `SemanticsFlag` no sale de `material.dart`
++
++- `flutter analyze` marcaba `Undefined name 'SemanticsFlag'` en un test
++  aunque se importara `material.dart` y `flutter_test`.
++- Viene de `dart:ui`; en tests hay que añadir
++  `import 'package:flutter/rendering.dart';` (o `dart:ui`).
++- OJO en cascada: ese mismo error hizo que el frontend Dart compartido
++  revienta ("The Dart compiler exited unexpectedly") y OTRO test
++  (`audio_handler_test.dart`) apareciera como `loading ... [E]` sin
++  mostrar ningún error propio. Si un test falla en "loading", mirar
++  PRIMERO los errores de compilación del resto de tests antes de
++  sospechar de ese archivo.
++
++### 5.9 Renombrar o borrar una función: barrer usos antes
++
++- Se cambió `nextOrder()` por `defaultOrder()`/`flipOrder()` y
++  `flutter analyze` devolvió 2 `undefined_method` en archivos que no se
++  tocaban (`library_screen.dart`, `favorites_filter.dart`).
++- No es un error grave, pero el cambio de firma SIEMPRE debe ir
++  acompañado de un barrido: `grep -r "nombreAntiguo" lib test` antes de
++  dar por cerrado el cambio.
++
+ ---
+ 
+ ## 6. Checklist antes de dar un APK por bueno
+@@ -335,3 +390,75 @@ referencie deja de ser constante y el analizador la marca como error
+ - Caché de carátulas reales con `cacheWidth` reducido.
+ - Firma release con keystore propio (hoy usa debug) y `applicationId` fuera
+   de `com.example` antes de Play Store.
++
++---
++
++## 8. Tanda 8: selectores, hojas y estructura de la UI
++
++### 8.1 Hoja inferior cortada a media pantalla
++
++- `showSleepTimerSheet` usaba `backgroundColor` + `shape` propios del
++  `showModalBottomSheet`; con eso la hoja se limitaba a media pantalla y
++  las últimas opciones (45m/60m/90m) quedaban fuera.
++- Solución que sí funciona (la misma que ya usaba la hoja de detalle):
++  `backgroundColor: Colors.transparent` + `isScrollControlled: true` +
++  `useSafeArea: true`, y el redondeado y el color van en el CONTENIDO,
++  dentro de un `SafeArea(top: false)` → `ConstrainedBox(maxHeight:
++  0.85 * pantalla)` → `SingleChildScrollView`.
++- **Lección:** el `shape`/`backgroundColor` del propio
++  `showModalBottomSheet` compite con el alto del contenido; para hojas
++  con tope y desplazamiento, transparentes y con la forma pintada
++  dentro.
++
++### 8.2 Arrastrar para cerrar no funciona con una lista dentro
++
++- La hoja de detalle solo se cerraba con el botón atrás: el
++  `enableDrag: true` nativo pierde el gesto vertical contra el
++  `SingleChildScrollView` interior (la lista se queda en su tope y no
++  pasa nada).
++- Solución: `enableDrag: false` en el `showModalBottomSheet` + un
++  `Listener` envolviendo la hoja. `Listener` escucha el puntero SIN
++  entrar en la arena de gestos, así que gana aunque la lista reclame el
++  arrastre. Solo traduce la hoja si `scrollController.offset <= 0.5`
++  (lista arriba) y la arrastre hacia abajo; al soltar, si superó 120 px
++  cierra, si no vuelve suave con `AnimatedContainer(transform: ...,
++  duration: _dragging ? Duration.zero : 220ms)`.
++- **Lección:** para arrastre de cierre sobre contenido desplazable, usar
++  `Listener` (puntero bruto) en vez de `GestureDetector`, y condicionar
++  al offset del scroll.
++
++### 8.3 Envolver un widget en más niveles olvida un paréntesis
++
++- Al meter `Container` dentro de `Listener` + `AnimatedContainer` se
++  añadieron dos aperturas y solo un cierre: `error - Expected to find ')'`
++  apuntando a la línea FINAL del archivo (la del `);` del `build`), que
++  confunde porque el fallo real está en el cierre del medio.
++- **Lección:** al envolver bloques grandes, contar niveles antes y
++  después (o dejar que el analizador diga la línea y volver a leer el
++  final del método). Verificar con `flutter analyze` en cuanto cambia el
++  esqueleto de un widget largo.
++
++### 8.4 Selectores con aspecto distinto por pantalla
++
++- `Modo`, `Pantalla completa`, preajustes del ecualizador y los filtros
++  de búsqueda usaban `ChoiceChip`/pills hechos a mano con radios,
++  rellenos y pesos distintos: misma función, cuatro aspectos.
++- Hoy existe UN widget: `lib/core/widgets/choice_button.dart`
++  (`ChoiceButton`), con icono opcional, relleno de `AppTheme.primary`
++  cuando está elegido, borde sutil cuando no, opacidad 0.45 si está
++  deshabilitado y `Semantics(button/selected/enabled)` incluido.
++- La dirección de orden (arriba/abajo) también es un control único:
++  botón con flecha junto al campo de orden, en Biblioteca y en
++  Favoritos, en vez de "tocar dos veces el mismo criterio".
++- **Lección:** todo selector de opciones simples de la app pasa por
++  `ChoiceButton` o por el botón de flecha de dirección; no crear estilos
++  nuevos por pantalla.
++
++### 8.5 Se quitó la vista de cuadrícula
++
++- Se eliminó `_isGridView`, `_SongGridTile`, el segmento `Cuadrícula` y
++  la persistencia `library.view`. Al borrar una opción de UI, barrer:
++  estados, parámetros de widgets (`_SongsTab` ya no recibe
++  `isGridView`), claves de preferencias y tests.
++- La clave `library.view` queda huérfana en preferencias del usuario; se
++  ignora sin romper nada (nunca se lee).
+diff --git a/lib/core/theme/app_theme.dart b/lib/core/theme/app_theme.dart
+index 33612ee..5757db8 100644
+--- a/lib/core/theme/app_theme.dart
++++ b/lib/core/theme/app_theme.dart
+@@ -59,9 +59,12 @@ class AppPalette {
+     AppPalette(
+       id: 'amoled',
+       name: 'Negro',
+-      primary: Color(0xFF3D8BFF),
+-      primaryLight: Color(0xFF9CC3FF),
+-      accent: Color(0xFFB0BEC5),
++      // Monocromo: antes tenía el primario en azul (0xFF3D8BFF) y la rueda
++      // "Negro" se veía azul. Ahora es gris neutro, que va con el fondo puro
++      // negro y sigue permitiendo texto blanco encima.
++      primary: Color(0xFF757575),
++      primaryLight: Color(0xFFBDBDBD),
++      accent: Color(0xFF9E9E9E),
+       background: Color(0xFF000000),
+       surface: Color(0xFF0D0D0D),
+       card: Color(0xFF141414),
+@@ -112,6 +115,75 @@ class AppPalette {
+       cardHover: Color(0xFF43242D),
+       nav: Color(0xFF160C0F),
+     ),
++    // ── Paletas nuevas ──
++    // Primarios lo bastante oscuros para llevar texto blanco encima
++    // (contraste >= ~3.5:1), así no hace falta un color de texto por paleta.
++    AppPalette(
++      id: 'amber',
++      name: 'Ámbar',
++      primary: Color(0xFFB45309),
++      primaryLight: Color(0xFFFCD34D),
++      accent: Color(0xFFF59E0B),
++      surface: Color(0xFF241A0C),
++      card: Color(0xFF31240F),
++      cardHover: Color(0xFF413015),
++      nav: Color(0xFF150E06),
++    ),
++    AppPalette(
++      id: 'turquoise',
++      name: 'Turquesa',
++      primary: Color(0xFF0891B2),
++      primaryLight: Color(0xFF67E8F9),
++      accent: Color(0xFF22D3EE),
++      surface: Color(0xFF0C1E24),
++      card: Color(0xFF10262E),
++      cardHover: Color(0xFF16323D),
++      nav: Color(0xFF071418),
++    ),
++    AppPalette(
++      id: 'fuchsia',
++      name: 'Fucsia',
++      primary: Color(0xFFC026D3),
++      primaryLight: Color(0xFFF0ABFC),
++      accent: Color(0xFFD946EF),
++      surface: Color(0xFF22102A),
++      card: Color(0xFF2E1536),
++      cardHover: Color(0xFF3D1C47),
++      nav: Color(0xFF140A19),
++    ),
++    AppPalette(
++      id: 'lime',
++      name: 'Lima',
++      primary: Color(0xFF4D7C0F),
++      primaryLight: Color(0xFFBEF264),
++      accent: Color(0xFF84CC16),
++      surface: Color(0xFF181F0C),
++      card: Color(0xFF212A10),
++      cardHover: Color(0xFF2C3816),
++      nav: Color(0xFF0F1407),
++    ),
++    AppPalette(
++      id: 'indigo',
++      name: 'Índigo',
++      primary: Color(0xFF4F46E5),
++      primaryLight: Color(0xFFA5B4FC),
++      accent: Color(0xFF818CF8),
++      surface: Color(0xFF161631),
++      card: Color(0xFF1D1D40),
++      cardHover: Color(0xFF272753),
++      nav: Color(0xFF0C0C1D),
++    ),
++    AppPalette(
++      id: 'pink',
++      name: 'Rosa',
++      primary: Color(0xFFDB2777),
++      primaryLight: Color(0xFFF9A8D4),
++      accent: Color(0xFFF472B6),
++      surface: Color(0xFF24101B),
++      card: Color(0xFF311524),
++      cardHover: Color(0xFF411C30),
++      nav: Color(0xFF150A11),
++    ),
+   ];
+ 
+   static AppPalette byId(String? id) =>
+diff --git a/lib/core/widgets/choice_button.dart b/lib/core/widgets/choice_button.dart
+new file mode 100644
+index 0000000..b14a0dc
+--- /dev/null
++++ b/lib/core/widgets/choice_button.dart
+@@ -0,0 +1,78 @@
++import 'package:audi_rep/core/theme/app_theme.dart';
++import 'package:flutter/material.dart';
++
++/// Botón de opción único para todos los selectores de la app: modo claro/
++/// oscuro, orientación de pantalla completa y preajustes del ecualizador.
++///
++/// Antes cada selector usaba `ChoiceChip` con su propia configuración y el
++/// resultado se veía distinto en cada pantalla. Aquí hay un solo aspecto:
++/// rectángulo redondeado, borde sutil cuando no está elegido y relleno de la
++/// paleta cuando lo está. Sin palomita para que el ancho no salte al elegir.
++class ChoiceButton extends StatelessWidget {
++  final IconData? icon;
++  final String label;
++  final bool selected;
++
++  /// null = deshabilitado (p. ej. preajustes con el ecualizador apagado).
++  final VoidCallback? onTap;
++
++  const ChoiceButton({
++    super.key,
++    this.icon,
++    required this.label,
++    required this.selected,
++    this.onTap,
++  });
++
++  @override
++  Widget build(BuildContext context) {
++    final enabled = onTap != null;
++    final foreground = selected ? Colors.white : AppTheme.textPrimary;
++
++    return Semantics(
++      button: true,
++      selected: selected,
++      enabled: enabled,
++      child: InkWell(
++        onTap: onTap,
++        borderRadius: BorderRadius.circular(14),
++        child: Opacity(
++          opacity: enabled ? 1 : 0.45,
++          child: Container(
++            padding: EdgeInsets.symmetric(
++              horizontal: icon == null ? 16 : 14,
++              vertical: 12,
++            ),
++            decoration: BoxDecoration(
++              color: selected ? AppTheme.primary : AppTheme.cardDark,
++              borderRadius: BorderRadius.circular(14),
++              border: Border.all(
++                color: selected ? AppTheme.primary : AppTheme.cardDarkHover,
++                width: 1.5,
++              ),
++            ),
++            child: Row(
++              mainAxisSize: MainAxisSize.min,
++              children: [
++                if (icon != null) ...[
++                  Icon(icon, size: 18, color: foreground),
++                  const SizedBox(width: 8),
++                ],
++                Text(
++                  label,
++                  maxLines: 1,
++                  overflow: TextOverflow.ellipsis,
++                  style: TextStyle(
++                    color: foreground,
++                    fontSize: 14,
++                    fontWeight: FontWeight.w600,
++                  ),
++                ),
++              ],
++            ),
++          ),
++        ),
++      ),
++    );
++  }
++}
+diff --git a/lib/features/equalizer/equalizer_screen.dart b/lib/features/equalizer/equalizer_screen.dart
+index 8a2ef3f..07da2aa 100644
+--- a/lib/features/equalizer/equalizer_screen.dart
++++ b/lib/features/equalizer/equalizer_screen.dart
+@@ -1,4 +1,5 @@
+ import 'package:audi_rep/core/theme/app_theme.dart';
++import 'package:audi_rep/core/widgets/choice_button.dart';
+ import 'package:audi_rep/features/equalizer/equalizer_provider.dart';
+ import 'package:flutter/material.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+@@ -64,18 +65,14 @@ class EqualizerScreen extends ConsumerWidget {
+             const SizedBox(height: 16),
+             Wrap(
+               spacing: 8,
+-              runSpacing: 4,
++              runSpacing: 8,
+               children: [
+                 for (final name in [...eqPresets.keys, eqCustomPreset])
+-                  ChoiceChip(
+-                    label: Text(name),
++                  ChoiceButton(
++                    label: name,
+                     // Sin palomita: el ancho no cambia al elegir.
+-                    showCheckmark: false,
+                     selected: state.presetName == name,
+-                    selectedColor: AppTheme.primary,
+-                    backgroundColor: AppTheme.cardDark,
+-                    onSelected:
+-                        enabled ? (_) => notifier.applyPreset(name) : null,
++                    onTap: enabled ? () => notifier.applyPreset(name) : null,
+                   ),
+               ],
+             ),
+diff --git a/lib/features/favorites/favorites_filter.dart b/lib/features/favorites/favorites_filter.dart
+index 81faf77..e0e9c99 100644
+--- a/lib/features/favorites/favorites_filter.dart
++++ b/lib/features/favorites/favorites_filter.dart
+@@ -56,25 +56,60 @@ class _FilteredSongsState extends State<FilteredSongs> {
+                   ),
+                 ),
+               ),
++              // Elegir por qué campo se ordena (menú con tamaño según el
++              // número de opciones, sin el espacio vacío de antes).
+               PopupMenuButton<(String, SortOrder, SortOrder)>(
+-                tooltip: 'Ordenar',
++                tooltip: 'Ordenar por',
+                 icon: Icon(
+-                  descending
+-                      ? Icons.arrow_downward_rounded
+-                      : Icons.arrow_upward_rounded,
++                  Icons.sort_rounded,
+                   color: AppTheme.textSecondary,
+                 ),
+-                onSelected: (c) =>
+-                    setState(() => _order = nextOrder(_order, c)),
++                color: AppTheme.surfaceDark,
++                shape: RoundedRectangleBorder(
++                  borderRadius: BorderRadius.circular(12),
++                ),
++                onSelected: (c) => setState(() => _order = defaultOrder(c)),
+                 itemBuilder: (_) => [
+                   for (final c in sortCriteria)
+-                    CheckedPopupMenuItem(
++                    PopupMenuItem(
+                       value: c,
+-                      checked: c == selected,
+-                      child: Text(c.$1),
++                      child: Row(
++                        mainAxisSize: MainAxisSize.min,
++                        children: [
++                          SizedBox(
++                            width: 18,
++                            child: c == selected
++                                ? Icon(
++                                    Icons.check_rounded,
++                                    size: 18,
++                                    color: AppTheme.primary,
++                                  )
++                                : null,
++                          ),
++                          const SizedBox(width: 10),
++                          Text(
++                            c.$1,
++                            style: TextStyle(color: AppTheme.textPrimary),
++                          ),
++                        ],
++                      ),
+                     ),
+                 ],
+               ),
++              // La dirección (arriba/abajo) se cambia con su propio botón, en
++              // vez de depender de tocar dos veces el mismo criterio.
++              IconButton(
++                tooltip: descending
++                    ? 'Descendente; tocar para ascendente'
++                    : 'Ascendente; tocar para descendente',
++                onPressed: () => setState(() => _order = flipOrder(_order)),
++                icon: Icon(
++                  descending
++                      ? Icons.arrow_downward_rounded
++                      : Icons.arrow_upward_rounded,
++                  color: AppTheme.primary,
++                ),
++              ),
+             ],
+           ),
+         ),
+diff --git a/lib/features/library/library_screen.dart b/lib/features/library/library_screen.dart
+index 55fed2f..9e0ab60 100644
+--- a/lib/features/library/library_screen.dart
++++ b/lib/features/library/library_screen.dart
+@@ -40,7 +40,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
+   /// null = aún preguntando; true/false = resultado del permiso de audio.
+   bool? _permissionGranted;
+   SortOrder _sortOrder = SortOrder.titleAsc;
+-  bool _isGridView = false;
+ 
+   @override
+   void initState() {
+@@ -228,7 +227,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
+           // Sort
+           _HeaderButton(
+             icon: Icons.sort_rounded,
+-            tooltip: 'Ordenar y vista',
++            tooltip: 'Ordenar',
+             onTap: _showSortMenu,
+           ),
+           const SizedBox(width: 2),
+@@ -310,7 +309,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
+     return TabBarView(
+       controller: _tabController,
+       children: [
+-        _SongsTab(songs: sortSongs(songs, _sortOrder), isGridView: _isGridView, sortOrder: _sortOrder),
++        _SongsTab(songs: sortSongs(songs, _sortOrder), sortOrder: _sortOrder),
+         const _RecentTab(),
+         _AlbumsTab(songs: songs),
+         _ArtistsTab(songs: songs),
+@@ -322,16 +321,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
+   }
+ 
+   static const String _sortKey = 'library.sort';
+-  static const String _viewKey = 'library.view';
+ 
+   Future<void> _restoreViewPreferences() async {
+     final prefs = ref.read(appPreferencesProvider);
+     final sort = await prefs.getString(_sortKey);
+-    final view = await prefs.getString(_viewKey);
+     if (!mounted) return;
+     setState(() {
+       _sortOrder = SortOrder.values.asNameMap()[sort] ?? _sortOrder;
+-      _isGridView = view == 'grid';
+     });
+   }
+ 
+@@ -345,51 +341,53 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
+       showDragHandle: true,
+       builder: (context) => StatefulBuilder(
+         builder: (context, setSheetState) {
+-          void apply({SortOrder? order, bool? grid}) {
+-            setState(() {
+-              _sortOrder = order ?? _sortOrder;
+-              _isGridView = grid ?? _isGridView;
+-            });
++          void apply(SortOrder order) {
++            setState(() => _sortOrder = order);
+             setSheetState(() {});
+-            final prefs = ref.read(appPreferencesProvider);
+-            prefs.setString(_sortKey, _sortOrder.name);
+-            prefs.setString(_viewKey, _isGridView ? 'grid' : 'list');
++            ref.read(appPreferencesProvider).setString(_sortKey, order.name);
+           }
+ 
++          // Elegir el campo usa su orden por defecto; la dirección (arriba/
++          // abajo) se cambia con su propio botón, igual que en Favoritos.
++          final matched = sortCriteria.firstWhere(
++            (c) => c.$2 == _sortOrder || c.$3 == _sortOrder,
++            orElse: () => sortCriteria.first,
++          );
++          final descending = matched.$3 == _sortOrder;
++
+           return SingleChildScrollView(
+             padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+             child: Column(
+               mainAxisSize: MainAxisSize.min,
+               crossAxisAlignment: CrossAxisAlignment.stretch,
+               children: [
+-                SegmentedButton<bool>(
+-                  segments: const [
+-                    ButtonSegment(
+-                      value: false,
+-                      icon: Icon(Icons.view_list_rounded),
+-                      label: Text('Lista'),
++                Row(
++                  children: [
++                    Expanded(
++                      child: Text(
++                        'Ordenar por',
++                        style: TextStyle(
++                          color: AppTheme.textSecondary,
++                          fontSize: 13,
++                          fontWeight: FontWeight.w600,
++                          letterSpacing: 0.5,
++                        ),
++                      ),
+                     ),
+-                    ButtonSegment(
+-                      value: true,
+-                      icon: Icon(Icons.grid_view_rounded),
+-                      label: Text('Cuadrícula'),
++                    IconButton(
++                      tooltip:
++                          descending ? 'Descendente' : 'Ascendente',
++                      onPressed: () => apply(flipOrder(_sortOrder)),
++                      icon: Icon(
++                        descending
++                            ? Icons.arrow_downward_rounded
++                            : Icons.arrow_upward_rounded,
++                        color: AppTheme.primary,
++                      ),
+                     ),
+                   ],
+-                  selected: {_isGridView},
+-                  showSelectedIcon: false,
+-                  onSelectionChanged: (v) => apply(grid: v.first),
+-                ),
+-                const SizedBox(height: 12),
+-                Padding(
+-                  padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+-                  child: Text(
+-                    'Ordenar por (toca otra vez para invertir)',
+-                    style: TextStyle(
+-                      color: AppTheme.textSecondary,
+-                      fontSize: 13,
+-                    ),
+-                  ),
+                 ),
++                const SizedBox(height: 4),
+                 for (final c in sortCriteria)
+                   Builder(
+                     builder: (context) {
+@@ -402,16 +400,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
+                         title: Text(c.$1),
+                         trailing: selected
+                             ? Icon(
+-                                _sortOrder == c.$3
+-                                    ? Icons.arrow_downward_rounded
+-                                    : Icons.arrow_upward_rounded,
+-                                semanticLabel: _sortOrder == c.$3
+-                                    ? 'Descendente'
+-                                    : 'Ascendente',
++                                Icons.check_rounded,
++                                color: AppTheme.primary,
++                                semanticLabel: 'Orden actual',
+                               )
+                             : null,
+-                        onTap: () =>
+-                            apply(order: nextOrder(_sortOrder, c)),
++                        onTap: () => apply(defaultOrder(c)),
+                       );
+                     },
+                   ),
+@@ -775,12 +769,10 @@ void _onSongLongPress(WidgetRef ref, Song song) {
+ 
+ class _SongsTab extends ConsumerWidget {
+   final List<Song> songs;
+-  final bool isGridView;
+   final SortOrder sortOrder;
+ 
+   const _SongsTab({
+     required this.songs,
+-    required this.isGridView,
+     required this.sortOrder,
+   });
+ 
+@@ -788,40 +780,6 @@ class _SongsTab extends ConsumerWidget {
+   Widget build(BuildContext context, WidgetRef ref) {
+     if (songs.isEmpty) return const SizedBox.shrink();
+ 
+-    if (isGridView) {
+-      return FastScrollbar(
+-      builder: (controller) => GridView.builder(
+-        controller: controller,
+-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 80),
+-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+-          maxCrossAxisExtent: 200, // 2 columnas en móvil, más en tablet
+-          childAspectRatio: 0.75,
+-          crossAxisSpacing: 12,
+-          mainAxisSpacing: 12,
+-        ),
+-        itemCount: songs.length,
+-        itemBuilder: (context, index) {
+-          final song = songs[index];
+-          return _SongGridTile(
+-            song: song,
+-            onTap: () => _onSongTap(ref, songs, index, () {
+-              ref
+-                  .read(audioPlayerServiceProvider.notifier)
+-                  .playSongFromQueue(songs, index);
+-              Navigator.of(context).push(
+-                MaterialPageRoute(
+-                  builder: (_) => VisualizerScreen(song: song),
+-                ),
+-              );
+-            }),
+-            onLongPress: () => _onSongLongPress(ref, song),
+-            onMoreTap: () => SongDetailSheet.show(context, song),
+-          );
+-        },
+-      ),
+-    );
+-    }
+-
+     // Altura fija (rápida), pero crece si el usuario amplió el texto del
+     // sistema: 52 (carátula) + 12*2 (padding) + 8 (margen) = 84 a escala 1.0.
+     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+@@ -983,137 +941,6 @@ class _SongTile extends ConsumerWidget {
+   }
+ }
+ 
+-// ──────────────────────────── Song Grid Tile ────────────────────────
+-
+-class _SongGridTile extends ConsumerWidget {
+-  final Song song;
+-  final VoidCallback onTap;
+-  final VoidCallback onLongPress;
+-  final VoidCallback onMoreTap;
+-
+-  const _SongGridTile({
+-    required this.song,
+-    required this.onTap,
+-    required this.onLongPress,
+-    required this.onMoreTap,
+-  });
+-
+-  @override
+-  Widget build(BuildContext context, WidgetRef ref) {
+-    final isFavorite = ref.watch(
+-      favoriteIdsProvider.select((ids) => ids.contains(song.id)),
+-    );
+-    final selected =
+-        ref.watch(selectionProvider.select((ids) => ids.contains(song.id)));
+-
+-    return GestureDetector(
+-      onTap: onTap,
+-      onLongPress: onLongPress,
+-      child: Container(
+-        decoration: BoxDecoration(
+-          color: AppTheme.cardDark,
+-          borderRadius: BorderRadius.circular(16),
+-          border: selected
+-              ? Border.all(color: AppTheme.primary, width: 2.5)
+-              : null,
+-        ),
+-        child: Column(
+-          crossAxisAlignment: CrossAxisAlignment.start,
+-          children: [
+-            // Album art
+-            Expanded(
+-              child: Stack(
+-                fit: StackFit.expand,
+-                children: [
+-                  AlbumArtWidget(
+-                    audioId: int.tryParse(song.id) ?? 0,
+-                    size: double.infinity,
+-                  ),
+-                  if (selected)
+-                    const Positioned(
+-                      top: 8,
+-                      left: 8,
+-                      child: _SelectedBadge(),
+-                    ),
+-                  // Favorite badge
+-                  if (isFavorite)
+-                    Positioned(
+-                      top: 8,
+-                      right: 8,
+-                      child: Container(
+-                        padding: EdgeInsets.all(4),
+-                        decoration: BoxDecoration(
+-                          color: Colors.black.withValues(alpha: 0.5),
+-                          shape: BoxShape.circle,
+-                        ),
+-                        child: const Icon(
+-                          Icons.favorite_rounded,
+-                          color: Colors.redAccent,
+-                          size: 16,
+-                        ),
+-                      ),
+-                    ),
+-                ],
+-              ),
+-            ),
+-            // Info
+-            Padding(
+-              padding: const EdgeInsets.fromLTRB(10, 10, 4, 10),
+-              child: Row(
+-                crossAxisAlignment: CrossAxisAlignment.center,
+-                children: [
+-                  Expanded(
+-                    child: Column(
+-                      crossAxisAlignment: CrossAxisAlignment.start,
+-                      children: [
+-                        Text(
+-                          song.title,
+-                          maxLines: 1,
+-                          overflow: TextOverflow.ellipsis,
+-                          style: TextStyle(
+-                            color: AppTheme.textPrimary,
+-                            fontSize: 13,
+-                            fontWeight: FontWeight.w600,
+-                          ),
+-                        ),
+-                        const SizedBox(height: 3),
+-                        Text(
+-                          song.artist,
+-                          maxLines: 1,
+-                          overflow: TextOverflow.ellipsis,
+-                          style: TextStyle(
+-                            color: AppTheme.textSecondary,
+-                            fontSize: 12,
+-                          ),
+-                        ),
+-                      ],
+-                    ),
+-                  ),
+-                  // El mantenimiento largo ahora entra en selección, así que
+-                  // la cuadrícula necesita su propio botón de detalles.
+-                  IconButton(
+-                    tooltip: 'Opciones de la canción',
+-                    visualDensity: VisualDensity.compact,
+-                    iconSize: 20,
+-                    padding: EdgeInsets.zero,
+-                    constraints: const BoxConstraints(
+-                      minWidth: 32,
+-                      minHeight: 32,
+-                    ),
+-                    color: AppTheme.textSecondary,
+-                    icon: const Icon(Icons.more_vert_rounded),
+-                    onPressed: onMoreTap,
+-                  ),
+-                ],
+-              ),
+-            ),
+-          ],
+-        ),
+-      ),
+-    );
+-  }
+-}
+-
+ // ──────────────────────────── Albums Tab ───────────────────────────
+ 
+ class _AlbumsTab extends ConsumerWidget {
+@@ -1314,7 +1141,6 @@ class _RecentTab extends ConsumerWidget {
+     if (recent.isEmpty) return const SizedBox.shrink();
+     return _SongsTab(
+       songs: recent,
+-      isGridView: false,
+       sortOrder: SortOrder.dateNewest,
+     );
+   }
+diff --git a/lib/features/library/song_sort.dart b/lib/features/library/song_sort.dart
+index 60f7a64..3f2c143 100644
+--- a/lib/features/library/song_sort.dart
++++ b/lib/features/library/song_sort.dart
+@@ -21,14 +21,23 @@ const List<(String, SortOrder, SortOrder)> sortCriteria = [
+   ('Duración', SortOrder.durationShort, SortOrder.durationLong),
+ ];
+ 
+-/// Orden que resulta al tocar un criterio: si ya estaba elegido se invierte.
+-/// La fecha empieza por lo más nuevo; lo demás, en ascendente.
+-SortOrder nextOrder(SortOrder current, (String, SortOrder, SortOrder) tapped) {
+-  if (current == tapped.$2) return tapped.$3;
+-  if (current == tapped.$3) return tapped.$2;
++/// Orden por defecto al elegir un criterio (sin invertir nada): la fecha
++/// empieza por lo más nuevo; lo demás, en ascendente. La dirección se cambia
++/// después con [flipOrder], en vez de depender de tocar dos veces.
++SortOrder defaultOrder((String, SortOrder, SortOrder) tapped) {
+   return tapped.$2 == SortOrder.dateOldest ? tapped.$3 : tapped.$2;
+ }
+ 
++/// Invierte la dirección del criterio actual (ascendente <-> descendente)
++/// manteniendo el mismo campo de orden.
++SortOrder flipOrder(SortOrder current) {
++  for (final c in sortCriteria) {
++    if (c.$2 == current) return c.$3;
++    if (c.$3 == current) return c.$2;
++  }
++  return current;
++}
++
+ List<Song> sortSongs(List<Song> songs, SortOrder order) {
+   int compare(Song a, Song b) => switch (order) {
+         SortOrder.titleAsc => a.titleLower.compareTo(b.titleLower),
+diff --git a/lib/features/library/widgets/song_detail_sheet.dart b/lib/features/library/widgets/song_detail_sheet.dart
+index 9888f9d..b14254b 100644
+--- a/lib/features/library/widgets/song_detail_sheet.dart
++++ b/lib/features/library/widgets/song_detail_sheet.dart
+@@ -36,6 +36,9 @@ class SongDetailSheet extends ConsumerStatefulWidget {
+       backgroundColor: Colors.transparent,
+       isScrollControlled: true,
+       useSafeArea: true,
++      // El cierre arrastrando lo maneja la propia hoja (ver _dragY): con el
++      // arrastre nativo, la lista interior ganaba el gesto y no pasaba nada.
++      enableDrag: false,
+       builder: (_) => SongDetailSheet(
+         song: song,
+         queue: queue,
+@@ -49,6 +52,36 @@ class SongDetailSheet extends ConsumerStatefulWidget {
+ }
+ 
+ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
++  /// Desplazamiento vertical arrastrado hacia abajo (en píxeles).
++  double _dragY = 0;
++  double _dragStartY = 0;
++  bool _dragging = false;
++
++  /// Para saber si la lista está en el tope: solo entonces un arrastre hacia
++  /// abajo cierra la hoja (si no, primero se debería poder bajar la lista).
++  final ScrollController _scroll = ScrollController();
++
++  /// Píxeles que hay que arrastrar para cerrar.
++  static const double _closeThreshold = 120;
++
++  @override
++  void dispose() {
++    _scroll.dispose();
++    super.dispose();
++  }
++
++  void _endDrag() {
++    if (!_dragging) return;
++    if (_dragY > _closeThreshold) {
++      Navigator.of(context).pop();
++      return;
++    }
++    setState(() {
++      _dragging = false;
++      _dragY = 0;
++    });
++  }
++
+   String _formatDuration(int ms) {
+     final duration = Duration(milliseconds: ms);
+     final minutes = duration.inMinutes;
+@@ -202,13 +235,35 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
+         constraints: BoxConstraints(
+           maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+         ),
+-        child: Container(
+-          decoration: BoxDecoration(
+-            color: AppTheme.surfaceDark,
+-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+-          ),
+-          child: SingleChildScrollView(
+-            padding: EdgeInsets.fromLTRB(24, 12, 24, 24),
++        // Arrastrar hacia abajo desde el tope cierra la hoja (Listener en vez
++        // de GestureDetector: escucha el puntero aunque la lista gane el gesto).
++        child: Listener(
++          onPointerDown: (e) => _dragStartY = e.position.dy,
++          onPointerMove: (e) {
++            final dy = e.position.dy - _dragStartY;
++            final atTop = !_scroll.hasClients || _scroll.offset <= 0.5;
++            if (dy <= 0 || !atTop) return;
++            if (!_dragging) _dragging = true;
++            if ((dy - _dragY).abs() < 0.5) return;
++            setState(() => _dragY = dy);
++          },
++          onPointerUp: (_) => _endDrag(),
++          onPointerCancel: (_) => _endDrag(),
++          child: AnimatedContainer(
++            // Mientras se arrastra, sin animación; al soltar, vuelve suave.
++            duration: _dragging
++                ? Duration.zero
++                : const Duration(milliseconds: 220),
++            curve: Curves.easeOut,
++            transform: Matrix4.translationValues(0, _dragY, 0),
++            transformAlignment: Alignment.topCenter,
++            decoration: BoxDecoration(
++              color: AppTheme.surfaceDark,
++              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
++            ),
++            child: SingleChildScrollView(
++              controller: _scroll,
++              padding: EdgeInsets.fromLTRB(24, 12, 24, 24),
+             child: Column(
+             mainAxisSize: MainAxisSize.min,
+             children: [
+@@ -466,8 +521,9 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
+                 ),
+               ),
+             ],
++            ),
+           ),
+-          ),
++        ),
+         ),
+       ),
+     );
+diff --git a/lib/features/player/audio_handler.dart b/lib/features/player/audio_handler.dart
+index 9239b52..621ab14 100644
+--- a/lib/features/player/audio_handler.dart
++++ b/lib/features/player/audio_handler.dart
+@@ -1,5 +1,6 @@
+ import 'dart:async';
+ import 'dart:io';
++import 'dart:typed_data';
+ 
+ import 'package:audi_rep/data/local/album_art_service.dart';
+ import 'package:audi_rep/domain/entities/song.dart';
+@@ -29,6 +30,11 @@ abstract interface class PlaybackControls {
+ class AudiRepAudioHandler extends BaseAudioHandler {
+   PlaybackControls? _controls;
+ 
++  /// Consulta la carátula propia del usuario para una canción (null si no la
++  /// tiene). La pasa `audioPlayerServiceProvider` para que la notificación
++  /// muestre lo mismo que la lista.
++  String? Function(String songId)? _customCover;
++
+   // Lo último publicado, para no avisar al sistema en cada tick de posición.
+   String? _publishedSongId;
+   Duration? _publishedDuration;
+@@ -63,9 +69,18 @@ class AudiRepAudioHandler extends BaseAudioHandler {
+     }
+   }
+ 
+-  void attach(PlaybackControls controls) => _controls = controls;
++  void attach(
++    PlaybackControls controls, {
++    String? Function(String songId)? customCover,
++  }) {
++    _controls = controls;
++    _customCover = customCover;
++  }
+ 
+-  void detach() => _controls = null;
++  void detach() {
++    _controls = null;
++    _customCover = null;
++  }
+ 
+   // ─── Órdenes que llegan del sistema ───
+ 
+@@ -178,16 +193,30 @@ class AudiRepAudioHandler extends BaseAudioHandler {
+     try {
+       final id = int.tryParse(song.id);
+       if (id == null) return;
+-      final bytes = await AlbumArtService.instance.artwork(id, 400);
++
++      // Primero la carátula que eligió el usuario (misma prioridad que en la
++      // lista); si no tiene, la incrustada en el archivo.
++      Uint8List? bytes;
++      String? customPath;
++      try {
++        customPath = _customCover?.call(song.id);
++      } catch (_) {
++        customPath = null; // el ámbito de Riverpod ya se cerró
++      }
++      if (customPath != null && customPath.isNotEmpty) {
++        final custom = File(customPath);
++        if (await custom.exists()) bytes = await custom.readAsBytes();
++      }
++      bytes ??= await AlbumArtService.instance.artwork(id, 400);
+       if (bytes == null || generation != _artGeneration) return;
+ 
+       final dir = await getTemporaryDirectory();
+       // Un archivo por canción: el sistema cachea las imágenes por URI.
+       final file = File(p.join(dir.path, 'notif_art_${song.id}.jpg'));
+-      if (!await file.exists()) {
+-        await file.writeAsBytes(bytes, flush: true);
+-        unawaited(_pruneArtCache(dir));
+-      }
++      // Se reescribe siempre: la carátula propia puede haber cambiado.
++      await file.writeAsBytes(bytes, flush: true);
++      unawaited(_pruneArtCache(dir));
++
+       if (generation != _artGeneration) return;
+ 
+       final current = mediaItem.value;
+diff --git a/lib/features/player/audio_player_service.dart b/lib/features/player/audio_player_service.dart
+index 2882074..2869ed8 100644
+--- a/lib/features/player/audio_player_service.dart
++++ b/lib/features/player/audio_player_service.dart
+@@ -4,6 +4,7 @@ import 'dart:io';
+ import 'package:audi_rep/core/native/audio_native_bridge.dart';
+ import 'package:audi_rep/core/preferences/app_preferences.dart';
+ import 'package:audi_rep/domain/entities/song.dart';
++import 'package:audi_rep/features/library/custom_covers.dart';
+ import 'package:audi_rep/features/player/audio_handler.dart';
+ import 'package:audi_rep/features/player/audio_player_state.dart';
+ import 'package:audi_rep/features/player/play_queue.dart';
+@@ -53,6 +54,14 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState>
+   bool _completionHandled = false;
+   bool _sessionRestored = false;
+ 
++  /// Número de la carga pedida más recientemente. Las anteriores, al llegar su
++  /// turno, ven que quedaron viejas y se descartan sin tocar el estado.
++  int _loadSeq = 0;
++
++  /// Serializa las cargas para que `setFilePath` no se solape cuando se saltan
++  /// varias canciones seguidas (era lo que provocaba "No se pudo reproducir").
++  Future<void> _loadChain = Future.value();
++
+   /// La posición se emite cada 250 ms como máximo (suficiente para una barra
+   /// de progreso y evita reconstruir la UI en cada frame).
+   static const Duration _positionPeriod = Duration(milliseconds: 250);
+@@ -267,25 +276,53 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState>
+   /// Carga una canción desde un archivo local. Devuelve false si falló.
+   ///
+   /// Con [autoPlay] en false la deja lista y en pausa (restaurar sesión).
++  ///
++  /// Las cargas se encadenan y la más reciente pisa a las anteriores: así, al
++  /// saltar canciones seguidas, solo se carga la última y ninguna cancelada
++  /// deja el aviso de "No se pudo reproducir".
+   Future<bool> _load(
+     Song song, {
+     bool autoPlay = true,
+     Duration? startAt,
++  }) {
++    final seq = ++_loadSeq;
++    final run = _loadChain.then(
++      (_) => _performLoad(song, seq, autoPlay: autoPlay, startAt: startAt),
++    );
++    // La cadena nunca se rompe: un fallo no debe frenar la siguiente carga.
++    _loadChain = run.then((_) {}, onError: (_) {});
++    return run;
++  }
++
++  Future<bool> _performLoad(
++    Song song,
++    int seq, {
++    bool autoPlay = true,
++    Duration? startAt,
+   }) async {
++    // Llegó una carga más reciente mientras esta esperaba su turno: no interesa.
++    if (seq != _loadSeq) return false;
++
+     state = state.copyWith(clearError: true);
+     try {
+       if (!await File(song.data).exists()) {
+         throw const FileSystemException('El archivo ya no existe');
+       }
++      if (seq != _loadSeq) return false; // cambió mientras comprobábamos
+       await _player.setFilePath(song.data, initialPosition: startAt);
+     } catch (e) {
+       debugPrint('No se pudo cargar "${song.title}": $e');
+-      state = state.copyWith(
+-        errorMessage: 'No se pudo reproducir "${song.title}"',
+-      );
++      // Solo la carga vigente puede avisar; una descartada se calla.
++      if (seq == _loadSeq) {
++        state = state.copyWith(
++          errorMessage: 'No se pudo reproducir "${song.title}"',
++        );
++      }
+       return false;
+     }
+ 
++    if (seq != _loadSeq) return false;
++
+     state = state.copyWith(
+       currentSong: song,
+       isPlaying: autoPlay,
+@@ -482,8 +519,13 @@ final audioPlayerServiceProvider =
+   );
+   if (handler != null) {
+     // Notificación y pantalla de bloqueo: reciben cada cambio de estado y
+-    // devuelven sus botones al reproductor.
+-    handler.attach(service);
++    // devuelven sus botones al reproductor. La carátula propia del usuario se
++    // le pasa como consulta para que la notificación la muestre igual que la
++    // lista (si no, solo salía la incrustada en el archivo).
++    handler.attach(
++      service,
++      customCover: (id) => ref.read(customCoversProvider)[id],
++    );
+     final removeListener =
+         service.addListener(handler.publish, fireImmediately: false);
+     ref.onDispose(() {
+diff --git a/lib/features/playlists/playlist_covers.dart b/lib/features/playlists/playlist_covers.dart
+new file mode 100644
+index 0000000..be6b2fa
+--- /dev/null
++++ b/lib/features/playlists/playlist_covers.dart
+@@ -0,0 +1,63 @@
++import 'dart:async';
++import 'dart:convert';
++
++import 'package:audi_rep/core/preferences/app_preferences.dart';
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++
++/// Carátulas elegidas por el usuario para sus playlists.
++///
++/// Mismo mecanismo que las carátulas de canción (`custom_covers.dart`): la
++/// imagen se copia al almacenamiento PRIVADO con `FileActions.pickImage()` y
++/// aquí solo se guarda la ruta por id de playlist. Clave de preferencias:
++/// `playlists.covers`, un JSON `{idDePlaylist: rutaDeArchivo}`.
++class PlaylistCoversNotifier extends StateNotifier<Map<String, String>> {
++  PlaylistCoversNotifier(this._prefs) : super(const {}) {
++    unawaited(_load());
++  }
++
++  static const String prefKey = 'playlists.covers';
++
++  final AppPreferences _prefs;
++
++  /// true = el usuario ya guardó una carátula: no se pisa con lo guardado.
++  bool _touched = false;
++
++  Future<void> _load() async {
++    final raw = await _prefs.getString(prefKey);
++    if (raw == null || !mounted) return;
++    try {
++      final loaded = Map<String, String>.from(jsonDecode(raw) as Map);
++      if (_touched) loaded.addAll(state);
++      state = loaded;
++    } catch (_) {
++      // Preferencia corrupta: se ignora y las playlists quedan con su icono.
++    }
++  }
++
++  Future<void> _save() async {
++    await _prefs.setString(prefKey, jsonEncode(state));
++  }
++
++  /// Guarda [path] como carátula de la playlist [playlistId].
++  Future<void> setCover(int playlistId, String path) async {
++    if (path.isEmpty) return;
++    _touched = true;
++    state = {...state, '$playlistId': path};
++    await _save();
++  }
++
++  /// Quita la carátula: la playlist vuelve a su icono degradado.
++  Future<void> removeCover(int playlistId) async {
++    final key = '$playlistId';
++    if (!state.containsKey(key)) return;
++    _touched = true;
++    final next = Map<String, String>.of(state)..remove(key);
++    state = next;
++    await _save();
++  }
++}
++
++final playlistCoversProvider =
++    StateNotifierProvider<PlaylistCoversNotifier, Map<String, String>>((ref) {
++  return PlaylistCoversNotifier(ref.read(appPreferencesProvider));
++});
+diff --git a/lib/features/playlists/playlists_screen.dart b/lib/features/playlists/playlists_screen.dart
+index 40401f9..4a2b124 100644
+--- a/lib/features/playlists/playlists_screen.dart
++++ b/lib/features/playlists/playlists_screen.dart
+@@ -1,9 +1,13 @@
++import 'dart:io';
++
++import 'package:audi_rep/core/files/file_actions.dart';
+ import 'package:audi_rep/core/widgets/fast_scrollbar.dart';
+ import 'package:audi_rep/core/theme/app_theme.dart';
+ import 'package:audi_rep/data/scanner/implementation/audio_scanner_service.dart';
+ import 'package:audi_rep/data/scanner/interfaces/song_repository.dart';
+ import 'package:audi_rep/domain/entities/song.dart';
+ import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
++import 'package:audi_rep/features/playlists/playlist_covers.dart';
+ import 'package:audi_rep/features/player/audio_player_service.dart';
+ import 'package:audi_rep/features/visualizer/visualizer_screen.dart';
+ import 'package:flutter/material.dart';
+@@ -206,155 +210,17 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
+   }
+ 
+   void _showCreateDialog() {
+-    final nameController = TextEditingController();
+-    final descController = TextEditingController();
+-
+-    showDialog(
++    showDialog<void>(
+       context: context,
+-      builder: (context) => AlertDialog(
+-        backgroundColor: AppTheme.surfaceDark,
+-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+-        title: Text(
+-          'Nueva playlist',
+-          style: TextStyle(color: AppTheme.textPrimary, fontSize: 20),
+-        ),
+-        content: Column(
+-          mainAxisSize: MainAxisSize.min,
+-          children: [
+-            TextField(
+-              controller: nameController,
+-              style: TextStyle(color: AppTheme.textPrimary),
+-              decoration: InputDecoration(
+-                hintText: 'Nombre',
+-                hintStyle: TextStyle(color: AppTheme.textSecondary),
+-                filled: true,
+-                fillColor: AppTheme.cardDark,
+-                border: OutlineInputBorder(
+-                  borderRadius: BorderRadius.circular(12),
+-                  borderSide: BorderSide.none,
+-                ),
+-              ),
+-            ),
+-            const SizedBox(height: 12),
+-            TextField(
+-              controller: descController,
+-              style: TextStyle(color: AppTheme.textPrimary),
+-              decoration: InputDecoration(
+-                hintText: 'Descripción (opcional)',
+-                hintStyle: TextStyle(color: AppTheme.textSecondary),
+-                filled: true,
+-                fillColor: AppTheme.cardDark,
+-                border: OutlineInputBorder(
+-                  borderRadius: BorderRadius.circular(12),
+-                  borderSide: BorderSide.none,
+-                ),
+-              ),
+-            ),
+-          ],
+-        ),
+-        actions: [
+-          TextButton(
+-            onPressed: () => Navigator.pop(context),
+-            child: Text(
+-              'Cancelar',
+-              style: TextStyle(color: AppTheme.textSecondary),
+-            ),
+-          ),
+-          ElevatedButton(
+-            onPressed: () async {
+-              if (nameController.text.trim().isEmpty) return;
+-              final repo = ref.read(songRepositoryProvider);
+-              await repo.createPlaylist(
+-                nameController.text.trim(),
+-                description: descController.text.trim().isEmpty
+-                    ? null
+-                    : descController.text.trim(),
+-              );
+-              if (context.mounted) Navigator.pop(context);
+-              _loadPlaylists();
+-            },
+-            child: const Text('Crear'),
+-          ),
+-        ],
+-      ),
+-    );
++      builder: (_) => const _PlaylistDialog(),
++    ).then((_) => _loadPlaylists());
+   }
+ 
+   void _showEditDialog(PlaylistInfo playlist) {
+-    final nameController = TextEditingController(text: playlist.name);
+-    final descController =
+-        TextEditingController(text: playlist.description ?? '');
+-
+-    showDialog(
++    showDialog<void>(
+       context: context,
+-      builder: (context) => AlertDialog(
+-        backgroundColor: AppTheme.surfaceDark,
+-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+-        title: Text(
+-          'Editar playlist',
+-          style: TextStyle(color: AppTheme.textPrimary, fontSize: 20),
+-        ),
+-        content: Column(
+-          mainAxisSize: MainAxisSize.min,
+-          children: [
+-            TextField(
+-              controller: nameController,
+-              style: TextStyle(color: AppTheme.textPrimary),
+-              decoration: InputDecoration(
+-                hintText: 'Nombre',
+-                hintStyle: TextStyle(color: AppTheme.textSecondary),
+-                filled: true,
+-                fillColor: AppTheme.cardDark,
+-                border: OutlineInputBorder(
+-                  borderRadius: BorderRadius.circular(12),
+-                  borderSide: BorderSide.none,
+-                ),
+-              ),
+-            ),
+-            const SizedBox(height: 12),
+-            TextField(
+-              controller: descController,
+-              style: TextStyle(color: AppTheme.textPrimary),
+-              decoration: InputDecoration(
+-                hintText: 'Descripción',
+-                hintStyle: TextStyle(color: AppTheme.textSecondary),
+-                filled: true,
+-                fillColor: AppTheme.cardDark,
+-                border: OutlineInputBorder(
+-                  borderRadius: BorderRadius.circular(12),
+-                  borderSide: BorderSide.none,
+-                ),
+-              ),
+-            ),
+-          ],
+-        ),
+-        actions: [
+-          TextButton(
+-            onPressed: () => Navigator.pop(context),
+-            child: Text(
+-              'Cancelar',
+-              style: TextStyle(color: AppTheme.textSecondary),
+-            ),
+-          ),
+-          ElevatedButton(
+-            onPressed: () async {
+-              if (nameController.text.trim().isEmpty) return;
+-              final repo = ref.read(songRepositoryProvider);
+-              await repo.updatePlaylist(
+-                playlist.id,
+-                name: nameController.text.trim(),
+-                description: descController.text.trim().isEmpty
+-                    ? null
+-                    : descController.text.trim(),
+-              );
+-              if (context.mounted) Navigator.pop(context);
+-              _loadPlaylists();
+-            },
+-            child: const Text('Guardar'),
+-          ),
+-        ],
+-      ),
+-    );
++      builder: (_) => _PlaylistDialog(playlist: playlist),
++    ).then((_) => _loadPlaylists());
+   }
+ 
+   Future<void> _deletePlaylist(PlaylistInfo playlist) async {
+@@ -409,9 +275,231 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
+   }
+ }
+ 
++// ────────────────────────── Playlist Dialog ──────────────────────────
++
++/// Diálogo para crear o editar una playlist, con carátula opcional.
++///
++/// En crear, la carátula se guarda recién cuando la base devuelve el id
++/// (si no, quedaría huérfana en preferencias).
++class _PlaylistDialog extends ConsumerStatefulWidget {
++  final PlaylistInfo? playlist;
++
++  const _PlaylistDialog({this.playlist});
++
++  @override
++  ConsumerState<_PlaylistDialog> createState() => _PlaylistDialogState();
++}
++
++class _PlaylistDialogState extends ConsumerState<_PlaylistDialog> {
++  late final TextEditingController _name;
++  late final TextEditingController _desc;
++
++  /// Ruta elegida en esta sesión (null = sin cambios respecto a lo guardado).
++  String? _pickedPath;
++
++  bool get _isEditing => widget.playlist != null;
++
++  @override
++  void initState() {
++    super.initState();
++    _name = TextEditingController(text: widget.playlist?.name ?? '');
++    _desc = TextEditingController(text: widget.playlist?.description ?? '');
++    if (_isEditing) {
++      _pickedPath = ref.read(playlistCoversProvider)['${widget.playlist!.id}'];
++    }
++  }
++
++  @override
++  void dispose() {
++    _name.dispose();
++    _desc.dispose();
++    super.dispose();
++  }
++
++  Future<void> _pickCover() async {
++    final path = await ref.read(fileActionsProvider).pickImage();
++    if (path == null) return; // el usuario canceló
++    setState(() => _pickedPath = path);
++  }
++
++  void _removeCover() => setState(() => _pickedPath = null);
++
++  InputDecoration _fieldDecoration(String hint) {
++    return InputDecoration(
++      hintText: hint,
++      hintStyle: TextStyle(color: AppTheme.textSecondary),
++      filled: true,
++      fillColor: AppTheme.cardDark,
++      border: OutlineInputBorder(
++        borderRadius: BorderRadius.circular(12),
++        borderSide: BorderSide.none,
++      ),
++    );
++  }
++
++  Future<void> _save() async {
++    final name = _name.text.trim();
++    if (name.isEmpty) return;
++    final repo = ref.read(songRepositoryProvider);
++
++    int id;
++    if (_isEditing) {
++      id = widget.playlist!.id;
++      await repo.updatePlaylist(
++        id,
++        name: name,
++        description: _desc.text.trim().isEmpty ? null : _desc.text.trim(),
++      );
++    } else {
++      id = await repo.createPlaylist(
++        name,
++        description: _desc.text.trim().isEmpty ? null : _desc.text.trim(),
++      );
++    }
++
++    // La carátula se guarda con el id definitivo.
++    final covers = ref.read(playlistCoversProvider.notifier);
++    final current = ref.read(playlistCoversProvider)['$id'];
++    if (_pickedPath != null && _pickedPath != current) {
++      await covers.setCover(id, _pickedPath!);
++    } else if (_pickedPath == null && current != null) {
++      await covers.removeCover(id);
++    }
++
++    if (mounted) Navigator.pop(context);
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    return AlertDialog(
++      backgroundColor: AppTheme.surfaceDark,
++      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
++      title: Text(
++        _isEditing ? 'Editar playlist' : 'Nueva playlist',
++        style: TextStyle(color: AppTheme.textPrimary, fontSize: 20),
++      ),
++      content: SingleChildScrollView(
++        child: Column(
++          mainAxisSize: MainAxisSize.min,
++          children: [
++            TextField(
++              controller: _name,
++              style: TextStyle(color: AppTheme.textPrimary),
++              decoration: _fieldDecoration('Nombre'),
++            ),
++            const SizedBox(height: 12),
++            TextField(
++              controller: _desc,
++              style: TextStyle(color: AppTheme.textPrimary),
++              decoration: _fieldDecoration(
++                _isEditing ? 'Descripción' : 'Descripción (opcional)',
++              ),
++            ),
++            const SizedBox(height: 20),
++            // Carátula: vista previa + elegir/quitar.
++            Row(
++              children: [
++                Container(
++                  width: 56,
++                  height: 56,
++                  clipBehavior: Clip.antiAlias,
++                  decoration: BoxDecoration(
++                    color: AppTheme.cardDark,
++                    borderRadius: BorderRadius.circular(14),
++                  ),
++                  child: _pickedPath == null
++                      ? Icon(
++                          Icons.queue_music_rounded,
++                          color: AppTheme.primary,
++                          size: 26,
++                        )
++                      : Image.file(
++                          File(_pickedPath!),
++                          fit: BoxFit.cover,
++                          errorBuilder: (_, __, ___) => Icon(
++                            Icons.queue_music_rounded,
++                            color: AppTheme.primary,
++                            size: 26,
++                          ),
++                        ),
++                ),
++                const SizedBox(width: 14),
++                Expanded(
++                  child: Column(
++                    crossAxisAlignment: CrossAxisAlignment.start,
++                    children: [
++                      Text(
++                        'Carátula',
++                        style: TextStyle(
++                          color: AppTheme.textPrimary,
++                          fontSize: 14,
++                          fontWeight: FontWeight.w600,
++                        ),
++                      ),
++                      const SizedBox(height: 6),
++                      Row(
++                        children: [
++                          TextButton.icon(
++                            onPressed: _pickCover,
++                            icon: Icon(
++                              Icons.image_rounded,
++                              size: 18,
++                              color: AppTheme.accent,
++                            ),
++                            label: Text(
++                              _pickedPath == null ? 'Elegir' : 'Cambiar',
++                              style: TextStyle(
++                                color: AppTheme.accent,
++                                fontSize: 13,
++                              ),
++                            ),
++                          ),
++                          if (_pickedPath != null)
++                            TextButton.icon(
++                              onPressed: _removeCover,
++                              icon: const Icon(
++                                Icons.close_rounded,
++                                size: 18,
++                                color: Colors.redAccent,
++                              ),
++                              label: const Text(
++                                'Quitar',
++                                style: TextStyle(
++                                  color: Colors.redAccent,
++                                  fontSize: 13,
++                                ),
++                              ),
++                            ),
++                        ],
++                      ),
++                    ],
++                  ),
++                ),
++              ],
++            ),
++          ],
++        ),
++      ),
++      actions: [
++        TextButton(
++          onPressed: () => Navigator.pop(context),
++          child: Text(
++            'Cancelar',
++            style: TextStyle(color: AppTheme.textSecondary),
++          ),
++        ),
++        ElevatedButton(
++          onPressed: _save,
++          child: Text(_isEditing ? 'Guardar' : 'Crear'),
++        ),
++      ],
++    );
++  }
++}
++
+ // ────────────────────────── Playlist Tile ──────────────────────────
+ 
+-class _PlaylistTile extends StatelessWidget {
++class _PlaylistTile extends ConsumerWidget {
+   final PlaylistInfo playlist;
+   final VoidCallback onTap;
+   final VoidCallback onDelete;
+@@ -425,7 +513,12 @@ class _PlaylistTile extends StatelessWidget {
+   });
+ 
+   @override
+-  Widget build(BuildContext context) {
++  Widget build(BuildContext context, WidgetRef ref) {
++    // Carátula propia si la hay; si no, el degradado de siempre.
++    final coverPath =
++        ref.watch(playlistCoversProvider)['${playlist.id}'];
++    final hasCover = coverPath != null && File(coverPath).existsSync();
++
+     return GestureDetector(
+       onTap: onTap,
+       child: Container(
+@@ -437,23 +530,36 @@ class _PlaylistTile extends StatelessWidget {
+         ),
+         child: Row(
+           children: [
+-            // Icono
++            // Carátula o icono
+             Container(
+               width: 52,
+               height: 52,
++              clipBehavior: Clip.antiAlias,
+               decoration: BoxDecoration(
+-                gradient: LinearGradient(
+-                  colors: [AppTheme.primary, AppTheme.primaryLight],
+-                  begin: Alignment.topLeft,
+-                  end: Alignment.bottomRight,
+-                ),
++                gradient: hasCover
++                    ? null
++                    : LinearGradient(
++                        colors: [AppTheme.primary, AppTheme.primaryLight],
++                        begin: Alignment.topLeft,
++                        end: Alignment.bottomRight,
++                      ),
+                 borderRadius: BorderRadius.circular(16),
+               ),
+-              child: const Icon(
+-                Icons.queue_music_rounded,
+-                color: Colors.white,
+-                size: 28,
+-              ),
++              child: hasCover
++                  ? Image.file(
++                      File(coverPath),
++                      fit: BoxFit.cover,
++                      errorBuilder: (_, __, ___) => const Icon(
++                        Icons.queue_music_rounded,
++                        color: Colors.white,
++                        size: 28,
++                      ),
++                    )
++                  : const Icon(
++                      Icons.queue_music_rounded,
++                      color: Colors.white,
++                      size: 28,
++                    ),
+             ),
+             const SizedBox(width: 14),
+             // Info
+diff --git a/lib/features/search/search_screen.dart b/lib/features/search/search_screen.dart
+index 3757b99..70a09b4 100644
+--- a/lib/features/search/search_screen.dart
++++ b/lib/features/search/search_screen.dart
+@@ -1,6 +1,7 @@
+ import 'package:audi_rep/core/widgets/fast_scrollbar.dart';
+ import 'dart:async';
+ import 'package:audi_rep/core/theme/app_theme.dart';
++import 'package:audi_rep/core/widgets/choice_button.dart';
+ import 'package:audi_rep/domain/entities/song.dart';
+ import 'package:audi_rep/features/library/library_provider.dart';
+ import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
+@@ -233,30 +234,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
+             runSpacing: 8,
+             children: _searchFields.map((f) {
+               final isSelected = _searchField == f['value'];
+-              return GestureDetector(
++              return ChoiceButton(
++                label: f['label']!,
++                selected: isSelected,
+                 onTap: () {
+                   setState(() => _searchField = f['value']!);
+                   _performSearch();
+                 },
+-                child: Container(
+-                  padding: EdgeInsets.symmetric(
+-                    horizontal: 14,
+-                    vertical: 8,
+-                  ),
+-                  decoration: BoxDecoration(
+-                    color: isSelected ? AppTheme.primary : AppTheme.cardDarkHover,
+-                    borderRadius: BorderRadius.circular(10),
+-                  ),
+-                  child: Text(
+-                    f['label']!,
+-                    style: TextStyle(
+-                      color: isSelected ? Colors.white : AppTheme.textSecondary,
+-                      fontSize: 13,
+-                      fontWeight:
+-                          isSelected ? FontWeight.w600 : FontWeight.w500,
+-                    ),
+-                  ),
+-                ),
+               );
+             }).toList(),
+           ),
+@@ -278,7 +262,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
+             children: _durationPresets.map((d) {
+               final isSelected = _minDuration == d['min'] &&
+                   _maxDuration == d['max'];
+-              return GestureDetector(
++              return ChoiceButton(
++                label: d['label'],
++                selected: isSelected,
+                 onTap: () {
+                   setState(() {
+                     if (isSelected) {
+@@ -291,26 +277,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
+                   });
+                   _performSearch();
+                 },
+-                child: Container(
+-                  padding: EdgeInsets.symmetric(
+-                    horizontal: 14,
+-                    vertical: 8,
+-                  ),
+-                  decoration: BoxDecoration(
+-                    color: isSelected ? AppTheme.accent : AppTheme.cardDarkHover,
+-                    borderRadius: BorderRadius.circular(10),
+-                  ),
+-                  child: Text(
+-                    d['label'],
+-                    style: TextStyle(
+-                      color:
+-                          isSelected ? Colors.white : AppTheme.textSecondary,
+-                      fontSize: 13,
+-                      fontWeight:
+-                          isSelected ? FontWeight.w600 : FontWeight.w500,
+-                    ),
+-                  ),
+-                ),
+               );
+             }).toList(),
+           ),
+diff --git a/lib/features/settings/settings_screen.dart b/lib/features/settings/settings_screen.dart
+index 9f2e08e..a80db68 100644
+--- a/lib/features/settings/settings_screen.dart
++++ b/lib/features/settings/settings_screen.dart
+@@ -1,5 +1,6 @@
+ import 'package:audi_rep/core/providers/theme_provider.dart';
+ import 'package:audi_rep/core/theme/app_theme.dart';
++import 'package:audi_rep/core/widgets/choice_button.dart';
+ import 'package:audi_rep/features/settings/playback_settings_section.dart';
+ import 'package:audi_rep/features/visualizer/visualizer_settings.dart';
+ import 'package:audi_rep/features/visualizer/wave_style_picker.dart';
+@@ -348,90 +349,110 @@ class _SleepTimerSheetState extends ConsumerState<_SleepTimerSheet> {
+   Widget build(BuildContext context) {
+     final currentSleepTimer = ref.watch(sleepTimerProvider);
+ 
+-    return SingleChildScrollView(
+-      padding: EdgeInsets.fromLTRB(24, 20, 24, 24),
+-      child: Column(
+-        mainAxisSize: MainAxisSize.min,
+-        children: [
+-          Container(
+-            width: 40,
+-            height: 4,
+-            decoration: BoxDecoration(
+-              color: AppTheme.textSecondary.withOpacity(0.3),
+-              borderRadius: BorderRadius.circular(2),
+-            ),
+-          ),
+-          const SizedBox(height: 24),
+-          Text(
+-            'Temporizador de sueño',
+-            style: TextStyle(
+-              color: AppTheme.textPrimary,
+-              fontSize: 20,
+-              fontWeight: FontWeight.w700,
+-            ),
+-          ),
+-          const SizedBox(height: 6),
+-          Text(
+-            'La música se detendrá automáticamente',
+-            style: TextStyle(color: AppTheme.textSecondary, fontSize: 14),
++    // Misma estructura que la hoja de detalle de canción (que sí se ve
++    // completa): SafeArea + tope de alto + contenido desplazable. Sin el tope,
++    // la hoja se cortaba a media pantalla y no se alcanzaban las opciones.
++    return SafeArea(
++      top: false,
++      child: ConstrainedBox(
++        constraints: BoxConstraints(
++          maxHeight: MediaQuery.sizeOf(context).height * 0.85,
++        ),
++        child: Container(
++          decoration: BoxDecoration(
++            color: AppTheme.surfaceDark,
++            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+           ),
+-          const SizedBox(height: 24),
+-          Wrap(
+-            spacing: 10,
+-            runSpacing: 10,
+-            children: _durations.map((min) {
+-              // Se redondea hacia arriba: recién puesto quedan 4:59 de 5.
+-              final isSelected = currentSleepTimer.isActive &&
+-                  (currentSleepTimer.remaining.inSeconds / 60).ceil() == min;
+-              return GestureDetector(
+-                onTap: () {
+-                  ref.read(sleepTimerProvider.notifier).startMinutes(min);
+-                  Navigator.pop(context);
+-                },
+-                child: Container(
+-                  width: 70,
+-                  padding: EdgeInsets.symmetric(vertical: 14),
++          child: SingleChildScrollView(
++            padding: EdgeInsets.fromLTRB(24, 12, 24, 24),
++            child: Column(
++              mainAxisSize: MainAxisSize.min,
++              children: [
++                Container(
++                  width: 40,
++                  height: 4,
+                   decoration: BoxDecoration(
+-                    color: isSelected
+-                        ? AppTheme.primary
+-                        : AppTheme.cardDarkHover,
+-                    borderRadius: BorderRadius.circular(12),
+-                    border: Border.all(
+-                      color: isSelected
+-                          ? AppTheme.primary
+-                          : AppTheme.cardDarkHover,
+-                      width: 1.5,
+-                    ),
++                    color: AppTheme.textSecondary.withOpacity(0.3),
++                    borderRadius: BorderRadius.circular(2),
++                  ),
++                ),
++                const SizedBox(height: 24),
++                Text(
++                  'Temporizador de sueño',
++                  style: TextStyle(
++                    color: AppTheme.textPrimary,
++                    fontSize: 20,
++                    fontWeight: FontWeight.w700,
+                   ),
+-                  child: Center(
+-                    child: Text(
+-                      '${min}m',
+-                      style: TextStyle(
+-                        color:
+-                            isSelected ? Colors.white : AppTheme.textPrimary,
+-                        fontSize: 16,
+-                        fontWeight: FontWeight.w600,
++                ),
++                const SizedBox(height: 6),
++                Text(
++                  'La música se detendrá automáticamente',
++                  style:
++                      TextStyle(color: AppTheme.textSecondary, fontSize: 14),
++                ),
++                const SizedBox(height: 24),
++                Wrap(
++                  spacing: 10,
++                  runSpacing: 10,
++                  children: _durations.map((min) {
++                    // Se redondea hacia arriba: recién puesto quedan 4:59 de 5.
++                    final isSelected = currentSleepTimer.isActive &&
++                        (currentSleepTimer.remaining.inSeconds / 60).ceil() ==
++                            min;
++                    return GestureDetector(
++                      onTap: () {
++                        ref.read(sleepTimerProvider.notifier).startMinutes(min);
++                        Navigator.pop(context);
++                      },
++                      child: Container(
++                        width: 70,
++                        padding: EdgeInsets.symmetric(vertical: 14),
++                        decoration: BoxDecoration(
++                          color: isSelected
++                              ? AppTheme.primary
++                              : AppTheme.cardDarkHover,
++                          borderRadius: BorderRadius.circular(12),
++                          border: Border.all(
++                            color: isSelected
++                                ? AppTheme.primary
++                                : AppTheme.cardDarkHover,
++                            width: 1.5,
++                          ),
++                        ),
++                        child: Center(
++                          child: Text(
++                            '${min}m',
++                            style: TextStyle(
++                              color: isSelected
++                                  ? Colors.white
++                                  : AppTheme.textPrimary,
++                              fontSize: 16,
++                              fontWeight: FontWeight.w600,
++                            ),
++                          ),
++                        ),
+                       ),
++                    );
++                  }).toList(),
++                ),
++                if (currentSleepTimer.isActive) ...[
++                  const SizedBox(height: 20),
++                  TextButton(
++                    onPressed: () {
++                      ref.read(sleepTimerProvider.notifier).stop();
++                      Navigator.pop(context);
++                    },
++                    child: const Text(
++                      'Detener temporizador',
++                      style: TextStyle(color: Colors.redAccent),
+                     ),
+                   ),
+-                ),
+-              );
+-            }).toList(),
+-          ),
+-          if (currentSleepTimer.isActive) ...[
+-            const SizedBox(height: 20),
+-            TextButton(
+-              onPressed: () {
+-                ref.read(sleepTimerProvider.notifier).stop();
+-                Navigator.pop(context);
+-              },
+-              child: const Text(
+-                'Detener temporizador',
+-                style: TextStyle(color: Colors.redAccent),
+-              ),
++                ],
++              ],
+             ),
+-          ],
+-        ],
++          ),
++        ),
+       ),
+     );
+   }
+@@ -486,12 +507,11 @@ class _ThemeModePicker extends ConsumerWidget {
+             runSpacing: 8,
+             children: [
+               for (final option in _ThemeOption.list)
+-                ChoiceChip(
+-                  avatar: Icon(option.icon, size: 18),
+-                  label: Text(option.label),
++                ChoiceButton(
++                  icon: option.icon,
++                  label: option.label,
+                   selected: option.mode == mode,
+-                  selectedColor: AppTheme.primary,
+-                  onSelected: (_) => ref
++                  onTap: () => ref
+                       .read(themeModeProvider.notifier)
+                       .select(option.mode),
+                 ),
+@@ -578,10 +598,9 @@ void showSleepTimerSheet(BuildContext context) {
+     context: context,
+     isScrollControlled: true,
+     useSafeArea: true,
+-    backgroundColor: AppTheme.surfaceDark,
+-    shape: const RoundedRectangleBorder(
+-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+-    ),
++    // Fondo transparente: el redondeado y el color van en el contenido, igual
++    // que en la hoja de detalle de canción, para que respete el alto máximo.
++    backgroundColor: Colors.transparent,
+     builder: (context) => _SleepTimerSheet(),
+   );
+ }
+@@ -612,15 +631,14 @@ class _WaveSettings extends ConsumerWidget {
+           const SizedBox(height: 12),
+           Wrap(
+             spacing: 8,
+-            runSpacing: 4,
++            runSpacing: 8,
+             children: [
+               for (final option in OrientationLock.values)
+-                ChoiceChip(
+-                  avatar: Icon(option.icon, size: 18),
+-                  label: Text(option.label),
++                ChoiceButton(
++                  icon: option.icon,
++                  label: option.label,
+                   selected: option == lock,
+-                  selectedColor: AppTheme.primary,
+-                  onSelected: (_) => ref
++                  onTap: () => ref
+                       .read(orientationLockProvider.notifier)
+                       .select(option),
+                 ),
+diff --git a/test/choice_button_test.dart b/test/choice_button_test.dart
+new file mode 100644
+index 0000000..6b8c154
+--- /dev/null
++++ b/test/choice_button_test.dart
+@@ -0,0 +1,61 @@
++import 'package:audi_rep/core/theme/app_theme.dart';
++import 'package:audi_rep/core/widgets/choice_button.dart';
++import 'package:flutter/material.dart';
++import 'package:flutter/rendering.dart';
++import 'package:flutter_test/flutter_test.dart';
++
++void main() {
++  Future<void> pump(WidgetTester tester, Widget child) async {
++    await tester.pumpWidget(MaterialApp(home: Scaffold(body: child)));
++  }
++
++  testWidgets('Muestra el texto y avisa de si está elegido', (tester) async {
++    await pump(
++      tester,
++      const ChoiceButton(label: 'Claro', selected: true),
++    );
++    expect(find.text('Claro'), findsOneWidget);
++
++    final semantics = tester.getSemantics(find.byType(ChoiceButton));
++    expect(semantics.hasFlag(SemanticsFlag.isSelected), isTrue);
++    expect(semantics.hasFlag(SemanticsFlag.isButton), isTrue);
++  });
++
++  testWidgets('Tocar avisa con el callback', (tester) async {
++    var taps = 0;
++    await pump(
++      tester,
++      ChoiceButton(
++        label: 'Oscuro',
++        selected: false,
++        onTap: () => taps++,
++      ),
++    );
++    await tester.tap(find.byType(ChoiceButton));
++    expect(taps, 1);
++  });
++
++  testWidgets('Sin callback queda deshabilitado', (tester) async {
++    await pump(
++      tester,
++      const ChoiceButton(label: 'Sistema', selected: false),
++    );
++    final semantics = tester.getSemantics(find.byType(ChoiceButton));
++    expect(semantics.hasFlag(SemanticsFlag.isEnabled), isFalse);
++  });
++
++  testWidgets('El elegido usa el primario de la paleta', (tester) async {
++    await pump(
++      tester,
++      const ChoiceButton(label: 'Elegido', selected: true),
++    );
++    final container = tester.widget<Container>(
++      find.ancestor(
++        of: find.text('Elegido'),
++        matching: find.byType(Container),
++      ).first,
++    );
++    final decoration = container.decoration! as BoxDecoration;
++    expect(decoration.color, AppTheme.primary);
++  });
++}
+diff --git a/test/playlist_covers_test.dart b/test/playlist_covers_test.dart
+new file mode 100644
+index 0000000..62873ed
+--- /dev/null
++++ b/test/playlist_covers_test.dart
+@@ -0,0 +1,55 @@
++import 'package:audi_rep/core/preferences/app_preferences.dart';
++import 'package:audi_rep/features/playlists/playlist_covers.dart';
++import 'package:flutter_test/flutter_test.dart';
++
++void main() {
++  test('Guardar y quitar carátulas de una playlist', () async {
++    final notifier = PlaylistCoversNotifier(_FakePreferences());
++
++    await notifier.setCover(3, '/covers/portada.jpg');
++    expect(notifier.state, {'3': '/covers/portada.jpg'});
++
++    await notifier.removeCover(3);
++    expect(notifier.state, isEmpty);
++  });
++
++  test('Quitar una carátula que no existe no cambia nada', () async {
++    final notifier = PlaylistCoversNotifier(_FakePreferences());
++    await notifier.removeCover(99);
++    expect(notifier.state, isEmpty);
++  });
++
++  test('Las carátulas de distintas playlists no se pisan', () async {
++    final notifier = PlaylistCoversNotifier(_FakePreferences());
++    await notifier.setCover(1, '/covers/a.jpg');
++    await notifier.setCover(2, '/covers/b.jpg');
++    expect(notifier.state, {'1': '/covers/a.jpg', '2': '/covers/b.jpg'});
++
++    await notifier.removeCover(1);
++    expect(notifier.state, {'2': '/covers/b.jpg'});
++  });
++
++  test('Se guardan y se recuperan al volver a leer', () async {
++    final prefs = _FakePreferences();
++    final first = PlaylistCoversNotifier(prefs);
++    await first.setCover(5, '/covers/una.jpg');
++    await Future<void>.delayed(Duration.zero);
++
++    final second = PlaylistCoversNotifier(prefs);
++    await Future<void>.delayed(Duration.zero);
++    expect(second.state, {'5': '/covers/una.jpg'});
++  });
++}
++
++/// Preferencias en memoria: no toca el disco ni path_provider.
++class _FakePreferences implements AppPreferences {
++  final Map<String, String> _data = {};
++
++  @override
++  Future<String?> getString(String key) async => _data[key];
++
++  @override
++  Future<void> setString(String key, String value) async {
++    _data[key] = value;
++  }
++}
+diff --git a/test/song_sort_test.dart b/test/song_sort_test.dart
+index 55261f6..a388544 100644
+--- a/test/song_sort_test.dart
++++ b/test/song_sort_test.dart
+@@ -16,17 +16,22 @@ void main() {
+   final songs = [_song('Beta', 100), _song('Alfa', 300), _song('Gama', 200)];
+   List<String> titles(List<Song> l) => [for (final s in l) s.title];
+ 
+-  test('Tocar el mismo criterio invierte el orden', () {
+-    final title = sortCriteria.first;
+-    expect(nextOrder(SortOrder.titleAsc, title), SortOrder.titleDesc);
+-    expect(nextOrder(SortOrder.titleDesc, title), SortOrder.titleAsc);
++  test('Elegir un criterio usa su orden por defecto', () {
++    expect(defaultOrder(sortCriteria.first), SortOrder.titleAsc);
++    expect(defaultOrder(sortCriteria[1]), SortOrder.artistAsc);
++    expect(defaultOrder(sortCriteria[3]), SortOrder.durationShort);
+   });
+ 
+   test('La fecha empieza por lo más nuevo', () {
+-    expect(
+-      nextOrder(SortOrder.titleAsc, sortCriteria[2]),
+-      SortOrder.dateNewest,
+-    );
++    expect(defaultOrder(sortCriteria[2]), SortOrder.dateNewest);
++  });
++
++  test('La dirección se invierte por separado', () {
++    expect(flipOrder(SortOrder.titleAsc), SortOrder.titleDesc);
++    expect(flipOrder(SortOrder.titleDesc), SortOrder.titleAsc);
++    expect(flipOrder(SortOrder.dateNewest), SortOrder.dateOldest);
++    expect(flipOrder(SortOrder.dateOldest), SortOrder.dateNewest);
++    expect(flipOrder(SortOrder.durationShort), SortOrder.durationLong);
+   });
+ 
+   test('Ordena sin modificar la lista original', () {
+-- 
+2.46.2.windows.1
+
