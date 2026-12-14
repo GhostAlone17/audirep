@@ -292,8 +292,8 @@ class _SleepTimerSheetState extends ConsumerState<_SleepTimerSheet> {
   Widget build(BuildContext context) {
     final currentSleepTimer = ref.watch(sleepTimerProvider);
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 40),
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -324,31 +324,12 @@ class _SleepTimerSheetState extends ConsumerState<_SleepTimerSheet> {
             spacing: 10,
             runSpacing: 10,
             children: _durations.map((min) {
+              // Se redondea hacia arriba: recién puesto quedan 4:59 de 5.
               final isSelected = currentSleepTimer.isActive &&
-                  currentSleepTimer.remaining.inMinutes == min;
-              SleepTimerMode mode;
-              switch (min) {
-                case 5:
-                  mode = SleepTimerMode.minutes15; // no exact match, use closest
-                  break;
-                case 15:
-                  mode = SleepTimerMode.minutes15;
-                  break;
-                case 30:
-                  mode = SleepTimerMode.minutes30;
-                  break;
-                case 45:
-                  mode = SleepTimerMode.minutes45;
-                  break;
-                case 60:
-                  mode = SleepTimerMode.minutes60;
-                  break;
-                default:
-                  mode = SleepTimerMode.minutes30;
-              }
+                  (currentSleepTimer.remaining.inSeconds / 60).ceil() == min;
               return GestureDetector(
                 onTap: () {
-                  ref.read(sleepTimerProvider.notifier).start(mode);
+                  ref.read(sleepTimerProvider.notifier).startMinutes(min);
                   Navigator.pop(context);
                 },
                 child: Container(
@@ -473,6 +454,8 @@ class _PalettePicker extends ConsumerWidget {
 void showSleepTimerSheet(BuildContext context) {
   showModalBottomSheet<void>(
     context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
     backgroundColor: AppTheme.surfaceDark,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),

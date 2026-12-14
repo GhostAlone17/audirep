@@ -1,6 +1,15 @@
 package com.example.audi_rep
 
 import android.content.BroadcastReceiver
+import android.content.ContentUris
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -42,6 +51,8 @@ class AudioPlugin(
     private var visualizer: Visualizer? = null
     private var eventSink: EventChannel.EventSink? = null
     private var audioSessionId: Int = 0
+    private val worker = Executors.newFixedThreadPool(2)
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var noisyReceiver: BroadcastReceiver? = null
 
     // Ajustes elegidos; se conservan aunque los efectos se vuelvan a crear.
@@ -55,6 +66,15 @@ class AudioPlugin(
         methodChannel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "getSdkInt" -> result.success(Build.VERSION.SDK_INT)
+                "getEmbeddedArtwork" -> {
+                    val id = call.argument<Number>("id")!!.toLong()
+                    val maxSide = call.argument<Int>("maxSide") ?: 800
+                    inBackground(result) { embeddedArtwork(id, maxSide) }
+                }
+                "getFileDuration" -> {
+                    val id = call.argument<Number>("id")!!.toLong()
+                    inBackground(result) { fileDuration(id) }
+                }
                 "watchBecomingNoisy" -> {
                     watchBecomingNoisy(call.argument<Boolean>("enabled") ?: false)
                     result.success(null)
@@ -130,6 +150,62 @@ class AudioPlugin(
             context.registerReceiver(receiver, filter)
         }
         noisyReceiver = receiver
+    }
+
+    /** Lee del archivo fuera del hilo principal. */
+    private fun <T> inBackground(result: MethodChannel.Result, work: () -> T?) {
+        worker.execute {
+            val value = try {
+                work()
+            } catch (e: Throwable) {
+                null
+            }
+            mainHandler.post { result.success(value) }
+        }
+    }
+
+    private fun <T> withMetadata(id: Long, read: (MediaMetadataRetriever) -> T): T {
+        val uri = ContentUris.withAppendedId(
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id
+        )
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(context, uri)
+            return read(retriever)
+        } finally {
+            retriever.release()
+        }
+    }
+
+    private fun fileDuration(id: Long): Int = withMetadata(id) {
+        it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+            ?.toIntOrNull() ?: 0
+    }
+
+    /** Imagen incrustada; solo se reduce si supera bastante [maxSide]. */
+    private fun embeddedArtwork(id: Long, maxSide: Int): ByteArray? {
+        val original = withMetadata(id) { it.embeddedPicture } ?: return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(original, 0, original.size, bounds)
+        val side = maxOf(bounds.outWidth, bounds.outHeight)
+        if (side <= 0) return null
+        if (side <= maxSide * 5 / 4) return original
+
+        var sample = 1
+        while (side / (sample * 2) >= maxSide) sample *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        val decoded = BitmapFactory.decodeByteArray(original, 0, original.size, options)
+            ?: return original
+        val factor = minOf(1f, maxSide.toFloat() / maxOf(decoded.width, decoded.height))
+        val scaled = Bitmap.createScaledBitmap(
+            decoded,
+            (decoded.width * factor).toInt().coerceAtLeast(1),
+            (decoded.height * factor).toInt().coerceAtLeast(1),
+            true
+        )
+        val out = ByteArrayOutputStream()
+        scaled.compress(Bitmap.CompressFormat.JPEG, 92, out)
+        return out.toByteArray()
     }
 
     private fun releaseEffects() {
@@ -321,6 +397,7 @@ class AudioPlugin(
     }
 
     fun dispose() {
+        worker.shutdown()
         watchBecomingNoisy(false)
         stopVisualizerCapture()
         releaseEffects()

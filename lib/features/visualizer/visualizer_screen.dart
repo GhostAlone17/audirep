@@ -1,3 +1,4 @@
+import 'package:audi_rep/core/widgets/marquee_text.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -90,16 +91,34 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
     } catch (_) {} // plugin no disponible (pruebas)
   }
 
-  void _cycleOrientation() {
-    ref.read(orientationLockProvider.notifier).cycle();
-    final next = ref.read(orientationLockProvider);
+  void _applyOrientation(OrientationLock lock) {
+    ref.read(orientationLockProvider.notifier).select(lock);
+    SystemChrome.setPreferredOrientations(lock.orientations);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
-        content: Text(next.label),
+        content: Text(lock.label),
         duration: const Duration(seconds: 1),
       ));
     _restartHideTimer();
+  }
+
+  bool get _isPortrait =>
+      MediaQuery.orientationOf(context) == Orientation.portrait;
+
+  /// Cambia entre vertical y horizontal.
+  void _rotate() => _applyOrientation(
+      _isPortrait ? OrientationLock.landscape : OrientationLock.portrait);
+
+  /// Fija la posición actual, o vuelve al giro automático.
+  void _toggleLock() {
+    final locked =
+        ref.read(orientationLockProvider) != OrientationLock.auto;
+    _applyOrientation(locked
+        ? OrientationLock.auto
+        : _isPortrait
+            ? OrientationLock.portrait
+            : OrientationLock.landscape);
   }
 
   void _setFullscreen(bool value) {
@@ -348,10 +367,8 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
+                            MarqueeText(
                               '${song.title} · ${song.artist}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 14,
@@ -404,9 +421,21 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
             ),
             const SizedBox(width: 8),
             _ControlButton(
-              icon: ref.watch(orientationLockProvider).icon,
-              tooltip: ref.watch(orientationLockProvider).label,
-              onTap: _cycleOrientation,
+              icon: Icons.screen_rotation_rounded,
+              tooltip: 'Cambiar entre vertical y horizontal',
+              onTap: _rotate,
+              size: 20,
+            ),
+            const SizedBox(width: 8),
+            _ControlButton(
+              icon: ref.watch(orientationLockProvider) == OrientationLock.auto
+                  ? Icons.lock_open_rounded
+                  : Icons.lock_rounded,
+              tooltip:
+                  ref.watch(orientationLockProvider) == OrientationLock.auto
+                      ? 'Fijar esta posición'
+                      : 'Volver al giro automático',
+              onTap: _toggleLock,
               size: 20,
             ),
             const SizedBox(width: 8),
@@ -439,10 +468,8 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    MarqueeText(
                       song.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 22,

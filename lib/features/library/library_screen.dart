@@ -14,20 +14,11 @@ import 'package:audi_rep/features/playlists/playlists_screen.dart';
 import 'package:audi_rep/features/search/search_screen.dart';
 import 'package:audi_rep/features/settings/settings_screen.dart';
 import 'package:audi_rep/features/visualizer/visualizer_screen.dart';
+import 'package:audi_rep/core/widgets/fast_scrollbar.dart';
+import 'package:audi_rep/features/favorites/favorites_filter.dart';
+import 'package:audi_rep/features/library/song_sort.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-/// Ordenamiento disponible.
-enum SortOrder {
-  titleAsc,
-  titleDesc,
-  artistAsc,
-  artistDesc,
-  dateNewest,
-  dateOldest,
-  durationShort,
-  durationLong,
-}
 
 /// Pantalla principal de la biblioteca con pestañas, escaneo automático,
 /// favoritos, playlists y búsqueda avanzada.
@@ -106,29 +97,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     } finally {
       _scanInProgress = false;
     }
-  }
-
-  List<Song> _sortSongs(List<Song> songs) {
-    final sorted = List<Song>.from(songs);
-    switch (_sortOrder) {
-      case SortOrder.titleAsc:
-        sorted.sort((a, b) => a.titleLower.compareTo(b.titleLower));
-      case SortOrder.titleDesc:
-        sorted.sort((a, b) => b.titleLower.compareTo(a.titleLower));
-      case SortOrder.artistAsc:
-        sorted.sort((a, b) => a.artistLower.compareTo(b.artistLower));
-      case SortOrder.artistDesc:
-        sorted.sort((a, b) => b.artistLower.compareTo(a.artistLower));
-      case SortOrder.dateNewest:
-        sorted.sort((a, b) => b.fileDate.compareTo(a.fileDate));
-      case SortOrder.dateOldest:
-        sorted.sort((a, b) => a.fileDate.compareTo(b.fileDate));
-      case SortOrder.durationShort:
-        sorted.sort((a, b) => a.durationMs.compareTo(b.durationMs));
-      case SortOrder.durationLong:
-        sorted.sort((a, b) => b.durationMs.compareTo(a.durationMs));
-    }
-    return sorted;
   }
 
   @override
@@ -301,27 +269,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     return TabBarView(
       controller: _tabController,
       children: [
-        _SongsTab(songs: _sortSongs(songs), isGridView: _isGridView, sortOrder: _sortOrder),
+        _SongsTab(songs: sortSongs(songs, _sortOrder), isGridView: _isGridView, sortOrder: _sortOrder),
         const _RecentTab(),
         _AlbumsTab(songs: songs),
         _ArtistsTab(songs: songs),
         const _FoldersTab(),
         _FavoritesTab(favorites: favorites),
-        _PlaylistsTab(),
+        const PlaylistsScreen(embedded: true),
       ],
     );
   }
 
   static const String _sortKey = 'library.sort';
   static const String _viewKey = 'library.view';
-
-  /// Cada criterio con su versión ascendente y descendente.
-  static const List<(String, SortOrder, SortOrder)> _sortCriteria = [
-    ('Título', SortOrder.titleAsc, SortOrder.titleDesc),
-    ('Artista', SortOrder.artistAsc, SortOrder.artistDesc),
-    ('Fecha del archivo', SortOrder.dateOldest, SortOrder.dateNewest),
-    ('Duración', SortOrder.durationShort, SortOrder.durationLong),
-  ];
 
   Future<void> _restoreViewPreferences() async {
     final prefs = ref.read(appPreferencesProvider);
@@ -355,69 +315,66 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
             prefs.setString(_viewKey, _isGridView ? 'grid' : 'list');
           }
 
-          final current = _sortCriteria.firstWhere(
-            (c) => c.$2 == _sortOrder || c.$3 == _sortOrder,
-          );
-          final descending = current.$3 == _sortOrder;
-
-          Widget chip(String label, bool selected, VoidCallback onTap) {
-            return ChoiceChip(
-              label: Text(label),
-              selected: selected,
-              selectedColor: AppTheme.primary,
-              showCheckmark: false,
-              onSelected: (_) => onTap(),
-            );
-          }
-
-          Widget section(String title, List<Widget> chips) {
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      color: AppTheme.textPrimary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
+          return SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(
+                      value: false,
+                      icon: Icon(Icons.view_list_rounded),
+                      label: Text('Lista'),
+                    ),
+                    ButtonSegment(
+                      value: true,
+                      icon: Icon(Icons.grid_view_rounded),
+                      label: Text('Cuadrícula'),
+                    ),
+                  ],
+                  selected: {_isGridView},
+                  showSelectedIcon: false,
+                  onSelectionChanged: (v) => apply(grid: v.first),
+                ),
+                const SizedBox(height: 12),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  child: Text(
+                    'Ordenar por (toca otra vez para invertir)',
+                    style: TextStyle(
+                      color: AppTheme.textSecondary,
+                      fontSize: 13,
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  Wrap(spacing: 8, runSpacing: 8, children: chips),
-                ],
-              ),
-            );
-          }
-
-          return SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-            child: SizedBox(
-              width: double.infinity,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  section('Vista', [
-                    chip('Lista', !_isGridView, () => apply(grid: false)),
-                    chip('Cuadrícula', _isGridView, () => apply(grid: true)),
-                  ]),
-                  section('Ordenar por', [
-                    for (final c in _sortCriteria)
-                      chip(
-                        c.$1,
-                        c == current,
-                        () => apply(order: descending ? c.$3 : c.$2),
-                      ),
-                  ]),
-                  section('Dirección', [
-                    chip('Ascendente', !descending,
-                        () => apply(order: current.$2)),
-                    chip('Descendente', descending,
-                        () => apply(order: current.$3)),
-                  ]),
-                ],
-              ),
+                ),
+                for (final c in sortCriteria)
+                  Builder(
+                    builder: (context) {
+                      final selected =
+                          _sortOrder == c.$2 || _sortOrder == c.$3;
+                      return ListTile(
+                        selected: selected,
+                        selectedColor: AppTheme.primaryLight,
+                        textColor: AppTheme.textPrimary,
+                        title: Text(c.$1),
+                        trailing: selected
+                            ? Icon(
+                                _sortOrder == c.$3
+                                    ? Icons.arrow_downward_rounded
+                                    : Icons.arrow_upward_rounded,
+                                semanticLabel: _sortOrder == c.$3
+                                    ? 'Descendente'
+                                    : 'Ascendente',
+                              )
+                            : null,
+                        onTap: () =>
+                            apply(order: nextOrder(_sortOrder, c)),
+                      );
+                    },
+                  ),
+              ],
             ),
           );
         },
@@ -668,8 +625,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
               label: 'Ecualizador',
             ),
             NavigationDestination(
-              icon: Icon(Icons.graphic_eq_rounded),
-              label: 'Ondas',
+              icon: Icon(Icons.music_note_rounded),
+              label: 'Música',
             ),
             NavigationDestination(
               icon: Icon(Icons.settings_rounded),
@@ -743,7 +700,9 @@ class _SongsTab extends ConsumerWidget {
     if (songs.isEmpty) return const SizedBox.shrink();
 
     if (isGridView) {
-      return GridView.builder(
+      return FastScrollbar(
+      builder: (controller) => GridView.builder(
+        controller: controller,
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 80),
         gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
           maxCrossAxisExtent: 200, // 2 columnas en móvil, más en tablet
@@ -769,7 +728,8 @@ class _SongsTab extends ConsumerWidget {
             onLongPress: () => SongDetailSheet.show(context, song),
           );
         },
-      );
+      ),
+    );
     }
 
     // Altura fija (rápida), pero crece si el usuario amplió el texto del
@@ -777,7 +737,9 @@ class _SongsTab extends ConsumerWidget {
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
     final extraHeight = (38 * textScale - 52).clamp(0.0, 80.0);
 
-    return ListView.builder(
+    return FastScrollbar(
+      builder: (controller) => ListView.builder(
+        controller: controller,
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 80),
       itemCount: songs.length,
       itemExtent: 84 + extraHeight,
@@ -799,6 +761,7 @@ class _SongsTab extends ConsumerWidget {
           onMoreTap: () => SongDetailSheet.show(context, song),
         );
       },
+    ),
     );
   }
 }
@@ -1020,7 +983,9 @@ class _AlbumsTab extends ConsumerWidget {
 
     if (albums.isEmpty) return const SizedBox.shrink();
 
-    return ListView.builder(
+    return FastScrollbar(
+      builder: (controller) => ListView.builder(
+        controller: controller,
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 80),
       itemCount: albums.length,
       itemBuilder: (context, index) {
@@ -1090,6 +1055,7 @@ class _AlbumsTab extends ConsumerWidget {
           ),
         );
       },
+    ),
     );
   }
 }
@@ -1106,7 +1072,9 @@ class _ArtistsTab extends ConsumerWidget {
 
     if (artists.isEmpty) return const SizedBox.shrink();
 
-    return ListView.builder(
+    return FastScrollbar(
+      builder: (controller) => ListView.builder(
+        controller: controller,
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 80),
       itemCount: artists.length,
       itemBuilder: (context, index) {
@@ -1186,6 +1154,7 @@ class _ArtistsTab extends ConsumerWidget {
           ),
         );
       },
+    ),
     );
   }
 }
@@ -1218,7 +1187,9 @@ class _FoldersTab extends ConsumerWidget {
     final folders = ref.watch(folderGroupsProvider);
     if (folders.isEmpty) return const SizedBox.shrink();
 
-    return ListView.builder(
+    return FastScrollbar(
+      builder: (controller) => ListView.builder(
+        controller: controller,
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 80),
       itemCount: folders.length,
       itemBuilder: (context, index) {
@@ -1288,6 +1259,7 @@ class _FoldersTab extends ConsumerWidget {
           ),
         );
       },
+    ),
     );
   }
 }
@@ -1339,17 +1311,21 @@ class _FavoritesTab extends ConsumerWidget {
       );
     }
 
-    return ListView.builder(
+    return FilteredSongs(
+      songs: favorites,
+      builder: (visible) => FastScrollbar(
+      builder: (controller) => ListView.builder(
+        controller: controller,
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 80),
-      itemCount: favorites.length,
+      itemCount: visible.length,
       itemBuilder: (context, index) {
-        final song = favorites[index];
+        final song = visible[index];
         return _SongTile(
           song: song,
           onTap: () {
             ref
                 .read(audioPlayerServiceProvider.notifier)
-                .playSongFromQueue(favorites, index);
+                .playSongFromQueue(visible, index);
             Navigator.of(context).push(
               MaterialPageRoute(
                 builder: (_) => VisualizerScreen(song: song),
@@ -1360,60 +1336,8 @@ class _FavoritesTab extends ConsumerWidget {
           onMoreTap: () => SongDetailSheet.show(context, song),
         );
       },
-    );
-  }
-}
-
-// ──────────────────────────── Playlists Tab ────────────────────────
-
-class _PlaylistsTab extends ConsumerWidget {
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: AppTheme.primary.withValues(alpha: 0.1),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              Icons.queue_music_rounded,
-              size: 48,
-              color: AppTheme.primary,
-            ),
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            'Gestiona tus playlists',
-            style: TextStyle(
-              color: AppTheme.textPrimary,
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Crea, edita y organiza\ncolecciones de música',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: AppTheme.textSecondary,
-              fontSize: 14,
-              height: 1.5,
-            ),
-          ),
-          const SizedBox(height: 24),
-          ElevatedButton.icon(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const PlaylistsScreen()),
-            ),
-            icon: const Icon(Icons.open_in_new_rounded, size: 18),
-            label: const Text('Abrir playlists'),
-          ),
-        ],
-      ),
+    ),
+    ),
     );
   }
 }

@@ -43,25 +43,27 @@ class SleepTimerNotifier extends StateNotifier<SleepTimerState> {
 
   /// Inicia el sleep timer con un modo predefinido.
   void start(SleepTimerMode mode) {
-    _timer?.cancel();
+    final minutes = switch (mode) {
+      SleepTimerMode.minutes15 => 15,
+      SleepTimerMode.minutes30 => 30,
+      SleepTimerMode.minutes45 => 45,
+      SleepTimerMode.minutes60 => 60,
+      _ => 0,
+    };
+    if (minutes > 0) startMinutes(minutes);
+  }
 
-    int minutes;
-    switch (mode) {
-      case SleepTimerMode.minutes15:
-        minutes = 15;
-        break;
-      case SleepTimerMode.minutes30:
-        minutes = 30;
-        break;
-      case SleepTimerMode.minutes45:
-        minutes = 45;
-        break;
-      case SleepTimerMode.minutes60:
-        minutes = 60;
-        break;
-      default:
-        return;
-    }
+  /// Detiene la música dentro de [minutes] minutos exactos.
+  void startMinutes(int minutes) {
+    if (minutes <= 0) return;
+    _timer?.cancel();
+    final mode = switch (minutes) {
+      15 => SleepTimerMode.minutes15,
+      30 => SleepTimerMode.minutes30,
+      45 => SleepTimerMode.minutes45,
+      60 => SleepTimerMode.minutes60,
+      _ => SleepTimerMode.custom,
+    };
 
     final duration = Duration(minutes: minutes);
     final endTime = DateTime.now().add(duration);

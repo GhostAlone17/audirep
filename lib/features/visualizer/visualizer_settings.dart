@@ -93,10 +93,6 @@ class OrientationLockNotifier extends StateNotifier<OrientationLock> {
     state = lock;
     unawaited(_prefs.setString(_orientationKey, lock.name));
   }
-
-  void cycle() => select(
-        OrientationLock.values[(state.index + 1) % OrientationLock.values.length],
-      );
 }
 
 final orientationLockProvider =

@@ -46,6 +46,24 @@ class AudioNativeBridge {
     );
   }
 
+  /// Imagen incrustada en el archivo, sin pasar por las miniaturas del
+  /// sistema; como mucho de [maxSide] píxeles. null si no trae.
+  Future<Uint8List?> embeddedArtwork(int audioId, int maxSide) {
+    return _methodChannel.invokeMethod<Uint8List>(
+      'getEmbeddedArtwork',
+      {'id': audioId, 'maxSide': maxSide},
+    );
+  }
+
+  /// Duración leída del propio archivo (0 si no se puede).
+  Future<int> fileDurationMs(int audioId) async {
+    final ms = await _methodChannel.invokeMethod<int>(
+      'getFileDuration',
+      {'id': audioId},
+    );
+    return ms ?? 0;
+  }
+
   /// Versión de Android (API level). 0 si no se pudo obtener.
   Future<int> getSdkInt() async {
     try {

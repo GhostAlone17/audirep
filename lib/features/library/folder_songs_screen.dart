@@ -1,3 +1,4 @@
+import 'package:audi_rep/core/widgets/fast_scrollbar.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/domain/entities/song.dart';
 import 'package:audi_rep/features/library/folder_groups.dart';
@@ -96,7 +97,9 @@ class FolderSongsScreen extends ConsumerWidget {
               ),
             ),
             Expanded(
-              child: ListView.builder(
+              child: FastScrollbar(
+      builder: (controller) => ListView.builder(
+        controller: controller,
                 padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
                 itemCount: songs.length,
                 itemBuilder: (context, index) {
@@ -133,6 +136,7 @@ class FolderSongsScreen extends ConsumerWidget {
                   );
                 },
               ),
+    ),
             ),
           ],
         ),

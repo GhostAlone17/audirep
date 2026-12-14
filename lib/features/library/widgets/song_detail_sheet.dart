@@ -117,8 +117,6 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
                       children: [
                         Text(
                           song.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: AppTheme.textPrimary,
                             fontSize: 20,

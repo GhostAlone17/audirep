@@ -149,6 +149,14 @@ class SongDao extends DatabaseAccessor<AppDatabase> with _$SongDaoMixin {
 
   /// audioId -> dateModified (ms desde epoch) de todo lo guardado.
   /// Lee solo dos columnas: es barato incluso con decenas de miles de filas.
+  /// Canciones guardadas sin duración (Android aún no la había leído).
+  Future<Set<String>> getIdsWithoutDuration() async {
+    final rows = await (select(audioTracks)
+          ..where((t) => t.durationMs.isSmallerOrEqualValue(0)))
+        .get();
+    return rows.map((r) => r.audioId).toSet();
+  }
+
   Future<Map<String, int?>> getTrackStamps() async {
     final query = selectOnly(audioTracks)
       ..addColumns([audioTracks.audioId, audioTracks.dateModified]);

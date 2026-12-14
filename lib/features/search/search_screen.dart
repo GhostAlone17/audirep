@@ -1,3 +1,4 @@
+import 'package:audi_rep/core/widgets/fast_scrollbar.dart';
 import 'dart:async';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/domain/entities/song.dart';
@@ -476,7 +477,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   Widget _buildResults(List<Song> results) {
-    return ListView.builder(
+    return FastScrollbar(
+      builder: (controller) => ListView.builder(
+        controller: controller,
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
       itemCount: results.length,
       itemBuilder: (context, index) {
@@ -495,6 +498,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           },
         );
       },
+    ),
     );
   }
 }

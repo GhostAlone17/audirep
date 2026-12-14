@@ -1,3 +1,4 @@
+import 'package:audi_rep/core/native/audio_native_bridge.dart';
 import 'package:audi_rep/core/search/song_search.dart';
 import 'package:audi_rep/data/local/app_database.dart';
 import 'package:drift/drift.dart' show Value;
@@ -12,6 +13,7 @@ class OnAudioQuerySongRepository implements SongRepository {
   OnAudioQuerySongRepository(this._dao, AppDatabase db);
 
   final OnAudioQuery _query = OnAudioQuery();
+  final AudioNativeBridge _native = AudioNativeBridge();
   Future<void>? _syncing;
 
   /// Reescanea todo el MediaStore y actualiza todos los metadatos.
@@ -44,6 +46,7 @@ class OnAudioQuerySongRepository implements SongRepository {
     if (music.isEmpty) return;
 
     final stamps = await _dao.getTrackStamps();
+    final withoutDuration = await _dao.getIdsWithoutDuration();
     final deviceIds = <String>{};
     final changed = <AudioTracksCompanion>[];
 
@@ -51,10 +54,17 @@ class OnAudioQuerySongRepository implements SongRepository {
       final id = s.id.toString();
       deviceIds.add(id);
       final modifiedMs = s.dateModified != null ? s.dateModified! * 1000 : null;
-      if (!force && stamps.containsKey(id) && stamps[id] == modifiedMs) {
+      // Las que quedaron sin duración se vuelven a intentar siempre.
+      if (!force &&
+          stamps.containsKey(id) &&
+          stamps[id] == modifiedMs &&
+          !withoutDuration.contains(id)) {
         continue;
       }
-      changed.add(_toCompanion(s, id, modifiedMs));
+      var durationMs = s.duration ?? 0;
+      // Android tarda en leer los archivos recién copiados o descargados.
+      if (durationMs <= 0) durationMs = await _readDuration(s.id);
+      changed.add(_toCompanion(s, id, modifiedMs, durationMs));
     }
 
     final removed = stamps.keys.where((id) => !deviceIds.contains(id)).toList();
@@ -63,7 +73,16 @@ class OnAudioQuerySongRepository implements SongRepository {
     await _dao.deleteByIds(removed);
   }
 
-  AudioTracksCompanion _toCompanion(SongModel s, String id, int? modifiedMs) {
+  Future<int> _readDuration(int audioId) async {
+    try {
+      return await _native.fileDurationMs(audioId);
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  AudioTracksCompanion _toCompanion(
+      SongModel s, String id, int? modifiedMs, int durationMs) {
     String clean(String? v, String fallback) {
       final t = (v ?? '').trim();
       return (t.isEmpty || t == '<unknown>') ? fallback : t;
@@ -75,7 +94,7 @@ class OnAudioQuerySongRepository implements SongRepository {
       artist: Value(clean(s.artist, 'Artista desconocido')),
       album: Value(s.album),
       data: Value(s.data),
-      durationMs: Value(s.duration ?? 0),
+      durationMs: Value(durationMs),
       dateAdded: Value(
           DateTime.fromMillisecondsSinceEpoch((s.dateAdded ?? 0) * 1000)),
       size: Value(s.size),

@@ -1,3 +1,4 @@
+import 'package:audi_rep/core/widgets/fast_scrollbar.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/data/scanner/implementation/audio_scanner_service.dart';
 import 'package:audi_rep/data/scanner/interfaces/song_repository.dart';
@@ -10,7 +11,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Pantalla de playlists con CRUD completo.
 class PlaylistsScreen extends ConsumerStatefulWidget {
-  const PlaylistsScreen({super.key});
+  /// true = se muestra dentro de la pestaña de la biblioteca (sin encabezado).
+  final bool embedded;
+
+  const PlaylistsScreen({super.key, this.embedded = false});
 
   @override
   ConsumerState<PlaylistsScreen> createState() => _PlaylistsScreenState();
@@ -39,6 +43,24 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.embedded) {
+      return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+            child: SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _showCreateDialog,
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Nueva playlist'),
+              ),
+            ),
+          ),
+          Expanded(child: _buildContent()),
+        ],
+      );
+    }
     return Scaffold(
       body: SafeArea(
         child: Column(
@@ -98,26 +120,25 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
             ),
             const SizedBox(height: 24),
             // Lista
-            Expanded(
-              child: _loading
-                  ? Center(
-                      child: CircularProgressIndicator(
-                        color: AppTheme.primary,
-                      ),
-                    )
-                  : _playlists.isEmpty
-                      ? _buildEmptyState()
-                      : _buildPlaylistList(),
-            ),
+            Expanded(child: _buildContent()),
           ],
         ),
       ),
     );
   }
 
+  Widget _buildContent() {
+    if (_loading) {
+      return Center(
+        child: CircularProgressIndicator(color: AppTheme.primary),
+      );
+    }
+    return _playlists.isEmpty ? _buildEmptyState() : _buildPlaylistList();
+  }
+
   Widget _buildEmptyState() {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -166,7 +187,9 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
   }
 
   Widget _buildPlaylistList() {
-    return ListView.builder(
+    return FastScrollbar(
+      builder: (controller) => ListView.builder(
+        controller: controller,
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
       itemCount: _playlists.length,
       itemBuilder: (context, index) {
@@ -178,6 +201,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
           onEdit: () => _showEditDialog(playlist),
         );
       },
+    ),
     );
   }
 
@@ -699,7 +723,9 @@ class _PlaylistDetailScreenState extends ConsumerState<_PlaylistDetailScreen> {
   }
 
   Widget _buildSongList() {
-    return ListView.builder(
+    return FastScrollbar(
+      builder: (controller) => ListView.builder(
+        controller: controller,
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
       itemCount: _songs.length,
       itemBuilder: (context, index) {
@@ -724,6 +750,7 @@ class _PlaylistDetailScreenState extends ConsumerState<_PlaylistDetailScreen> {
           },
         );
       },
+    ),
     );
   }
 }

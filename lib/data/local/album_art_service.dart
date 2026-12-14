@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:audi_rep/core/native/audio_native_bridge.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:on_audio_query/on_audio_query.dart'
     show ArtworkFormat, ArtworkType, OnAudioQuery;
@@ -15,7 +16,10 @@ class AlbumArtService {
 
   static const int _maxEntries = 150;
 
+  static const int _thumbnailLimit = 200;
+
   final OnAudioQuery _query = OnAudioQuery();
+  final AudioNativeBridge _native = AudioNativeBridge();
   final Map<String, Future<Uint8List?>> _cache = {};
 
   /// [pixels] es el lado de la imagen pedida.
@@ -29,6 +33,16 @@ class AlbumArtService {
   }
 
   Future<Uint8List?> _load(int audioId, int pixels) async {
+    // En grande se usa la imagen original: la miniatura de Android suele ser
+    // más pequeña que la pantalla y se ve pixelada.
+    if (pixels > _thumbnailLimit) {
+      try {
+        final original = await _native.embeddedArtwork(audioId, pixels);
+        if (original != null && original.isNotEmpty) return original;
+      } catch (_) {
+        // Sin plugin nativo: se intenta con la miniatura.
+      }
+    }
     try {
       final bytes = await _query.queryArtwork(
         audioId,

@@ -69,6 +69,8 @@ class EqualizerScreen extends ConsumerWidget {
                 for (final name in [...eqPresets.keys, eqCustomPreset])
                   ChoiceChip(
                     label: Text(name),
+                    // Sin palomita: el ancho no cambia al elegir.
+                    showCheckmark: false,
                     selected: state.presetName == name,
                     selectedColor: AppTheme.primary,
                     backgroundColor: AppTheme.cardDark,

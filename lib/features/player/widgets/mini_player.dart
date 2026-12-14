@@ -1,3 +1,4 @@
+import 'package:audi_rep/core/widgets/marquee_text.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
 import 'package:audi_rep/features/player/audio_player_service.dart';
@@ -48,10 +49,8 @@ class MiniPlayer extends ConsumerWidget {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        MarqueeText(
                           song.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: AppTheme.textPrimary,
                             fontSize: 14,

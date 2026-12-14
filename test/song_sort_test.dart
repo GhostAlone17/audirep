@@ -1,0 +1,53 @@
+import 'package:audi_rep/core/widgets/marquee_text.dart';
+import 'package:audi_rep/domain/entities/song.dart';
+import 'package:audi_rep/features/library/song_sort.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Song _song(String title, int ms) => Song(
+      id: title,
+      title: title,
+      artist: 'Artista',
+      data: '/music/$title.mp3',
+      durationMs: ms,
+      dateAdded: DateTime(2026),
+    );
+
+void main() {
+  final songs = [_song('Beta', 100), _song('Alfa', 300), _song('Gama', 200)];
+  List<String> titles(List<Song> l) => [for (final s in l) s.title];
+
+  test('Tocar el mismo criterio invierte el orden', () {
+    final title = sortCriteria.first;
+    expect(nextOrder(SortOrder.titleAsc, title), SortOrder.titleDesc);
+    expect(nextOrder(SortOrder.titleDesc, title), SortOrder.titleAsc);
+  });
+
+  test('La fecha empieza por lo más nuevo', () {
+    expect(
+      nextOrder(SortOrder.titleAsc, sortCriteria[2]),
+      SortOrder.dateNewest,
+    );
+  });
+
+  test('Ordena sin modificar la lista original', () {
+    expect(
+      titles(sortSongs(songs, SortOrder.titleAsc)),
+      ['Alfa', 'Beta', 'Gama'],
+    );
+    expect(songs.first.title, 'Beta');
+  });
+
+  test('Filtra por texto y ordena', () {
+    expect(
+      titles(filterAndSort(songs, '', SortOrder.durationLong)),
+      ['Alfa', 'Gama', 'Beta'],
+    );
+    expect(titles(filterAndSort(songs, 'gam', SortOrder.titleAsc)), ['Gama']);
+  });
+
+  test('El texto deslizante empieza, llega al final y vuelve', () {
+    expect(MarqueeText.progressAt(0), 0);
+    expect(MarqueeText.progressAt(0.6), 1);
+    expect(MarqueeText.progressAt(1) < 0.001, isTrue);
+  });
+}

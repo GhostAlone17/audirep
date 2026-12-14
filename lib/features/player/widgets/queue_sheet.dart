@@ -90,7 +90,14 @@ class _QueueSheetState extends ConsumerState<_QueueSheet> {
                       style: TextStyle(color: AppTheme.textSecondary),
                     ),
                   )
-                : ListView.builder(
+                : RawScrollbar(
+                    controller: _scroll,
+                    interactive: true,
+                    thickness: 7,
+                    radius: const Radius.circular(4),
+                    minThumbLength: 56,
+                    thumbColor: AppTheme.primary.withValues(alpha: 0.8),
+                    child: ListView.builder(
                     controller: _scroll,
                     itemExtent: _rowHeight,
                     itemCount: songs.length,
@@ -130,6 +137,7 @@ class _QueueSheetState extends ConsumerState<_QueueSheet> {
                         onTap: () => player.playSongFromQueue(songs, i),
                       );
                     },
+                  ),
                   ),
           ),
         ],

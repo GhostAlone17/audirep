@@ -1,5 +1,7 @@
+import 'package:audi_rep/core/widgets/fast_scrollbar.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/domain/entities/song.dart';
+import 'package:audi_rep/features/favorites/favorites_filter.dart';
 import 'package:audi_rep/features/library/library_provider.dart';
 import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
 import 'package:audi_rep/features/player/audio_player_service.dart';
@@ -81,12 +83,14 @@ class FavoritesScreen extends ConsumerWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 20),
             // Songs
             Expanded(
               child: favorites.isEmpty
                   ? _buildEmptyState()
-                  : _buildFavoritesList(favorites, ref),
+                  : FilteredSongs(
+                      songs: favorites,
+                      builder: (visible) => _buildFavoritesList(visible, ref),
+                    ),
             ),
           ],
         ),
@@ -139,7 +143,9 @@ class FavoritesScreen extends ConsumerWidget {
   }
 
   Widget _buildFavoritesList(List<Song> favorites, WidgetRef ref) {
-    return ListView.builder(
+    return FastScrollbar(
+      builder: (controller) => ListView.builder(
+        controller: controller,
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
       itemCount: favorites.length,
       itemBuilder: (context, index) {
@@ -161,6 +167,7 @@ class FavoritesScreen extends ConsumerWidget {
           },
         );
       },
+    ),
     );
   }
 }
