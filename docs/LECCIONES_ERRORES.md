@@ -360,6 +360,25 @@ referencie deja de ser constante y el analizador la marca como error
   acompañado de un barrido: `grep -r "nombreAntiguo" lib test` antes de
   dar por cerrado el cambio.
 
+### 5.10 Fallo transitorio de `stripNativeLibsManually` ("temp-stream" inexistente)
+
+- El primer build de la tanda 8 falló en `:app:stripNativeLibsManually`:
+  `Cannot access output property '$1' ... Failed to create MD5 hash for file
+  '...\stripReleaseDebugSymbols\out\lib\x86_64\libsqlite3.so.temp-stream-8a8a52'
+  as it does not exist.`
+- El nombre `.temp-stream-*` es un resto del strip de AGP (ver la cabecera de
+  `android/app/build.gradle.kts`); Gradle 9 intentó hashear el directorio de
+  salida de NUESTRA tarea y ese archivo ya no estaba.
+- Tras el fallo no quedaba ningún `.temp-stream` en `build/`, y **repetir el
+  mismo build sin limpiar nada terminó bien** (82 s, 3 APKs correctos).
+- Orden de actuación si vuelve a aparecer: (1) reintentar; (2) si insiste,
+  borrar `build\app\intermediates\stripped_native_libs` y reconstruir; (3)
+  `flutter clean` como último recurso; (4) mirar RAM libre (máquina de
+  3.8 GB: si quedó un daemon de un build anterior, `gradlew.bat --stop`).
+- **Lección:** es un error de estado/hasheo, no de código: NO editar el
+  workaround de strip por un fallo puntual; reintentar primero y solo
+  limpiar si se repite.
+
 ---
 
 ## 6. Checklist antes de dar un APK por bueno
@@ -374,6 +393,12 @@ referencie deja de ser constante y el analizador la marca como error
    cola, MiniPlayer, favoritos/playlists, rendimiento al desplazar
 7. Release con minify: probar SIEMPRE en dispositivo antes de publicar
    (R8 puede romper reflection nativa solo en release)
+8. Comprobar la versión: `flutter.versionName`/`flutter.versionCode` en
+   `android/local.properties` y el `versionName` del manifiesto fusionado
+   (`build\app\intermediates\merged_manifest\release\processReleaseMainManifest\AndroidManifest.xml`).
+   Con `--split-per-abi` cada APK lleva un `versionCode` distinto sumando
+   1000 por índice de ABI (1xxx armeabi-v7a, 2xxx arm64-v8a, 4xxx x86_64):
+   es comportamiento normal de Flutter, no un fallo.
 
 ---
 
