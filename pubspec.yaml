@@ -2,7 +2,7 @@ name: audi_rep
 description: AudiRep - Reproductor de música móvil moderno y simple.
 publish_to: 'none'
 
-version: 1.0.0+1
+version: 2.0.0+2
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -42,6 +42,9 @@ dependencies:
 
   # Pantalla encendida (visualizador)
   wakelock_plus: ^1.4.0
+
+  # Versi�n real de la app (la lee de pubspec.yaml / Android)
+  package_info_plus: ^10.2.2
 
   # Utilidades
   uuid: ^4.3.3

@@ -6,6 +6,7 @@ import 'package:audi_rep/features/visualizer/wave_style_picker.dart';
 import 'package:audi_rep/features/settings/sleep_timer_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 /// Pantalla de ajustes con diseño moderno.
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -18,8 +19,6 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
-    final sleepTimer = ref.watch(sleepTimerProvider);
-
     return Scaffold(
       body: SafeArea(
         child: ListView(
@@ -72,36 +71,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             const SizedBox(height: 24),
 
-            // ── Ondas ──
-            _SectionTitle('Ondas'),
-            const SizedBox(height: 12),
-            const _SettingsCard(child: _WaveSettings()),
-            const SizedBox(height: 24),
-
             // ── Reproducción ──
+            // Los interruptores van juntos y el temporizador (que abre una
+            // hoja, no conmuta) queda separado al final de la misma tarjeta.
             _SectionTitle('Reproducción'),
             const SizedBox(height: 12),
-            const _ReproductionSettings(),
-            const SizedBox(height: 24),
-
-            // ── Temporizador de sueño ──
-            _SectionTitle('Temporizador de sueño'),
-            const SizedBox(height: 12),
-            _SettingsCard(
-              child: _SettingsTile(
-                icon: Icons.timer_rounded,
-                iconColor: AppTheme.accent,
-                title: 'Detener reproducción',
-                subtitle: sleepTimer.isActive
-                    ? 'Se detendrá en ${sleepTimer.remaining.inMinutes} min'
-                    : 'Apagado',
-                trailing: Icon(
-                  Icons.chevron_right_rounded,
-                  color: AppTheme.textSecondary,
-                ),
-                onTap: () => _showSleepTimerPicker(),
+            const _SettingsCard(
+              child: Column(
+                children: [
+                  PlaybackSettingsSection(),
+                  Divider(height: 1, indent: 16, endIndent: 16),
+                  _SleepTimerTile(),
+                ],
               ),
             ),
+            const SizedBox(height: 24),
+
+            // ── Reproductor ──
+            _SectionTitle('Reproductor'),
+            const SizedBox(height: 12),
+            const _SettingsCard(child: _WaveSettings()),
             const SizedBox(height: 24),
 
             // ── Acerca de ──
@@ -110,11 +99,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             _SettingsCard(
               child: Column(
                 children: [
+                  const _AppVersionTile(),
+                  const Divider(height: 1, indent: 56),
                   _SettingsTile(
-                    icon: Icons.music_note_rounded,
+                    icon: Icons.code_rounded,
                     iconColor: AppTheme.primary,
-                    title: 'AudiRep',
-                    subtitle: 'Versión 1.0.0',
+                    title: 'Desarrollador',
+                    subtitle: 'GhostAlone17',
                   ),
                   const Divider(height: 1, indent: 56),
                   _SettingsTile(
@@ -136,8 +127,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ),
     );
   }
-
-  void _showSleepTimerPicker() => showSleepTimerSheet(context);
 
   void _showPrivacyPolicy() {
     showDialog(
@@ -279,12 +268,71 @@ class _SettingsTile extends StatelessWidget {
   }
 }
 
-class _ReproductionSettings extends ConsumerWidget {
-  const _ReproductionSettings();
+/// Interruptor que abre la hoja del temporizador de sueño. Va en la tarjeta
+/// de Reproducción, separado de los interruptores porque no conmuta un
+/// valor: lanza una acción.
+class _SleepTimerTile extends ConsumerWidget {
+  const _SleepTimerTile();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return const PlaybackSettingsSection();
+    final sleepTimer = ref.watch(sleepTimerProvider);
+    return _SettingsTile(
+      icon: Icons.timer_rounded,
+      iconColor: AppTheme.accent,
+      title: 'Temporizador de sueño',
+      subtitle: sleepTimer.isActive
+          ? 'Se detendrá en ${sleepTimer.remaining.inMinutes} min'
+          : 'Apagado',
+      trailing: Icon(
+        Icons.chevron_right_rounded,
+        color: AppTheme.textSecondary,
+      ),
+      onTap: () => showSleepTimerSheet(context),
+    );
+  }
+}
+
+/// Versión leída del propio paquete (pubspec.yaml / versionCode de Android),
+/// así no hay que mantener el número a mano en dos sitios.
+class _AppVersionTile extends StatefulWidget {
+  const _AppVersionTile();
+
+  @override
+  State<_AppVersionTile> createState() => _AppVersionTileState();
+}
+
+class _AppVersionTileState extends State<_AppVersionTile> {
+  String _version = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (!mounted) return;
+      setState(() {
+        _version = info.buildNumber.isEmpty
+            ? info.version
+            : '${info.version}+${info.buildNumber}';
+      });
+    } catch (_) {
+      // Plugin no disponible (p. ej. en pruebas): se queda sin versión.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsTile(
+      icon: Icons.music_note_rounded,
+      iconColor: AppTheme.primary,
+      title: 'AudiRep',
+      subtitle: _version.isEmpty ? 'Cargando versión…' : 'Versión $_version',
+    );
   }
 }
 
