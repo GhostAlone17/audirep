@@ -1,0 +1,1356 @@
+From ecc8bd405d099ae3166d81d98c4d32e771d8394f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 02:48:15 +0000
+Subject: [PATCH] feat: reproductor con barra de opciones, pantalla completa
+ con caratula, radial mejorado, detalles ajustados al contenido (tanda 5)
+
+- Barra de opciones: ondas, ecualizador, temporizador, cola, detalles
+- Estilo de ondas dentro del reproductor y en Ajustes (se recuerda)
+- Pantalla completa con fondo de caratula desenfocada y caratula visible
+- Caratulas de mayor resolucion (hasta 1200 px) y filtro alto
+- Radial: ganancia automatica, rayos minimos y giro lento
+- Hoja de detalles del tamano de su contenido
+- Cola de reproduccion consultable
+---
+ lib/data/local/album_art_service.dart         |   2 +-
+ .../library/widgets/album_art_widget.dart     |  30 +-
+ .../library/widgets/song_detail_sheet.dart    |  34 +-
+ lib/features/player/audio_player_service.dart |   4 +
+ lib/features/player/widgets/queue_sheet.dart  | 139 +++++++
+ lib/features/settings/settings_screen.dart    |  77 +++-
+ .../visualizer/styles/radial_style.dart       |  35 +-
+ .../visualizer/visualizer_screen.dart         | 369 +++++++++++-------
+ .../visualizer/visualizer_settings.dart       | 105 +++++
+ .../visualizer/wave_style_picker.dart         | 105 +++++
+ test/visualizer_settings_test.dart            |  30 ++
+ 11 files changed, 746 insertions(+), 184 deletions(-)
+ create mode 100644 lib/features/player/widgets/queue_sheet.dart
+ create mode 100644 lib/features/visualizer/visualizer_settings.dart
+ create mode 100644 lib/features/visualizer/wave_style_picker.dart
+ create mode 100644 test/visualizer_settings_test.dart
+
+diff --git a/lib/data/local/album_art_service.dart b/lib/data/local/album_art_service.dart
+index 4c8da5f..4c2dd49 100644
+--- a/lib/data/local/album_art_service.dart
++++ b/lib/data/local/album_art_service.dart
+@@ -35,7 +35,7 @@ class AlbumArtService {
+         ArtworkType.AUDIO,
+         format: ArtworkFormat.JPEG,
+         size: pixels,
+-        quality: 90,
++        quality: 95,
+       );
+       return (bytes == null || bytes.isEmpty) ? null : bytes;
+     } catch (_) {
+diff --git a/lib/features/library/widgets/album_art_widget.dart b/lib/features/library/widgets/album_art_widget.dart
+index a5b90ad..e20502a 100644
+--- a/lib/features/library/widgets/album_art_widget.dart
++++ b/lib/features/library/widgets/album_art_widget.dart
+@@ -11,11 +11,19 @@ class AlbumArtWidget extends StatefulWidget {
+   /// Lado en píxeles lógicos; `double.infinity` para llenar el espacio.
+   final double size;
+ 
++  /// Radio de las esquinas; por defecto, proporcional al tamaño.
++  final double? radius;
++
++  /// Tope de resolución pedida (fondos borrosos no necesitan más).
++  final int? maxPixels;
++
+   const AlbumArtWidget({
+     super.key,
+     required this.audioId,
+     this.albumId,
+     this.size = 50,
++    this.radius,
++    this.maxPixels,
+   });
+ 
+   @override
+@@ -36,7 +44,8 @@ class _AlbumArtWidgetState extends State<AlbumArtWidget> {
+   void didUpdateWidget(AlbumArtWidget oldWidget) {
+     super.didUpdateWidget(oldWidget);
+     if (oldWidget.audioId != widget.audioId ||
+-        oldWidget.size != widget.size) {
++        oldWidget.size != widget.size ||
++        oldWidget.maxPixels != widget.maxPixels) {
+       _pixels = null;
+       _load();
+     }
+@@ -45,12 +54,20 @@ class _AlbumArtWidgetState extends State<AlbumArtWidget> {
+   /// Pide miniaturas pequeñas para listas y grandes solo para el reproductor.
+   void _load() {
+     final ratio = MediaQuery.devicePixelRatioOf(context);
+-    final wanted = widget.size.isFinite ? widget.size * ratio : 800.0;
+-    final pixels = wanted <= 200
++    // "Llenar el espacio": se pide según la pantalla (antes, un máximo de 800 px
++    // que se estiraba y se veía pixelado en pantallas grandes).
++    final wanted = widget.size.isFinite
++        ? widget.size * ratio
++        : MediaQuery.sizeOf(context).longestSide * ratio * 0.6;
++    var pixels = wanted <= 200
+         ? 200
+         : wanted <= 400
+             ? 400
+-            : 800;
++            : wanted <= 800
++                ? 800
++                : 1200;
++    final cap = widget.maxPixels;
++    if (cap != null && pixels > cap) pixels = cap;
+     if (pixels == _pixels) return;
+     _pixels = pixels;
+     _artwork = AlbumArtService.instance.artwork(widget.audioId, pixels);
+@@ -59,7 +76,9 @@ class _AlbumArtWidgetState extends State<AlbumArtWidget> {
+   @override
+   Widget build(BuildContext context) {
+     final size = widget.size;
+-    final radius = BorderRadius.circular(size.isFinite ? size * 0.22 : 16);
++    final radius = BorderRadius.circular(
++      widget.radius ?? (size.isFinite ? size * 0.22 : 16),
++    );
+ 
+     return SizedBox(
+       width: size,
+@@ -78,6 +97,7 @@ class _AlbumArtWidgetState extends State<AlbumArtWidget> {
+               width: double.infinity,
+               height: double.infinity,
+               fit: BoxFit.cover,
++              filterQuality: FilterQuality.high,
+               gaplessPlayback: true,
+               errorBuilder: (_, __, ___) => _placeholder(),
+             );
+diff --git a/lib/features/library/widgets/song_detail_sheet.dart b/lib/features/library/widgets/song_detail_sheet.dart
+index f17741b..4993450 100644
+--- a/lib/features/library/widgets/song_detail_sheet.dart
++++ b/lib/features/library/widgets/song_detail_sheet.dart
+@@ -27,10 +27,11 @@ class SongDetailSheet extends ConsumerStatefulWidget {
+     List<Song>? queue,
+     int? queueIndex,
+   }) {
+-    showModalBottomSheet(
++    showModalBottomSheet<void>(
+       context: context,
+       backgroundColor: Colors.transparent,
+       isScrollControlled: true,
++      useSafeArea: true,
+       builder: (_) => SongDetailSheet(
+         song: song,
+         queue: queue,
+@@ -69,19 +70,23 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
+     final playerState = ref.watch(audioPlayerServiceProvider);
+     final isCurrentSong = playerState.currentSong?.id == song.id;
+ 
+-    return DraggableScrollableSheet(
+-      initialChildSize: 0.6,
+-      minChildSize: 0.4,
+-      maxChildSize: 0.9,
+-      builder: (context, scrollController) {
+-        return Container(
++    // La hoja mide lo que mida su contenido (con tope del 90 % de la pantalla,
++    // y desplazable si no cabe), en vez de un alto fijo con mucho vacío.
++    return SafeArea(
++      top: false,
++      child: ConstrainedBox(
++        constraints: BoxConstraints(
++          maxHeight: MediaQuery.sizeOf(context).height * 0.9,
++        ),
++        child: Container(
+           decoration: BoxDecoration(
+             color: AppTheme.surfaceDark,
+-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
++            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+           ),
+-          child: ListView(
+-            controller: scrollController,
+-            padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
++          child: SingleChildScrollView(
++            padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
++            child: Column(
++            mainAxisSize: MainAxisSize.min,
+             children: [
+               // Drag handle
+               Center(
+@@ -165,7 +170,7 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
+                   if (song.trackNumber > 0)
+                     _MetadataChip(
+                       icon: Icons.music_note_rounded,
+-                      label: '${song.trackNumber} plays',
++                      label: 'Pista ${song.trackNumber}',
+                     ),
+                 ],
+               ),
+@@ -252,8 +257,9 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
+               ),
+             ],
+           ),
+-        );
+-      },
++          ),
++        ),
++      ),
+     );
+   }
+ }
+diff --git a/lib/features/player/audio_player_service.dart b/lib/features/player/audio_player_service.dart
+index 859ae87..c8b9af0 100644
+--- a/lib/features/player/audio_player_service.dart
++++ b/lib/features/player/audio_player_service.dart
+@@ -67,6 +67,10 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState>
+ 
+   AudioPlayer get _player => _playerInstance ??= _createPlayer();
+ 
++  /// Canciones de la cola actual y posición de la que suena.
++  List<Song> get queueSongs => _queue.songs;
++  int get queueIndex => _queue.currentIndex;
++
+   AudioPlayer _createPlayer() {
+     // Normal: just_audio pide el foco de audio y pausa solo ante llamadas,
+     // otras apps o al desconectar audífonos. Con "seguir sonando" no se pide
+diff --git a/lib/features/player/widgets/queue_sheet.dart b/lib/features/player/widgets/queue_sheet.dart
+new file mode 100644
+index 0000000..49f871d
+--- /dev/null
++++ b/lib/features/player/widgets/queue_sheet.dart
+@@ -0,0 +1,139 @@
++import 'package:audi_rep/core/theme/app_theme.dart';
++import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
++import 'package:audi_rep/features/player/audio_player_service.dart';
++import 'package:flutter/material.dart';
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++
++/// Lista de reproducción actual; tocar una canción salta a ella.
++void showQueueSheet(BuildContext context) {
++  showModalBottomSheet<void>(
++    context: context,
++    isScrollControlled: true,
++    useSafeArea: true,
++    backgroundColor: AppTheme.surfaceDark,
++    shape: const RoundedRectangleBorder(
++      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
++    ),
++    builder: (_) => const _QueueSheet(),
++  );
++}
++
++class _QueueSheet extends ConsumerStatefulWidget {
++  const _QueueSheet();
++
++  @override
++  ConsumerState<_QueueSheet> createState() => _QueueSheetState();
++}
++
++class _QueueSheetState extends ConsumerState<_QueueSheet> {
++  static const double _rowHeight = 64;
++  late final ScrollController _scroll;
++
++  @override
++  void initState() {
++    super.initState();
++    final index = ref.read(audioPlayerServiceProvider.notifier).queueIndex;
++    // Abre ya posicionada en la canción actual, con dos filas de contexto.
++    _scroll = ScrollController(
++      initialScrollOffset:
++          ((index - 2) * _rowHeight).clamp(0.0, double.infinity).toDouble(),
++    );
++  }
++
++  @override
++  void dispose() {
++    _scroll.dispose();
++    super.dispose();
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    final player = ref.read(audioPlayerServiceProvider.notifier);
++    final currentId = ref.watch(
++      audioPlayerServiceProvider.select((s) => s.currentSong?.id),
++    );
++    final songs = player.queueSongs;
++
++    return SizedBox(
++      height: MediaQuery.sizeOf(context).height * 0.7,
++      child: Column(
++        children: [
++          Padding(
++            padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
++            child: Row(
++              children: [
++                const Expanded(
++                  child: Text(
++                    'En cola',
++                    style: TextStyle(
++                      color: AppTheme.textPrimary,
++                      fontSize: 18,
++                      fontWeight: FontWeight.w700,
++                    ),
++                  ),
++                ),
++                Text(
++                  '${songs.length} canciones',
++                  style: const TextStyle(
++                    color: AppTheme.textSecondary,
++                    fontSize: 13,
++                  ),
++                ),
++              ],
++            ),
++          ),
++          Expanded(
++            child: songs.isEmpty
++                ? const Center(
++                    child: Text(
++                      'No hay canciones en cola',
++                      style: TextStyle(color: AppTheme.textSecondary),
++                    ),
++                  )
++                : ListView.builder(
++                    controller: _scroll,
++                    itemExtent: _rowHeight,
++                    itemCount: songs.length,
++                    itemBuilder: (context, i) {
++                      final song = songs[i];
++                      final isCurrent = song.id == currentId;
++                      return ListTile(
++                        leading: AlbumArtWidget(
++                          audioId: int.tryParse(song.id) ?? 0,
++                          size: 44,
++                        ),
++                        title: Text(
++                          song.title,
++                          maxLines: 1,
++                          overflow: TextOverflow.ellipsis,
++                          style: TextStyle(
++                            color: isCurrent
++                                ? AppTheme.primaryLight
++                                : AppTheme.textPrimary,
++                            fontWeight:
++                                isCurrent ? FontWeight.w700 : FontWeight.w500,
++                          ),
++                        ),
++                        subtitle: Text(
++                          song.artist,
++                          maxLines: 1,
++                          overflow: TextOverflow.ellipsis,
++                          style: const TextStyle(
++                            color: AppTheme.textSecondary,
++                            fontSize: 12,
++                          ),
++                        ),
++                        trailing: isCurrent
++                            ? Icon(Icons.graphic_eq_rounded,
++                                color: AppTheme.primaryLight)
++                            : null,
++                        onTap: () => player.playSongFromQueue(songs, i),
++                      );
++                    },
++                  ),
++          ),
++        ],
++      ),
++    );
++  }
++}
+diff --git a/lib/features/settings/settings_screen.dart b/lib/features/settings/settings_screen.dart
+index 29cbeef..7bdf724 100644
+--- a/lib/features/settings/settings_screen.dart
++++ b/lib/features/settings/settings_screen.dart
+@@ -1,6 +1,8 @@
+ import 'package:audi_rep/core/providers/theme_provider.dart';
+ import 'package:audi_rep/core/theme/app_theme.dart';
+ import 'package:audi_rep/features/settings/playback_settings_section.dart';
++import 'package:audi_rep/features/visualizer/visualizer_settings.dart';
++import 'package:audi_rep/features/visualizer/wave_style_picker.dart';
+ import 'package:audi_rep/features/settings/sleep_timer_service.dart';
+ import 'package:flutter/material.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+@@ -62,6 +64,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+             const _SettingsCard(child: _PalettePicker()),
+             const SizedBox(height: 24),
+ 
++            // ── Ondas ──
++            _SectionTitle('Ondas'),
++            const SizedBox(height: 12),
++            const _SettingsCard(child: _WaveSettings()),
++            const SizedBox(height: 24),
++
+             // ── Reproducción ──
+             _SectionTitle('Reproducción'),
+             const SizedBox(height: 12),
+@@ -121,16 +129,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+     );
+   }
+ 
+-  void _showSleepTimerPicker() {
+-    showModalBottomSheet(
+-      context: context,
+-      backgroundColor: AppTheme.surfaceDark,
+-      shape: const RoundedRectangleBorder(
+-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+-      ),
+-      builder: (context) => _SleepTimerSheet(),
+-    );
+-  }
++  void _showSleepTimerPicker() => showSleepTimerSheet(context);
+ 
+   void _showPrivacyPolicy() {
+     showDialog(
+@@ -469,3 +468,61 @@ class _PalettePicker extends ConsumerWidget {
+     );
+   }
+ }
++
++/// Hoja del temporizador de sueño (también se abre desde el reproductor).
++void showSleepTimerSheet(BuildContext context) {
++  showModalBottomSheet<void>(
++    context: context,
++    backgroundColor: AppTheme.surfaceDark,
++    shape: const RoundedRectangleBorder(
++      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
++    ),
++    builder: (context) => _SleepTimerSheet(),
++  );
++}
++
++/// Estilo de onda y orientación de la pantalla completa.
++class _WaveSettings extends ConsumerWidget {
++  const _WaveSettings();
++
++  @override
++  Widget build(BuildContext context, WidgetRef ref) {
++    final lock = ref.watch(orientationLockProvider);
++    return Padding(
++      padding: const EdgeInsets.all(16),
++      child: Column(
++        crossAxisAlignment: CrossAxisAlignment.start,
++        children: [
++          const Text(
++            'Estilo de ondas',
++            style: TextStyle(color: AppTheme.textPrimary, fontSize: 15),
++          ),
++          const SizedBox(height: 12),
++          const WaveStylePicker(),
++          const SizedBox(height: 20),
++          const Text(
++            'Pantalla completa',
++            style: TextStyle(color: AppTheme.textPrimary, fontSize: 15),
++          ),
++          const SizedBox(height: 12),
++          Wrap(
++            spacing: 8,
++            runSpacing: 4,
++            children: [
++              for (final option in OrientationLock.values)
++                ChoiceChip(
++                  avatar: Icon(option.icon, size: 18),
++                  label: Text(option.label),
++                  selected: option == lock,
++                  selectedColor: AppTheme.primary,
++                  onSelected: (_) => ref
++                      .read(orientationLockProvider.notifier)
++                      .select(option),
++                ),
++            ],
++          ),
++        ],
++      ),
++    );
++  }
++}
+diff --git a/lib/features/visualizer/styles/radial_style.dart b/lib/features/visualizer/styles/radial_style.dart
+index 5a65ff0..4ee706a 100644
+--- a/lib/features/visualizer/styles/radial_style.dart
++++ b/lib/features/visualizer/styles/radial_style.dart
+@@ -1,6 +1,6 @@
+-import 'package:audi_rep/core/theme/app_theme.dart';
+ import 'dart:math';
+ 
++import 'package:audi_rep/core/theme/app_theme.dart';
+ import 'package:audi_rep/features/visualizer/visualizer_style.dart';
+ import 'package:flutter/material.dart';
+ 
+@@ -17,30 +17,49 @@ class RadialStyle extends VisualizerStyle {
+ 
+   RadialStyle({this.color});
+ 
++  final Stopwatch _clock = Stopwatch()..start();
++
++  // Pico reciente del espectro: las canciones suaves llenaban el círculo de
++  // puntos casi invisibles. Se sube la ganancia sin pasar de cierto límite.
++  double _peak = 0.5;
++
++  /// Cuánto se amplifica según el pico reciente ([peak] entre 0 y 1).
++  static double gainFor(double peak) => 1 / peak.clamp(0.4, 1.0);
++
+   @override
+   void paint(Canvas canvas, Size size, List<double> data) {
+-    if (data.isEmpty) return;
++    if (data.isEmpty || size.isEmpty) return;
++
++    var frameMax = 0.0;
++    for (final v in data) {
++      frameMax = max(frameMax, v.clamp(0.0, 1.0).toDouble());
++    }
++    // Sube de golpe y baja despacio.
++    _peak = frameMax > _peak ? frameMax : _peak * 0.995 + frameMax * 0.005;
++    final gain = gainFor(_peak);
+ 
+     final center = size.center(Offset.zero);
+     final side = size.shortestSide;
+     final inner = side * innerFactor;
+-    final reach = side * 0.18;
++    final reach = side * 0.19;
+     // El espectro se refleja para que el círculo no tenga un "corte".
+     final total = data.length * 2;
++    final spin = _clock.elapsedMicroseconds / 1e6 * 0.12;
+ 
+     final paint = Paint()
+       ..color = color ?? AppTheme.primary
+       ..strokeCap = StrokeCap.round
+-      ..strokeWidth = max(2.0, inner * 2 * pi / total * 0.5);
++      ..strokeWidth = max(3.0, inner * 2 * pi / total * 0.55);
+ 
+     for (var i = 0; i < total; i++) {
+       final band = i < data.length ? i : total - 1 - i;
+-      final value = data[band].clamp(0.0, 1.0);
+-      final angle = (i + 0.5) / total * 2 * pi - pi / 2;
++      final value = (data[band].clamp(0.0, 1.0) * gain).clamp(0.0, 1.0);
++      final angle = (i + 0.5) / total * 2 * pi - pi / 2 + spin;
+       final direction = Offset(cos(angle), sin(angle));
++      // Rayo mínimo de 5 px: siempre se ve el aro, aun en silencio.
+       canvas.drawLine(
+-        center + direction * inner,
+-        center + direction * (inner + 2 + reach * value),
++        center + direction * (inner + 4),
++        center + direction * (inner + 9 + reach * value),
+         paint,
+       );
+     }
+diff --git a/lib/features/visualizer/visualizer_screen.dart b/lib/features/visualizer/visualizer_screen.dart
+index c54163b..4300a42 100644
+--- a/lib/features/visualizer/visualizer_screen.dart
++++ b/lib/features/visualizer/visualizer_screen.dart
+@@ -1,27 +1,34 @@
+ import 'dart:async';
+ import 'dart:math' as math;
++import 'dart:ui' as ui;
+ 
+ import 'package:audi_rep/core/permissions/permissions_service.dart';
+-import 'package:audi_rep/core/preferences/app_preferences.dart';
+ import 'package:audi_rep/core/theme/app_theme.dart';
+ import 'package:audi_rep/domain/entities/song.dart';
++import 'package:audi_rep/features/equalizer/equalizer_screen.dart';
+ import 'package:audi_rep/features/library/library_provider.dart';
+ import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
++import 'package:audi_rep/features/library/widgets/song_detail_sheet.dart';
+ import 'package:audi_rep/features/player/audio_player_service.dart';
+ import 'package:audi_rep/features/player/play_queue.dart';
++import 'package:audi_rep/features/player/widgets/queue_sheet.dart';
+ import 'package:audi_rep/features/playlists/playlist_picker_sheet.dart';
++import 'package:audi_rep/features/settings/settings_screen.dart';
+ import 'package:audi_rep/features/visualizer/live_visualizer.dart';
+-import 'package:audi_rep/features/visualizer/visualizer_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/bars_style.dart';
+-import 'package:audi_rep/features/visualizer/styles/radial_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/oscilloscope_style.dart';
++import 'package:audi_rep/features/visualizer/styles/radial_style.dart';
++import 'package:audi_rep/features/visualizer/visualizer_settings.dart';
++import 'package:audi_rep/features/visualizer/visualizer_style.dart';
++import 'package:audi_rep/features/visualizer/wave_style_picker.dart';
+ import 'package:flutter/material.dart';
+ import 'package:flutter/services.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ import 'package:wakelock_plus/wakelock_plus.dart';
+ 
+-/// Pantalla del visualizador de audio con controles modernos.
++/// Reproductor: carátula con ondas, acciones de la canción, controles y una
++/// barra de opciones (ondas, ecualizador, temporizador, cola, detalles).
+ class VisualizerScreen extends ConsumerStatefulWidget {
+   final Song song;
+ 
+@@ -31,44 +38,23 @@ class VisualizerScreen extends ConsumerStatefulWidget {
+   ConsumerState<VisualizerScreen> createState() => _VisualizerScreenState();
+ }
+ 
+-/// Orientación de la pantalla de ondas.
+-enum OrientationLock {
+-  auto('Giro automático', Icons.screen_rotation_rounded, []),
+-  portrait('Fija en vertical', Icons.stay_current_portrait_rounded, [
+-    DeviceOrientation.portraitUp,
+-  ]),
+-  landscape('Fija en horizontal', Icons.stay_current_landscape_rounded, [
+-    DeviceOrientation.landscapeLeft,
+-    DeviceOrientation.landscapeRight,
+-  ]);
+-
+-  const OrientationLock(this.label, this.icon, this.orientations);
+-
+-  final String label;
+-  final IconData icon;
+-
+-  /// Lista vacía = lo que diga el sistema.
+-  final List<DeviceOrientation> orientations;
+-}
+-
+ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
+-  static const String _styleKey = 'visualizer.style';
+-  static const String _orientationKey = 'visualizer.orientation';
+   static const Duration _controlsTimeout = Duration(seconds: 4);
+ 
+-  int _styleIndex = 0;
+-  OrientationLock _lock = OrientationLock.auto;
+   bool _fullscreen = false;
+   bool _showControls = true;
+   Timer? _hideTimer;
+ 
+-  // Cache styles so they persist across rebuilds (el líquido conserva su movimiento).
+-  late final List<VisualizerStyle> _styles = [
+-    BarsStyle(),
+-    RadialStyle(),
+-    LiquidStyle(),
+-    OscilloscopeStyle(),
+-  ];
++  // Se crean una vez para que conserven su estado entre reconstrucciones.
++  late final Map<String, VisualizerStyle> _styles = {
++    for (final s in <VisualizerStyle>[
++      BarsStyle(),
++      RadialStyle(),
++      LiquidStyle(),
++      OscilloscopeStyle(),
++    ])
++      s.name: s,
++  };
+ 
+   late final AudioPlayerService _player;
+ 
+@@ -77,7 +63,6 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
+     super.initState();
+     _player = ref.read(audioPlayerServiceProvider.notifier);
+     unawaited(_keepScreenOn(true));
+-    unawaited(_restorePreferences());
+     // El Visualizer de Android requiere RECORD_AUDIO. Sin permiso la pantalla
+     // sigue funcionando (barras en reposo), solo que sin datos de audio.
+     WidgetsBinding.instance.addPostFrameCallback((_) async {
+@@ -105,33 +90,9 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
+     } catch (_) {} // plugin no disponible (pruebas)
+   }
+ 
+-  Future<void> _restorePreferences() async {
+-    final prefs = ref.read(appPreferencesProvider);
+-    final style = await prefs.getString(_styleKey);
+-    final lock = await prefs.getString(_orientationKey);
+-    if (!mounted) return;
+-    setState(() {
+-      // "Partículas" se sustituyó por "Líquido".
+-      final wanted = style == 'Partículas' ? 'Líquido' : style;
+-      final index = _styles.indexWhere((s) => s.name == wanted);
+-      if (index >= 0) _styleIndex = index;
+-      _lock = OrientationLock.values.asNameMap()[lock] ?? OrientationLock.auto;
+-    });
+-    if (_fullscreen) SystemChrome.setPreferredOrientations(_lock.orientations);
+-  }
+-
+-  void _selectStyle(int index) {
+-    setState(() => _styleIndex = index);
+-    ref.read(appPreferencesProvider).setString(_styleKey, _styles[index].name);
+-    _restartHideTimer();
+-  }
+-
+   void _cycleOrientation() {
+-    final next = OrientationLock
+-        .values[(_lock.index + 1) % OrientationLock.values.length];
+-    setState(() => _lock = next);
+-    SystemChrome.setPreferredOrientations(next.orientations);
+-    ref.read(appPreferencesProvider).setString(_orientationKey, next.name);
++    ref.read(orientationLockProvider.notifier).cycle();
++    final next = ref.read(orientationLockProvider);
+     ScaffoldMessenger.of(context)
+       ..hideCurrentSnackBar()
+       ..showSnackBar(SnackBar(
+@@ -150,7 +111,7 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
+       value ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+     );
+     SystemChrome.setPreferredOrientations(
+-      value ? _lock.orientations : const [],
++      value ? ref.read(orientationLockProvider).orientations : const [],
+     );
+     _restartHideTimer();
+   }
+@@ -168,6 +129,10 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
+     if (_showControls) _restartHideTimer();
+   }
+ 
++  void _openPage(Widget page) {
++    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
++  }
++
+   @override
+   Widget build(BuildContext context) {
+     // Avisa si la canción no se pudo reproducir (archivo borrado, etc.).
+@@ -180,8 +145,11 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
+         }
+       },
+     );
++    // Si cambia la orientación elegida en pantalla completa, se aplica ya.
++    ref.listen<OrientationLock>(orientationLockProvider, (prev, next) {
++      if (_fullscreen) SystemChrome.setPreferredOrientations(next.orientations);
++    });
+ 
+-    // Use select to only rebuild when isPlaying changes (not on every position tick).
+     final isPlaying = ref.watch(
+       audioPlayerServiceProvider.select((s) => s.isPlaying),
+     );
+@@ -189,9 +157,8 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
+       audioPlayerServiceProvider.select((s) => s.currentSong),
+     );
+     final song = currentSong ?? widget.song;
+-    final hasNext = ref.watch(
+-      audioPlayerServiceProvider.select((s) => s.hasNext),
+-    );
++    final style =
++        _styles[ref.watch(visualizerStyleProvider)] ?? _styles.values.first;
+ 
+     return PopScope(
+       canPop: !_fullscreen,
+@@ -201,21 +168,17 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
+       child: Scaffold(
+         backgroundColor: AppTheme.bgDark,
+         body: _fullscreen
+-            ? _buildFullscreen(song, isPlaying, hasNext)
+-            : _buildNormal(song, isPlaying, hasNext),
++            ? _buildFullscreen(song, isPlaying, style)
++            : _buildNormal(song, isPlaying, style),
+       ),
+     );
+   }
+ 
+-  Widget _buildNormal(Song song, bool isPlaying, bool hasNext) {
++  Widget _buildNormal(Song song, bool isPlaying, VisualizerStyle style) {
+     return SafeArea(
+       child: OrientationBuilder(
+         builder: (context, orientation) {
+-          final controls = _buildBottomControls(
+-            isPlaying: isPlaying,
+-            hasNext: hasNext,
+-            song: song,
+-          );
++          final controls = _buildBottomControls(song);
+           if (orientation == Orientation.landscape) {
+             return Column(
+               children: [
+@@ -223,7 +186,7 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
+                 Expanded(
+                   child: Row(
+                     children: [
+-                      Expanded(child: _buildStage(song, isPlaying)),
++                      Expanded(child: _buildStage(song, isPlaying, style)),
+                       Expanded(
+                         child: Center(
+                           child: SingleChildScrollView(child: controls),
+@@ -238,8 +201,7 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
+           return Column(
+             children: [
+               _buildHeader(),
+-              _buildStyleSelector(),
+-              Expanded(child: _buildStage(song, isPlaying)),
++              Expanded(child: _buildStage(song, isPlaying, style)),
+               controls,
+             ],
+           );
+@@ -249,20 +211,26 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
+   }
+ 
+   /// Carátula y ondas. En estilo radial las ondas rodean la carátula; en los
+-  /// demás la carátula va arriba y las ondas debajo.
+-  Widget _buildStage(Song song, bool isPlaying) {
++  /// demás la carátula va arriba y las ondas debajo (o al lado, si [wide]).
++  Widget _buildStage(
++    Song song,
++    bool isPlaying,
++    VisualizerStyle style, {
++    EdgeInsets padding = const EdgeInsets.fromLTRB(20, 8, 20, 0),
++    bool wide = false,
++  }) {
+     final audioId = int.tryParse(song.id) ?? 0;
+     final visualizer = LiveVisualizer(
+       stream: _player.visualizerStream,
+-      style: _styles[_styleIndex],
++      style: style,
+       isPlaying: isPlaying,
+     );
+ 
+     return Padding(
+-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
++      padding: padding,
+       child: LayoutBuilder(
+         builder: (context, constraints) {
+-          if (_styles[_styleIndex] is RadialStyle) {
++          if (style is RadialStyle) {
+             final side = constraints.biggest.shortestSide;
+             final art = side * RadialStyle.innerFactor * 2 - 16;
+             return Stack(
+@@ -275,26 +243,34 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
+                       key: ValueKey(audioId),
+                       audioId: audioId,
+                       size: art,
++                      radius: art / 2,
+                     ),
+                   ),
+               ],
+             );
+           }
++          final artWidget = AspectRatio(
++            aspectRatio: 1,
++            child: AlbumArtWidget(
++              key: ValueKey(audioId),
++              audioId: audioId,
++              size: double.infinity,
++              radius: 20,
++            ),
++          );
++          if (wide) {
++            return Row(
++              children: [
++                artWidget,
++                const SizedBox(width: 24),
++                Expanded(child: visualizer),
++              ],
++            );
++          }
+           final waveHeight = (constraints.maxHeight * 0.3).clamp(40.0, 160.0);
+           return Column(
+             children: [
+-              Expanded(
+-                child: Center(
+-                  child: AspectRatio(
+-                    aspectRatio: 1,
+-                    child: AlbumArtWidget(
+-                      key: ValueKey(audioId),
+-                      audioId: audioId,
+-                      size: double.infinity,
+-                    ),
+-                  ),
+-                ),
+-              ),
++              Expanded(child: Center(child: artWidget)),
+               const SizedBox(height: 16),
+               SizedBox(
+                 height: waveHeight,
+@@ -308,19 +284,42 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
+     );
+   }
+ 
+-  Widget _buildFullscreen(Song song, bool isPlaying, bool hasNext) {
++  /// Pantalla completa: fondo con la carátula desenfocada, la carátula y las
++  /// ondas (al lado en horizontal, debajo en vertical) y controles que se
++  /// ocultan solos.
++  Widget _buildFullscreen(Song song, bool isPlaying, VisualizerStyle style) {
++    final audioId = int.tryParse(song.id) ?? 0;
++    final landscape =
++        MediaQuery.orientationOf(context) == Orientation.landscape;
++
+     return GestureDetector(
+       behavior: HitTestBehavior.opaque,
+       onTap: _toggleControls,
+       child: Stack(
+         fit: StackFit.expand,
+         children: [
+-          Padding(
+-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+-            child: LiveVisualizer(
+-              stream: _player.visualizerStream,
+-              style: _styles[_styleIndex],
+-              isPlaying: isPlaying,
++          RepaintBoundary(
++            child: ImageFiltered(
++              imageFilter: ui.ImageFilter.blur(sigmaX: 32, sigmaY: 32),
++              child: AlbumArtWidget(
++                key: ValueKey('bg$audioId'),
++                audioId: audioId,
++                size: double.infinity,
++                radius: 0,
++                maxPixels: 400,
++              ),
++            ),
++          ),
++          ColoredBox(color: Colors.black.withValues(alpha: 0.6)),
++          SafeArea(
++            child: _buildStage(
++              song,
++              isPlaying,
++              style,
++              wide: landscape,
++              padding: landscape
++                  ? const EdgeInsets.fromLTRB(24, 64, 24, 24)
++                  : const EdgeInsets.fromLTRB(24, 72, 24, 230),
+             ),
+           ),
+           AnimatedOpacity(
+@@ -332,18 +331,39 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
+                 child: Column(
+                   children: [
+                     _buildHeader(),
+-                    _buildStyleSelector(),
+                     const Spacer(),
+-                    Text(
+-                      '${song.title} · ${song.artist}',
+-                      maxLines: 1,
+-                      overflow: TextOverflow.ellipsis,
+-                      style:
+-                          const TextStyle(color: Colors.white, fontSize: 14),
++                    DecoratedBox(
++                      decoration: BoxDecoration(
++                        gradient: LinearGradient(
++                          begin: Alignment.topCenter,
++                          end: Alignment.bottomCenter,
++                          colors: [
++                            Colors.transparent,
++                            Colors.black.withValues(alpha: 0.6),
++                          ],
++                        ),
++                      ),
++                      child: Padding(
++                        padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
++                        child: Column(
++                          mainAxisSize: MainAxisSize.min,
++                          children: [
++                            Text(
++                              '${song.title} · ${song.artist}',
++                              maxLines: 1,
++                              overflow: TextOverflow.ellipsis,
++                              style: const TextStyle(
++                                color: Colors.white,
++                                fontSize: 14,
++                              ),
++                            ),
++                            const SizedBox(height: 4),
++                            const _ProgressBar(),
++                            const _MainControls(),
++                          ],
++                        ),
++                      ),
+                     ),
+-                    const SizedBox(height: 8),
+-                    const _MainControls(),
+-                    const SizedBox(height: 12),
+                   ],
+                 ),
+               ),
+@@ -366,10 +386,26 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
+             size: 20,
+           ),
+           const Spacer(),
++          if (!_fullscreen)
++            const Text(
++              'Reproduciendo',
++              style: TextStyle(color: Colors.white70, fontSize: 14),
++            ),
++          const Spacer(),
+           if (_fullscreen) ...[
+             _ControlButton(
+-              icon: _lock.icon,
+-              tooltip: _lock.label,
++              icon: Icons.graphic_eq_rounded,
++              tooltip: 'Estilo de ondas',
++              onTap: () {
++                showWaveStyleSheet(context);
++                _restartHideTimer();
++              },
++              size: 20,
++            ),
++            const SizedBox(width: 8),
++            _ControlButton(
++              icon: ref.watch(orientationLockProvider).icon,
++              tooltip: ref.watch(orientationLockProvider).label,
+               onTap: _cycleOrientation,
+               size: 20,
+             ),
+@@ -390,34 +426,9 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
+     );
+   }
+ 
+-  Widget _buildStyleSelector() {
+-    return SingleChildScrollView(
+-      scrollDirection: Axis.horizontal,
+-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+-      child: Row(
+-        children: List.generate(_styles.length, (i) {
+-          return Padding(
+-            padding: const EdgeInsets.symmetric(horizontal: 4),
+-            child: ChoiceChip(
+-              label: Text(_styles[i].name),
+-              selected: i == _styleIndex,
+-              showCheckmark: false,
+-              selectedColor: AppTheme.primary,
+-              onSelected: (_) => _selectStyle(i),
+-            ),
+-          );
+-        }),
+-      ),
+-    );
+-  }
+-
+-  Widget _buildBottomControls({
+-    required bool isPlaying,
+-    required bool hasNext,
+-    required Song song,
+-  }) {
++  Widget _buildBottomControls(Song song) {
+     return Padding(
+-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
++      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+       child: Column(
+         mainAxisSize: MainAxisSize.min,
+         children: [
+@@ -453,18 +464,84 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
+               _SongActions(song: song),
+             ],
+           ),
+-          const SizedBox(height: 12),
+-
+-          // Isolated progress bar (only this rebuilds on position ticks)
++          const SizedBox(height: 8),
+           const _ProgressBar(),
+-          const SizedBox(height: 12),
+-
++          const SizedBox(height: 4),
+           const _MainControls(),
++          const SizedBox(height: 8),
++          // Barra de opciones del reproductor.
++          Row(
++            children: [
++              _OptionButton(
++                icon: Icons.graphic_eq_rounded,
++                label: 'Ondas',
++                onTap: () => showWaveStyleSheet(context),
++              ),
++              _OptionButton(
++                icon: Icons.tune_rounded,
++                label: 'Ecualizador',
++                onTap: () => _openPage(const EqualizerScreen()),
++              ),
++              _OptionButton(
++                icon: Icons.bedtime_outlined,
++                label: 'Temporizador',
++                onTap: () => showSleepTimerSheet(context),
++              ),
++              _OptionButton(
++                icon: Icons.queue_music_rounded,
++                label: 'Cola',
++                onTap: () => showQueueSheet(context),
++              ),
++              _OptionButton(
++                icon: Icons.info_outline_rounded,
++                label: 'Detalles',
++                onTap: () => SongDetailSheet.show(context, song),
++              ),
++            ],
++          ),
+         ],
+       ),
+     );
+   }
++}
++
++/// Botón de la barra de opciones: icono con su nombre debajo.
++class _OptionButton extends StatelessWidget {
++  final IconData icon;
++  final String label;
++  final VoidCallback onTap;
++
++  const _OptionButton({
++    required this.icon,
++    required this.label,
++    required this.onTap,
++  });
+ 
++  @override
++  Widget build(BuildContext context) {
++    return Expanded(
++      child: InkWell(
++        borderRadius: BorderRadius.circular(12),
++        onTap: onTap,
++        child: Padding(
++          padding: const EdgeInsets.symmetric(vertical: 8),
++          child: Column(
++            mainAxisSize: MainAxisSize.min,
++            children: [
++              Icon(icon, color: Colors.white70, size: 24),
++              const SizedBox(height: 4),
++              Text(
++                label,
++                maxLines: 1,
++                overflow: TextOverflow.ellipsis,
++                style: const TextStyle(color: Colors.white70, fontSize: 11),
++              ),
++            ],
++          ),
++        ),
++      ),
++    );
++  }
+ }
+ 
+ /// Mensaje corto al cambiar de modo (aleatorio / repetir).
+diff --git a/lib/features/visualizer/visualizer_settings.dart b/lib/features/visualizer/visualizer_settings.dart
+new file mode 100644
+index 0000000..c6aad02
+--- /dev/null
++++ b/lib/features/visualizer/visualizer_settings.dart
+@@ -0,0 +1,105 @@
++import 'dart:async';
++
++import 'package:audi_rep/core/preferences/app_preferences.dart';
++import 'package:flutter/material.dart';
++import 'package:flutter/services.dart';
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++
++/// Nombres de los estilos de onda, en el orden en que se muestran. Deben
++/// coincidir con `VisualizerStyle.name` de cada estilo.
++const List<String> visualizerStyleNames = [
++  'Barras',
++  'Radial',
++  'Líquido',
++  'Osciloscopio',
++];
++
++/// Icono de cada estilo para los selectores.
++const Map<String, IconData> visualizerStyleIcons = {
++  'Barras': Icons.equalizer_rounded,
++  'Radial': Icons.blur_circular_rounded,
++  'Líquido': Icons.water_rounded,
++  'Osciloscopio': Icons.show_chart_rounded,
++};
++
++const String _styleKey = 'visualizer.style';
++const String _orientationKey = 'visualizer.orientation';
++
++/// Estilo de onda elegido (en el reproductor y en Ajustes).
++class VisualizerStyleNotifier extends StateNotifier<String> {
++  VisualizerStyleNotifier(this._prefs) : super(visualizerStyleNames.first) {
++    unawaited(_load());
++  }
++
++  final AppPreferences _prefs;
++  bool _touched = false;
++
++  Future<void> _load() async {
++    var saved = await _prefs.getString(_styleKey);
++    if (saved == 'Partículas') saved = 'Líquido'; // se sustituyó
++    if (!mounted || _touched || saved == null) return;
++    if (visualizerStyleNames.contains(saved)) state = saved;
++  }
++
++  void select(String name) {
++    if (!visualizerStyleNames.contains(name)) return;
++    _touched = true;
++    state = name;
++    unawaited(_prefs.setString(_styleKey, name));
++  }
++}
++
++final visualizerStyleProvider =
++    StateNotifierProvider<VisualizerStyleNotifier, String>((ref) {
++  return VisualizerStyleNotifier(ref.read(appPreferencesProvider));
++});
++
++/// Orientación de la pantalla completa de ondas.
++enum OrientationLock {
++  auto('Giro automático', Icons.screen_rotation_rounded, []),
++  portrait('Fija en vertical', Icons.stay_current_portrait_rounded, [
++    DeviceOrientation.portraitUp,
++  ]),
++  landscape('Fija en horizontal', Icons.stay_current_landscape_rounded, [
++    DeviceOrientation.landscapeLeft,
++    DeviceOrientation.landscapeRight,
++  ]);
++
++  const OrientationLock(this.label, this.icon, this.orientations);
++
++  final String label;
++  final IconData icon;
++
++  /// Lista vacía = lo que diga el sistema.
++  final List<DeviceOrientation> orientations;
++}
++
++class OrientationLockNotifier extends StateNotifier<OrientationLock> {
++  OrientationLockNotifier(this._prefs) : super(OrientationLock.auto) {
++    unawaited(_load());
++  }
++
++  final AppPreferences _prefs;
++  bool _touched = false;
++
++  Future<void> _load() async {
++    final saved = await _prefs.getString(_orientationKey);
++    final lock = OrientationLock.values.asNameMap()[saved];
++    if (mounted && !_touched && lock != null) state = lock;
++  }
++
++  void select(OrientationLock lock) {
++    _touched = true;
++    state = lock;
++    unawaited(_prefs.setString(_orientationKey, lock.name));
++  }
++
++  void cycle() => select(
++        OrientationLock.values[(state.index + 1) % OrientationLock.values.length],
++      );
++}
++
++final orientationLockProvider =
++    StateNotifierProvider<OrientationLockNotifier, OrientationLock>((ref) {
++  return OrientationLockNotifier(ref.read(appPreferencesProvider));
++});
+diff --git a/lib/features/visualizer/wave_style_picker.dart b/lib/features/visualizer/wave_style_picker.dart
+new file mode 100644
+index 0000000..51f7641
+--- /dev/null
++++ b/lib/features/visualizer/wave_style_picker.dart
+@@ -0,0 +1,105 @@
++import 'package:audi_rep/core/theme/app_theme.dart';
++import 'package:audi_rep/features/visualizer/visualizer_settings.dart';
++import 'package:flutter/material.dart';
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++
++/// Elección del estilo de onda: una tarjeta por estilo.
++class WaveStylePicker extends ConsumerWidget {
++  /// Se llama después de elegir (para cerrar la hoja, por ejemplo).
++  final VoidCallback? onSelected;
++
++  const WaveStylePicker({super.key, this.onSelected});
++
++  @override
++  Widget build(BuildContext context, WidgetRef ref) {
++    final current = ref.watch(visualizerStyleProvider);
++    return Wrap(
++      spacing: 10,
++      runSpacing: 10,
++      children: [
++        for (final name in visualizerStyleNames)
++          Semantics(
++            button: true,
++            selected: name == current,
++            label: 'Onda $name',
++            child: InkWell(
++              borderRadius: BorderRadius.circular(14),
++              onTap: () {
++                ref.read(visualizerStyleProvider.notifier).select(name);
++                onSelected?.call();
++              },
++              child: Container(
++                width: 92,
++                padding: const EdgeInsets.symmetric(vertical: 14),
++                decoration: BoxDecoration(
++                  color: name == current
++                      ? AppTheme.primary.withValues(alpha: 0.25)
++                      : AppTheme.cardDark,
++                  borderRadius: BorderRadius.circular(14),
++                  border: Border.all(
++                    color: name == current
++                        ? AppTheme.primary
++                        : Colors.transparent,
++                    width: 2,
++                  ),
++                ),
++                child: Column(
++                  children: [
++                    Icon(
++                      visualizerStyleIcons[name],
++                      color: name == current
++                          ? AppTheme.primaryLight
++                          : AppTheme.textSecondary,
++                      size: 28,
++                    ),
++                    const SizedBox(height: 6),
++                    Text(
++                      name,
++                      maxLines: 1,
++                      overflow: TextOverflow.ellipsis,
++                      style: const TextStyle(
++                        color: AppTheme.textPrimary,
++                        fontSize: 12,
++                      ),
++                    ),
++                  ],
++                ),
++              ),
++            ),
++          ),
++      ],
++    );
++  }
++}
++
++/// Hoja inferior para cambiar de onda sin salir del reproductor.
++void showWaveStyleSheet(BuildContext context) {
++  showModalBottomSheet<void>(
++    context: context,
++    backgroundColor: AppTheme.surfaceDark,
++    shape: const RoundedRectangleBorder(
++      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
++    ),
++    builder: (sheet) => SafeArea(
++      child: Padding(
++        padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
++        child: Column(
++          mainAxisSize: MainAxisSize.min,
++          crossAxisAlignment: CrossAxisAlignment.start,
++          children: [
++            const Text(
++              'Estilo de ondas',
++              style: TextStyle(
++                color: AppTheme.textPrimary,
++                fontSize: 18,
++                fontWeight: FontWeight.w700,
++              ),
++            ),
++            const SizedBox(height: 16),
++            WaveStylePicker(onSelected: () => Navigator.of(sheet).pop()),
++          ],
++        ),
++      ),
++    ),
++  );
++}
+diff --git a/test/visualizer_settings_test.dart b/test/visualizer_settings_test.dart
+new file mode 100644
+index 0000000..4e9b93c
+--- /dev/null
++++ b/test/visualizer_settings_test.dart
+@@ -0,0 +1,30 @@
++import 'package:audi_rep/features/visualizer/styles/bars_style.dart';
++import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
++import 'package:audi_rep/features/visualizer/styles/oscilloscope_style.dart';
++import 'package:audi_rep/features/visualizer/styles/radial_style.dart';
++import 'package:audi_rep/features/visualizer/visualizer_settings.dart';
++import 'package:flutter_test/flutter_test.dart';
++
++void main() {
++  test('Los nombres de estilo coinciden con los estilos reales', () {
++    final names = [
++      BarsStyle().name,
++      RadialStyle().name,
++      LiquidStyle().name,
++      OscilloscopeStyle().name,
++    ];
++    expect(names, visualizerStyleNames);
++  });
++
++  test('Cada estilo tiene icono', () {
++    for (final name in visualizerStyleNames) {
++      expect(visualizerStyleIcons[name], isNotNull, reason: name);
++    }
++  });
++
++  test('El radial amplifica lo suave pero con límite', () {
++    expect(RadialStyle.gainFor(1.0), 1.0);
++    expect(RadialStyle.gainFor(0.5), 2.0);
++    expect(RadialStyle.gainFor(0.05), 2.5); // tope: no exagera el silencio
++  });
++}
+-- 
+2.43.0
+
