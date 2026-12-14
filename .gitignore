@@ -42,5 +42,9 @@ build/
 *.keystore
 android/key.properties
 
+# Volcados de crash de la JVM (Gradle): nunca van al repositorio
+hs_err_pid*.log
+replay_pid*.log
+
 # Archivos generados por Drift
 *.g.dart

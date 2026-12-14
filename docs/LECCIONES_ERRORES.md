@@ -262,6 +262,27 @@ causa raíz y cómo evitarlos. Documentado para no recaer.
   `flutter pub get` → `build_runner` (si hay tablas) → `flutter analyze` →
   `flutter test`.
 
+### 5.7 `Gradle build daemon disappeared unexpectedly` = OOM de la JVM
+
+- Síntoma: `flutter build apk` muere a mitad con
+  `Gradle build daemon disappeared unexpectedly` y exit `0xC0000409`
+  (o `1`), dejando un `android/hs_err_pidXXXX.log`.
+- El volcado decía textual:
+  `There is insufficient memory for the Java Runtime Environment to
+  continue. Native memory allocation (malloc) failed`. Esta máquina tiene
+  **3.8 GB de RAM** y el `gradle.properties` venía con `-Xmx4G`: la heap
+  pedía más que la memoria total.
+- Corrección en `android/gradle.properties`:
+  `-Xmx1536m -XX:MaxMetaspaceSize=512m`, más `org.gradle.workers.max=1`
+  y `org.gradle.parallel=false` para que no haya varios procesos a la vez.
+- Después de tocar esos valores hay que parar los daemons viejos:
+  `gradlew.bat --stop` (si no, sigue corriendo el que tenía la heap vieja).
+- Borrar siempre los `hs_err_pid*.log` y `replay_pid*.log` que deje el
+  crash: son volcados de cientos de KB que no van al repositorio.
+- El primer intento de build (`-1073740791`) falló ANTES de compilar
+  código: si un build revienta enseguida y con ese código de error, mirar
+  memoria antes de sospechar del proyecto.
+
 ### 5.6 Quitar `const` en masa cuando una constante pasa a ser getter
 
 Cuando un color deja de ser `const Color(...)` para convertirse en un getter
