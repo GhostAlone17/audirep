@@ -379,6 +379,25 @@ referencie deja de ser constante y el analizador la marca como error
   workaround de strip por un fallo puntual; reintentar primero y solo
   limpiar si se repite.
 
+### 5.11 `aapt` no emite NADA en esta máquina (verificar versión con `apkanalyzer`)
+
+- `C:\...\Sdk\build-tools\36.0.0\aapt.exe dump badging <apk>` devuelve
+  EXIT=0 y **cero líneas** (igual que `aapt version` y `aapt list`): el
+  binario sale "vacío", sin mensaje de error. No sirve para verificar la
+  versión en el checklist (§6, paso 8).
+- Alternativa que SÍ funciona:
+  `C:\...\Sdk\cmdline-tools\latest\bin\apkanalyzer.bat manifest print <apk>`
+  (es `.bat`, NO `.exe`), y **hay que fijar `$env:JAVA_HOME`** a
+  `C:\Program Files\Java\jdk-17.0.5` ANTES: sin Java el `.bat` también
+  devuelve nada. Con eso imprime el XML del manifiesto, de donde salen
+  `versionCode`/`versionName`.
+- Mientras tanto, `android/local.properties` (`flutter.versionName`/
+  `flutter.versionCode`) y el manifiesto fusionado de
+  `build\app\intermediates\merged_manifest\release\` sí responden bien.
+- **Lección:** en esta máquina, para leer la versión de un APK usar
+  `apkanalyzer.bat` + `JAVA_HOME`; no asumir que `aapt` "no encontró el
+  APK" cuando en realidad es el binario el que no imprime.
+
 ---
 
 ## 6. Checklist antes de dar un APK por bueno
