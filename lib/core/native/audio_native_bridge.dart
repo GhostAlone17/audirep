@@ -55,6 +55,19 @@ class AudioNativeBridge {
     );
   }
 
+  /// Reduce [bytes] a como mucho [maxSide] píxeles de lado; si ya cabe se
+  /// devuelve sin recomprimir. null si algo falla (se usa el original).
+  Future<Uint8List?> normalizeArtwork(Uint8List bytes, int maxSide) async {
+    try {
+      return await _methodChannel.invokeMethod<Uint8List>(
+        'normalizeArtwork',
+        {'bytes': bytes, 'maxSide': maxSide},
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Duración leída del propio archivo (0 si no se puede).
   Future<int> fileDurationMs(int audioId) async {
     final ms = await _methodChannel.invokeMethod<int>(

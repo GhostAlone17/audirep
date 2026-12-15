@@ -58,6 +58,14 @@ class AlbumArtService {
   }
 
   void clearCache() => _cache.clear();
+
+  /// Reduce una imagen a como mucho [maxSide] píxeles de lado; si ya cabe se
+  /// devuelve sin recomprimir. Lo usa la notificación: una carátula propia
+  /// enorme (una foto de 3000 px) no debe llenar la memoria del sistema.
+  /// null si algo falla (el llamador conserva el original).
+  Future<Uint8List?> normalize(Uint8List bytes, int maxSide) {
+    return _native.normalizeArtwork(bytes, maxSide);
+  }
 }
 
 final albumArtServiceProvider = Provider((ref) => AlbumArtService.instance);

@@ -487,3 +487,72 @@ referencie deja de ser constante y el analizador la marca como error
   `isGridView`), claves de preferencias y tests.
 - La clave `library.view` queda huérfana en preferencias del usuario; se
   ignora sin romper nada (nunca se lee).
+
+---
+
+## 9. Tanda 9: menús de orden y carátula de la notificación
+
+### 9.1 El menú "Ordenar por" seguía cortado (Biblioteca y Favoritos)
+
+- En tanda 8 (§8.1) se arregló la hoja del temporizador con el patrón
+  transparente + `ConstrainedBox`, pero la hoja de Biblioteca seguía con
+  `backgroundColor` propio + `showDragHandle` + `SingleChildScrollView`,
+  así que "Duración" quedaba recortada en el borde inferior (captura
+  4:08). Y Favoritos ni siquiera usaba una hoja: era un `PopupMenuButton`
+  flotante, que con tamaño de letra grande se salía de la pantalla
+  (captura 4:09).
+- Hoy hay UNA sola hoja compartida: `lib/features/library/sort_sheet.dart`
+  (`showSortSheet(context, current, onSelected)`), con el patrón que sí
+  funciona (fondo transparente + `SafeArea(top: false)` → `ConstrainedBox(
+  0.85 * pantalla)` → `SingleChildScrollView`) y los cuatro criterios como
+  `ChoiceButton` dentro de un `Wrap` (compactos: caben sin desplazar en
+  cualquier tamaño de letra). Biblioteca y Favoritos la abren desde su
+  botón de orden; Favoritos perdió el popup flotante y la flecha suelta
+  (la dirección ahora va dentro de la hoja). La hoja conserva su propio
+  estado local (`var selected`) para repintarse sin reabrir.
+- **Lección:** aplicar el patrón de una hoja "que funciona" a UNA pantalla
+  no garantiza que las demás estén bien: barrer TODOS los sitios que
+  muestren el mismo tipo de menú y unificarlos en una función compartida.
+  Un `PopupMenuButton` flotante es un widget distinto con su propio
+  recorte: no asumir que "menú de orden" = la hoja ya arreglada.
+
+### 9.2 La carátula de la notificación se veía pixelada
+
+- `_loadArt` pedía la incrustada a 400 px; la notificación (estilo media
+  de Android 12+) estira la imagen a TODO el ancho de la tarjeta, así que
+  400 px salía borrosa (captura 4:09).
+- Además el nombre del archivo era fijo (`notif_art_<id>.jpg`): tanto
+  `artBitmapCache` de audio_service como el propio sistema Android
+  cachean el bitmap POR URI, así que aunque el archivo se reescribiera
+  seguía mostrándose la PRIMERA imagen decodificada. Si el usuario cambió
+  de la incrustada a una carátula propia (o al revés), la notificación no
+  se actualizaba.
+- La carátula propia se leía tal cual: puede ser una foto de 3000 px, y
+  decodificarla entera para la notificación gastaba decenas de MB de
+  bitmap en memoria.
+- Hoy:
+  1. `artwork(id, 1200)` en vez de 400 (mismo tamaño que el reproductor).
+  2. Nombre con huella del CONTENIDO (`notif_art_<id>_<fnv1a>.jpg`): si
+     cambia la imagen cambia la URI y se vuelve a decodificar; las viejas
+     las borra `_pruneArtCache`.
+  3. `AlbumArtService.normalize(bytes, 1200)` (nativo `normalizeArtwork`)
+     reduce lo que supere 1200 px y devuelve el original SIN recomprimir
+     si ya cabe; así una carátula propia enorme no satura la memoria y
+     ninguna imagen queda pequeña.
+- **Lección:** la notificación es un lienzo distinto del reproductor
+  (escala a todo el ancho): pedir la carátula al MISMO tamaño en que se
+  mostrará grande. Y al servir una imagen por URI a un sistema que cachea
+  por esa URI, el nombre debe cambiar cuando cambia el CONTENIDO, no solo
+  cuando cambia la canción.
+
+### 9.3 `SemanticsFlag` no sale de `material.dart` (otra vez)
+
+- Al testear el estado seleccionado de un chip con
+  `tester.getSemantics(...).hasFlag(SemanticsFlag.isSelected)` apareció
+  `error - Undefined name 'SemanticsFlag'` (ver §5.8). La vía limpia en
+  tests es leer la propiedad pública del propio widget
+  (`ChoiceButton.selected` vía `find.ancestor`), que además no depende de
+  flags de accesibilidad.
+- **Lección:** para aserciones de estado en tests, preferir la propiedad
+  pública del widget bajo prueba antes que reconstruir el estado desde
+  la capa de semántica.

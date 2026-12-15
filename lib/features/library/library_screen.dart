@@ -1,6 +1,7 @@
 import 'package:audi_rep/core/permissions/permissions_service.dart';
 import 'package:audi_rep/core/preferences/app_preferences.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
+import 'package:audi_rep/features/library/sort_sheet.dart';
 import 'package:audi_rep/domain/entities/song.dart';
 import 'package:audi_rep/features/equalizer/equalizer_screen.dart';
 import 'package:audi_rep/features/favorites/favorites_screen.dart';
@@ -332,88 +333,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   }
 
   void _showSortMenu() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: AppTheme.surfaceDark,
-      // Sin esto la hoja se limita a media pantalla y el contenido se corta.
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setSheetState) {
-          void apply(SortOrder order) {
-            setState(() => _sortOrder = order);
-            setSheetState(() {});
-            ref.read(appPreferencesProvider).setString(_sortKey, order.name);
-          }
-
-          // Elegir el campo usa su orden por defecto; la dirección (arriba/
-          // abajo) se cambia con su propio botón, igual que en Favoritos.
-          final matched = sortCriteria.firstWhere(
-            (c) => c.$2 == _sortOrder || c.$3 == _sortOrder,
-            orElse: () => sortCriteria.first,
-          );
-          final descending = matched.$3 == _sortOrder;
-
-          return SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Ordenar por',
-                        style: TextStyle(
-                          color: AppTheme.textSecondary,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip:
-                          descending ? 'Descendente' : 'Ascendente',
-                      onPressed: () => apply(flipOrder(_sortOrder)),
-                      icon: Icon(
-                        descending
-                            ? Icons.arrow_downward_rounded
-                            : Icons.arrow_upward_rounded,
-                        color: AppTheme.primary,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                for (final c in sortCriteria)
-                  Builder(
-                    builder: (context) {
-                      final selected =
-                          _sortOrder == c.$2 || _sortOrder == c.$3;
-                      return ListTile(
-                        selected: selected,
-                        selectedColor: AppTheme.primaryLight,
-                        textColor: AppTheme.textPrimary,
-                        title: Text(c.$1),
-                        trailing: selected
-                            ? Icon(
-                                Icons.check_rounded,
-                                color: AppTheme.primary,
-                                semanticLabel: 'Orden actual',
-                              )
-                            : null,
-                        onTap: () => apply(defaultOrder(c)),
-                      );
-                    },
-                  ),
-              ],
-            ),
-          );
-        },
-      ),
+    showSortSheet(
+      context,
+      current: _sortOrder,
+      onSelected: (order) {
+        setState(() => _sortOrder = order);
+        ref.read(appPreferencesProvider).setString(_sortKey, order.name);
+      },
     );
   }
 

@@ -207,12 +207,28 @@ class AudiRepAudioHandler extends BaseAudioHandler {
         final custom = File(customPath);
         if (await custom.exists()) bytes = await custom.readAsBytes();
       }
-      bytes ??= await AlbumArtService.instance.artwork(id, 400);
+      // 1200 px, igual que el reproductor: la notificación estira la imagen a
+      // todo el ancho, y con 400 px (lo que se pedía antes) se veía pixelada.
+      // `AlbumArtService` solo reduce si la original supera ese lado.
+      bytes ??= await AlbumArtService.instance.artwork(id, 1200);
       if (bytes == null || generation != _artGeneration) return;
 
+      // Normaliza a 1200 px: la carátula propia que eligió el usuario puede
+      // ser una foto enorme y decodificarla entera saturaría la memoria de la
+      // notificación; la incrustada ya viene a 1200 y aquí solo se comprueba.
+      final normalized = await AlbumArtService.instance.normalize(bytes, 1200);
+      if (normalized != null && normalized.isNotEmpty) bytes = normalized;
+      if (generation != _artGeneration) return;
+
       final dir = await getTemporaryDirectory();
-      // Un archivo por canción: el sistema cachea las imágenes por URI.
-      final file = File(p.join(dir.path, 'notif_art_${song.id}.jpg'));
+      // Nombre con la huella del CONTENIDO: Android cachea el bitmap por URI,
+      // así que si la ruta fuera siempre la misma seguiría mostrando la
+      // miniatura vieja (400 px) aunque el archivo cambie. Si cambia la
+      // imagen cambia la ruta y se decodifica de nuevo; las viejas las
+      // quita _pruneArtCache.
+      final file = File(
+        p.join(dir.path, 'notif_art_${song.id}_${_contentHash(bytes)}.jpg'),
+      );
       // Se reescribe siempre: la carátula propia puede haber cambiado.
       await file.writeAsBytes(bytes, flush: true);
       unawaited(_pruneArtCache(dir));
@@ -226,6 +242,17 @@ class AudiRepAudioHandler extends BaseAudioHandler {
     } catch (e) {
       debugPrint('Sin carátula para la notificación: $e');
     }
+  }
+
+  /// Huella barata del contenido (FNV-1a de 32 bits) para nombrar el archivo
+  /// de la carátula: si cambia la imagen cambia la ruta (ver _loadArt).
+  static String _contentHash(Uint8List bytes) {
+    var hash = 0x811C9DC5;
+    for (final b in bytes) {
+      hash ^= b;
+      hash = (hash * 0x01000193) & 0xFFFFFFFF;
+    }
+    return hash.toRadixString(16);
   }
 
   Future<void> _pruneArtCache(Directory dir) async {

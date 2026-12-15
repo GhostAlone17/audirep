@@ -69,6 +69,15 @@ class AudioPlugin(
                     val maxSide = call.argument<Int>("maxSide") ?: 800
                     inBackground(result) { embeddedArtwork(id, maxSide) }
                 }
+                "normalizeArtwork" -> {
+                    val bytes = call.argument<ByteArray>("bytes")
+                    val maxSide = call.argument<Int>("maxSide") ?: 1200
+                    if (bytes == null) {
+                        result.success(null)
+                    } else {
+                        inBackground(result) { normalizeArtwork(bytes, maxSide) }
+                    }
+                }
                 "getFileDuration" -> {
                     val id = call.argument<Number>("id")!!.toLong()
                     inBackground(result) { fileDuration(id) }
@@ -204,6 +213,43 @@ class AudioPlugin(
         val out = ByteArrayOutputStream()
         scaled.compress(Bitmap.CompressFormat.JPEG, 92, out)
         return out.toByteArray()
+    }
+
+    /**
+     * Reduce una imagen a como mucho [maxSide] píxeles de lado. Si ya cabe, se
+     * devuelve tal cual (sin recomprimir, así no se pierde calidad).
+     *
+     * Lo usa la notificación: la carátula propia que elige el usuario puede ser
+     * una foto enorme (3000 px o más) y decodificarla entera saturaría la
+     * memoria del sistema; tampoco sirve una miniatura pequeña, que se vería
+     * pixelada al estirarla. 1200 px es un buen punto medio.
+     */
+    private fun normalizeArtwork(bytes: ByteArray, maxSide: Int): ByteArray? {
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            val side = maxOf(bounds.outWidth, bounds.outHeight)
+            if (side <= 0) return bytes
+            if (side <= maxSide * 5 / 4) return bytes
+
+            var sample = 1
+            while (side / (sample * 2) >= maxSide) sample *= 2
+            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                ?: return bytes
+            val factor = minOf(1f, maxSide.toFloat() / maxOf(decoded.width, decoded.height))
+            val scaled = Bitmap.createScaledBitmap(
+                decoded,
+                (decoded.width * factor).toInt().coerceAtLeast(1),
+                (decoded.height * factor).toInt().coerceAtLeast(1),
+                true
+            )
+            val out = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, 92, out)
+            out.toByteArray()
+        } catch (e: Throwable) {
+            bytes
+        }
     }
 
     private fun releaseEffects() {
