@@ -1,0 +1,878 @@
+From c3c2a4657e8dc859e6e795510fa09eb0c084a538 Mon Sep 17 00:00:00 2001
+From: GhostAlone17 <150566604+GhostAlone17@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 17:34:12 -0700
+Subject: [PATCH] Tanda 9: persistir orden de Favoritos, unificar menu de orden
+ y nitidez de la notificacion
+
+Tres puntos de retroalimentacion (con capturas):
+
+1) El orden de Favoritos no se conservaba
+   - `FilteredSongs` guardaba el `SortOrder` en un campo del State, asi que
+     al cambiar de seccion o reiniciar la app volvia a titulo ascendente.
+   - Nuevo `lib/features/favorites/favorites_sort.dart` con
+     `favoritesSortProvider` (StateNotifier) que guarda la clave
+     `favorites.sort` en preferencias (el nombre del enum, que incluye la
+     direccion) y la restaura al arrancar; ignora valores corruptos y no
+     pisa una eleccion hecha mientras se leia lo guardado.
+   - `FilteredSongs` pasa a `ConsumerStatefulWidget` y lee/escribe el orden
+     por el proveedor.
+
+2) El menu "Ordenar por" seguia cortado (Biblioteca y Favoritos)
+   - Biblioteca usaba `backgroundColor` + `showDragHandle` y "Duracion"
+     quedaba recortada en el borde inferior; Favoritos era un
+     `PopupMenuButton` flotante que se salia con tamano de letra grande.
+   - Nueva funcion compartida `showSortSheet` en
+     `lib/features/library/sort_sheet.dart`: fondo transparente +
+     `SafeArea(top: false)` -> `ConstrainedBox(0.85 * pantalla)` ->
+     `SingleChildScrollView`, con los cuatro criterios como `ChoiceButton`
+     dentro de un `Wrap` (compactos, caben sin desplazar) y la flecha de
+     direccion dentro de la hoja.
+   - Biblioteca y Favoritos la usan; Favoritos pierde el popup y la flecha
+     sueltas. La hoja conserva estado local para repintarse sin reabrir.
+
+3) La caratula de la notificacion se veia pixelada (incrustada y propia)
+   - `_loadArt` pedia la incrustada a 400 px y la notificacion la estira a
+     todo el ancho -> borrosa. Ahora 1200 px, igual que el reproductor.
+   - El archivo era fijo (`notif_art_<id>.jpg`): audio_service y Android
+     cachean el bitmap POR URI, asi que un cambio de caratula no se
+     reflejaba. Ahora el nombre lleva una huella FNV-1a del CONTENIDO y
+     `_pruneArtCache` borra las viejas.
+   - La caratula propia se leia tal cual (puede ser una foto de 3000 px).
+     Nuevo `AlbumArtService.normalize` (nativo `normalizeArtwork` en
+     `AudioPlugin.kt`) reduce a 1200 px solo si hace falta, sin recomprimir
+     si ya cabe: memoria controlada y sin imagenes pequenas.
+
+Docs: se agrega la seccion 9 en docs/LECCIONES_ERRORES.md con 9.1 (hoja
+cortada y unificacion del menu), 9.2 (nitidez de la notificacion) y 9.3
+(`SemanticsFlag` en tests).
+
+Tests: 117/117. Nuevos `test/favorites_sort_test.dart` (persistencia,
+direccion y valor corrupto) y `test/sort_sheet_test.dart` (las cuatro
+opciones se ven tocables, elegir avisa al llamador, la flecha invierte el
+orden y el criterio elegido queda marcado). `flutter analyze`: 0 errores,
+0 avisos. `gradlew compileDebugKotlin`: correcto.
+---
+ .../com/example/audi_rep/AudioPlugin.kt       |  46 +++++++
+ docs/LECCIONES_ERRORES.md                     |  69 ++++++++++
+ lib/core/native/audio_native_bridge.dart      |  13 ++
+ lib/data/local/album_art_service.dart         |   8 ++
+ lib/features/favorites/favorites_filter.dart  |  77 +++--------
+ lib/features/favorites/favorites_sort.dart    |  43 +++++++
+ lib/features/library/library_screen.dart      |  90 ++-----------
+ lib/features/library/sort_sheet.dart          | 120 ++++++++++++++++++
+ lib/features/player/audio_handler.dart        |  33 ++++-
+ test/favorites_sort_test.dart                 |  58 +++++++++
+ test/sort_sheet_test.dart                     |  94 ++++++++++++++
+ 11 files changed, 509 insertions(+), 142 deletions(-)
+ create mode 100644 lib/features/favorites/favorites_sort.dart
+ create mode 100644 lib/features/library/sort_sheet.dart
+ create mode 100644 test/favorites_sort_test.dart
+ create mode 100644 test/sort_sheet_test.dart
+
+diff --git a/android/app/src/main/kotlin/com/example/audi_rep/AudioPlugin.kt b/android/app/src/main/kotlin/com/example/audi_rep/AudioPlugin.kt
+index ded6eec..c28f040 100644
+--- a/android/app/src/main/kotlin/com/example/audi_rep/AudioPlugin.kt
++++ b/android/app/src/main/kotlin/com/example/audi_rep/AudioPlugin.kt
+@@ -69,6 +69,15 @@ class AudioPlugin(
+                     val maxSide = call.argument<Int>("maxSide") ?: 800
+                     inBackground(result) { embeddedArtwork(id, maxSide) }
+                 }
++                "normalizeArtwork" -> {
++                    val bytes = call.argument<ByteArray>("bytes")
++                    val maxSide = call.argument<Int>("maxSide") ?: 1200
++                    if (bytes == null) {
++                        result.success(null)
++                    } else {
++                        inBackground(result) { normalizeArtwork(bytes, maxSide) }
++                    }
++                }
+                 "getFileDuration" -> {
+                     val id = call.argument<Number>("id")!!.toLong()
+                     inBackground(result) { fileDuration(id) }
+@@ -206,6 +215,43 @@ class AudioPlugin(
+         return out.toByteArray()
+     }
+ 
++    /**
++     * Reduce una imagen a como mucho [maxSide] píxeles de lado. Si ya cabe, se
++     * devuelve tal cual (sin recomprimir, así no se pierde calidad).
++     *
++     * Lo usa la notificación: la carátula propia que elige el usuario puede ser
++     * una foto enorme (3000 px o más) y decodificarla entera saturaría la
++     * memoria del sistema; tampoco sirve una miniatura pequeña, que se vería
++     * pixelada al estirarla. 1200 px es un buen punto medio.
++     */
++    private fun normalizeArtwork(bytes: ByteArray, maxSide: Int): ByteArray? {
++        return try {
++            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
++            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
++            val side = maxOf(bounds.outWidth, bounds.outHeight)
++            if (side <= 0) return bytes
++            if (side <= maxSide * 5 / 4) return bytes
++
++            var sample = 1
++            while (side / (sample * 2) >= maxSide) sample *= 2
++            val options = BitmapFactory.Options().apply { inSampleSize = sample }
++            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
++                ?: return bytes
++            val factor = minOf(1f, maxSide.toFloat() / maxOf(decoded.width, decoded.height))
++            val scaled = Bitmap.createScaledBitmap(
++                decoded,
++                (decoded.width * factor).toInt().coerceAtLeast(1),
++                (decoded.height * factor).toInt().coerceAtLeast(1),
++                true
++            )
++            val out = ByteArrayOutputStream()
++            scaled.compress(Bitmap.CompressFormat.JPEG, 92, out)
++            out.toByteArray()
++        } catch (e: Throwable) {
++            bytes
++        }
++    }
++
+     private fun releaseEffects() {
+         try { equalizer?.release() } catch (e: Exception) {}
+         try { bassBoost?.release() } catch (e: Exception) {}
+diff --git a/docs/LECCIONES_ERRORES.md b/docs/LECCIONES_ERRORES.md
+index 35a829d..895d411 100644
+--- a/docs/LECCIONES_ERRORES.md
++++ b/docs/LECCIONES_ERRORES.md
+@@ -487,3 +487,72 @@ referencie deja de ser constante y el analizador la marca como error
+   `isGridView`), claves de preferencias y tests.
+ - La clave `library.view` queda huérfana en preferencias del usuario; se
+   ignora sin romper nada (nunca se lee).
++
++---
++
++## 9. Tanda 9: menús de orden y carátula de la notificación
++
++### 9.1 El menú "Ordenar por" seguía cortado (Biblioteca y Favoritos)
++
++- En tanda 8 (§8.1) se arregló la hoja del temporizador con el patrón
++  transparente + `ConstrainedBox`, pero la hoja de Biblioteca seguía con
++  `backgroundColor` propio + `showDragHandle` + `SingleChildScrollView`,
++  así que "Duración" quedaba recortada en el borde inferior (captura
++  4:08). Y Favoritos ni siquiera usaba una hoja: era un `PopupMenuButton`
++  flotante, que con tamaño de letra grande se salía de la pantalla
++  (captura 4:09).
++- Hoy hay UNA sola hoja compartida: `lib/features/library/sort_sheet.dart`
++  (`showSortSheet(context, current, onSelected)`), con el patrón que sí
++  funciona (fondo transparente + `SafeArea(top: false)` → `ConstrainedBox(
++  0.85 * pantalla)` → `SingleChildScrollView`) y los cuatro criterios como
++  `ChoiceButton` dentro de un `Wrap` (compactos: caben sin desplazar en
++  cualquier tamaño de letra). Biblioteca y Favoritos la abren desde su
++  botón de orden; Favoritos perdió el popup flotante y la flecha suelta
++  (la dirección ahora va dentro de la hoja). La hoja conserva su propio
++  estado local (`var selected`) para repintarse sin reabrir.
++- **Lección:** aplicar el patrón de una hoja "que funciona" a UNA pantalla
++  no garantiza que las demás estén bien: barrer TODOS los sitios que
++  muestren el mismo tipo de menú y unificarlos en una función compartida.
++  Un `PopupMenuButton` flotante es un widget distinto con su propio
++  recorte: no asumir que "menú de orden" = la hoja ya arreglada.
++
++### 9.2 La carátula de la notificación se veía pixelada
++
++- `_loadArt` pedía la incrustada a 400 px; la notificación (estilo media
++  de Android 12+) estira la imagen a TODO el ancho de la tarjeta, así que
++  400 px salía borrosa (captura 4:09).
++- Además el nombre del archivo era fijo (`notif_art_<id>.jpg`): tanto
++  `artBitmapCache` de audio_service como el propio sistema Android
++  cachean el bitmap POR URI, así que aunque el archivo se reescribiera
++  seguía mostrándose la PRIMERA imagen decodificada. Si el usuario cambió
++  de la incrustada a una carátula propia (o al revés), la notificación no
++  se actualizaba.
++- La carátula propia se leía tal cual: puede ser una foto de 3000 px, y
++  decodificarla entera para la notificación gastaba decenas de MB de
++  bitmap en memoria.
++- Hoy:
++  1. `artwork(id, 1200)` en vez de 400 (mismo tamaño que el reproductor).
++  2. Nombre con huella del CONTENIDO (`notif_art_<id>_<fnv1a>.jpg`): si
++     cambia la imagen cambia la URI y se vuelve a decodificar; las viejas
++     las borra `_pruneArtCache`.
++  3. `AlbumArtService.normalize(bytes, 1200)` (nativo `normalizeArtwork`)
++     reduce lo que supere 1200 px y devuelve el original SIN recomprimir
++     si ya cabe; así una carátula propia enorme no satura la memoria y
++     ninguna imagen queda pequeña.
++- **Lección:** la notificación es un lienzo distinto del reproductor
++  (escala a todo el ancho): pedir la carátula al MISMO tamaño en que se
++  mostrará grande. Y al servir una imagen por URI a un sistema que cachea
++  por esa URI, el nombre debe cambiar cuando cambia el CONTENIDO, no solo
++  cuando cambia la canción.
++
++### 9.3 `SemanticsFlag` no sale de `material.dart` (otra vez)
++
++- Al testear el estado seleccionado de un chip con
++  `tester.getSemantics(...).hasFlag(SemanticsFlag.isSelected)` apareció
++  `error - Undefined name 'SemanticsFlag'` (ver §5.8). La vía limpia en
++  tests es leer la propiedad pública del propio widget
++  (`ChoiceButton.selected` vía `find.ancestor`), que además no depende de
++  flags de accesibilidad.
++- **Lección:** para aserciones de estado en tests, preferir la propiedad
++  pública del widget bajo prueba antes que reconstruir el estado desde
++  la capa de semántica.
+diff --git a/lib/core/native/audio_native_bridge.dart b/lib/core/native/audio_native_bridge.dart
+index 0d3550f..79fe006 100644
+--- a/lib/core/native/audio_native_bridge.dart
++++ b/lib/core/native/audio_native_bridge.dart
+@@ -55,6 +55,19 @@ class AudioNativeBridge {
+     );
+   }
+ 
++  /// Reduce [bytes] a como mucho [maxSide] píxeles de lado; si ya cabe se
++  /// devuelve sin recomprimir. null si algo falla (se usa el original).
++  Future<Uint8List?> normalizeArtwork(Uint8List bytes, int maxSide) async {
++    try {
++      return await _methodChannel.invokeMethod<Uint8List>(
++        'normalizeArtwork',
++        {'bytes': bytes, 'maxSide': maxSide},
++      );
++    } catch (_) {
++      return null;
++    }
++  }
++
+   /// Duración leída del propio archivo (0 si no se puede).
+   Future<int> fileDurationMs(int audioId) async {
+     final ms = await _methodChannel.invokeMethod<int>(
+diff --git a/lib/data/local/album_art_service.dart b/lib/data/local/album_art_service.dart
+index 6e6f4ef..bb4990b 100644
+--- a/lib/data/local/album_art_service.dart
++++ b/lib/data/local/album_art_service.dart
+@@ -58,6 +58,14 @@ class AlbumArtService {
+   }
+ 
+   void clearCache() => _cache.clear();
++
++  /// Reduce una imagen a como mucho [maxSide] píxeles de lado; si ya cabe se
++  /// devuelve sin recomprimir. Lo usa la notificación: una carátula propia
++  /// enorme (una foto de 3000 px) no debe llenar la memoria del sistema.
++  /// null si algo falla (el llamador conserva el original).
++  Future<Uint8List?> normalize(Uint8List bytes, int maxSide) {
++    return _native.normalizeArtwork(bytes, maxSide);
++  }
+ }
+ 
+ final albumArtServiceProvider = Provider((ref) => AlbumArtService.instance);
+diff --git a/lib/features/favorites/favorites_filter.dart b/lib/features/favorites/favorites_filter.dart
+index e0e9c99..43edd52 100644
+--- a/lib/features/favorites/favorites_filter.dart
++++ b/lib/features/favorites/favorites_filter.dart
+@@ -1,22 +1,24 @@
+ import 'package:audi_rep/core/theme/app_theme.dart';
+ import 'package:audi_rep/domain/entities/song.dart';
++import 'package:audi_rep/features/favorites/favorites_sort.dart';
+ import 'package:audi_rep/features/library/song_sort.dart';
++import 'package:audi_rep/features/library/sort_sheet.dart';
+ import 'package:flutter/material.dart';
++import 'package:flutter_riverpod/flutter_riverpod.dart';
+ 
+ /// Barra para buscar y ordenar los favoritos, seguida de la lista filtrada.
+-class FilteredSongs extends StatefulWidget {
++class FilteredSongs extends ConsumerStatefulWidget {
+   final List<Song> songs;
+   final Widget Function(List<Song> visible) builder;
+ 
+   const FilteredSongs({super.key, required this.songs, required this.builder});
+ 
+   @override
+-  State<FilteredSongs> createState() => _FilteredSongsState();
++  ConsumerState<FilteredSongs> createState() => _FilteredSongsState();
+ }
+ 
+-class _FilteredSongsState extends State<FilteredSongs> {
++class _FilteredSongsState extends ConsumerState<FilteredSongs> {
+   final TextEditingController _text = TextEditingController();
+-  SortOrder _order = SortOrder.titleAsc;
+ 
+   @override
+   void dispose() {
+@@ -26,11 +28,11 @@ class _FilteredSongsState extends State<FilteredSongs> {
+ 
+   @override
+   Widget build(BuildContext context) {
+-    final visible = filterAndSort(widget.songs, _text.text, _order);
+-    final selected = sortCriteria.firstWhere(
+-      (c) => c.$2 == _order || c.$3 == _order,
+-    );
+-    final descending = selected.$3 == _order;
++    // El orden vive en un proveedor con persistencia: al volver de otra
++    // sección o al reiniciar la app sigue igual.
++    final order = ref.watch(favoritesSortProvider);
++    final notifier = ref.read(favoritesSortProvider.notifier);
++    final visible = filterAndSort(widget.songs, _text.text, order);
+ 
+     return Column(
+       children: [
+@@ -56,59 +58,20 @@ class _FilteredSongsState extends State<FilteredSongs> {
+                   ),
+                 ),
+               ),
+-              // Elegir por qué campo se ordena (menú con tamaño según el
+-              // número de opciones, sin el espacio vacío de antes).
+-              PopupMenuButton<(String, SortOrder, SortOrder)>(
++              // Mismo menú "Ordenar por" que Biblioteca: una hoja con chips que
++              // no se corta. Aquí era un popup flotante (PopupMenuButton) que se
++              // salía de la pantalla con tamaño de letra grande.
++              IconButton(
+                 tooltip: 'Ordenar por',
++                onPressed: () => showSortSheet(
++                  context,
++                  current: order,
++                  onSelected: (o) => notifier.select(o),
++                ),
+                 icon: Icon(
+                   Icons.sort_rounded,
+                   color: AppTheme.textSecondary,
+                 ),
+-                color: AppTheme.surfaceDark,
+-                shape: RoundedRectangleBorder(
+-                  borderRadius: BorderRadius.circular(12),
+-                ),
+-                onSelected: (c) => setState(() => _order = defaultOrder(c)),
+-                itemBuilder: (_) => [
+-                  for (final c in sortCriteria)
+-                    PopupMenuItem(
+-                      value: c,
+-                      child: Row(
+-                        mainAxisSize: MainAxisSize.min,
+-                        children: [
+-                          SizedBox(
+-                            width: 18,
+-                            child: c == selected
+-                                ? Icon(
+-                                    Icons.check_rounded,
+-                                    size: 18,
+-                                    color: AppTheme.primary,
+-                                  )
+-                                : null,
+-                          ),
+-                          const SizedBox(width: 10),
+-                          Text(
+-                            c.$1,
+-                            style: TextStyle(color: AppTheme.textPrimary),
+-                          ),
+-                        ],
+-                      ),
+-                    ),
+-                ],
+-              ),
+-              // La dirección (arriba/abajo) se cambia con su propio botón, en
+-              // vez de depender de tocar dos veces el mismo criterio.
+-              IconButton(
+-                tooltip: descending
+-                    ? 'Descendente; tocar para ascendente'
+-                    : 'Ascendente; tocar para descendente',
+-                onPressed: () => setState(() => _order = flipOrder(_order)),
+-                icon: Icon(
+-                  descending
+-                      ? Icons.arrow_downward_rounded
+-                      : Icons.arrow_upward_rounded,
+-                  color: AppTheme.primary,
+-                ),
+               ),
+             ],
+           ),
+diff --git a/lib/features/favorites/favorites_sort.dart b/lib/features/favorites/favorites_sort.dart
+new file mode 100644
+index 0000000..3ced71d
+--- /dev/null
++++ b/lib/features/favorites/favorites_sort.dart
+@@ -0,0 +1,43 @@
++import 'dart:async';
++
++import 'package:audi_rep/core/preferences/app_preferences.dart';
++import 'package:audi_rep/features/library/song_sort.dart';
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++
++/// Orden elegido en Favoritos (campo + dirección), guardado en preferencias.
++///
++/// La biblioteca ya guardaba su orden (`library.sort`); Favoritos se quedaba
++/// en `SortOrder.titleAsc` cada vez que se salía de la pestaña o se cerraba
++/// la app. Aquí lo mismo: clave `favorites.sort`, el nombre del enum (así
++/// también se guarda la dirección ascendente/descendente).
++class FavoritesSortNotifier extends StateNotifier<SortOrder> {
++  FavoritesSortNotifier(this._prefs) : super(SortOrder.titleAsc) {
++    unawaited(_load());
++  }
++
++  static const String prefKey = 'favorites.sort';
++
++  final AppPreferences _prefs;
++
++  /// true = el usuario ya eligió un orden mientras se leía el guardado.
++  bool _touched = false;
++
++  Future<void> _load() async {
++    final raw = await _prefs.getString(prefKey);
++    if (raw == null || !mounted) return;
++    final parsed = SortOrder.values.asNameMap()[raw];
++    if (parsed == null || _touched) return; // dato corrupto o ya elegido
++    state = parsed;
++  }
++
++  Future<void> select(SortOrder order) async {
++    _touched = true;
++    state = order;
++    await _prefs.setString(prefKey, order.name);
++  }
++}
++
++final favoritesSortProvider =
++    StateNotifierProvider<FavoritesSortNotifier, SortOrder>((ref) {
++  return FavoritesSortNotifier(ref.read(appPreferencesProvider));
++});
+diff --git a/lib/features/library/library_screen.dart b/lib/features/library/library_screen.dart
+index 9e0ab60..62b5fa0 100644
+--- a/lib/features/library/library_screen.dart
++++ b/lib/features/library/library_screen.dart
+@@ -1,6 +1,7 @@
+ import 'package:audi_rep/core/permissions/permissions_service.dart';
+ import 'package:audi_rep/core/preferences/app_preferences.dart';
+ import 'package:audi_rep/core/theme/app_theme.dart';
++import 'package:audi_rep/features/library/sort_sheet.dart';
+ import 'package:audi_rep/domain/entities/song.dart';
+ import 'package:audi_rep/features/equalizer/equalizer_screen.dart';
+ import 'package:audi_rep/features/favorites/favorites_screen.dart';
+@@ -332,88 +333,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
+   }
+ 
+   void _showSortMenu() {
+-    showModalBottomSheet(
+-      context: context,
+-      backgroundColor: AppTheme.surfaceDark,
+-      // Sin esto la hoja se limita a media pantalla y el contenido se corta.
+-      isScrollControlled: true,
+-      useSafeArea: true,
+-      showDragHandle: true,
+-      builder: (context) => StatefulBuilder(
+-        builder: (context, setSheetState) {
+-          void apply(SortOrder order) {
+-            setState(() => _sortOrder = order);
+-            setSheetState(() {});
+-            ref.read(appPreferencesProvider).setString(_sortKey, order.name);
+-          }
+-
+-          // Elegir el campo usa su orden por defecto; la dirección (arriba/
+-          // abajo) se cambia con su propio botón, igual que en Favoritos.
+-          final matched = sortCriteria.firstWhere(
+-            (c) => c.$2 == _sortOrder || c.$3 == _sortOrder,
+-            orElse: () => sortCriteria.first,
+-          );
+-          final descending = matched.$3 == _sortOrder;
+-
+-          return SingleChildScrollView(
+-            padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+-            child: Column(
+-              mainAxisSize: MainAxisSize.min,
+-              crossAxisAlignment: CrossAxisAlignment.stretch,
+-              children: [
+-                Row(
+-                  children: [
+-                    Expanded(
+-                      child: Text(
+-                        'Ordenar por',
+-                        style: TextStyle(
+-                          color: AppTheme.textSecondary,
+-                          fontSize: 13,
+-                          fontWeight: FontWeight.w600,
+-                          letterSpacing: 0.5,
+-                        ),
+-                      ),
+-                    ),
+-                    IconButton(
+-                      tooltip:
+-                          descending ? 'Descendente' : 'Ascendente',
+-                      onPressed: () => apply(flipOrder(_sortOrder)),
+-                      icon: Icon(
+-                        descending
+-                            ? Icons.arrow_downward_rounded
+-                            : Icons.arrow_upward_rounded,
+-                        color: AppTheme.primary,
+-                      ),
+-                    ),
+-                  ],
+-                ),
+-                const SizedBox(height: 4),
+-                for (final c in sortCriteria)
+-                  Builder(
+-                    builder: (context) {
+-                      final selected =
+-                          _sortOrder == c.$2 || _sortOrder == c.$3;
+-                      return ListTile(
+-                        selected: selected,
+-                        selectedColor: AppTheme.primaryLight,
+-                        textColor: AppTheme.textPrimary,
+-                        title: Text(c.$1),
+-                        trailing: selected
+-                            ? Icon(
+-                                Icons.check_rounded,
+-                                color: AppTheme.primary,
+-                                semanticLabel: 'Orden actual',
+-                              )
+-                            : null,
+-                        onTap: () => apply(defaultOrder(c)),
+-                      );
+-                    },
+-                  ),
+-              ],
+-            ),
+-          );
+-        },
+-      ),
++    showSortSheet(
++      context,
++      current: _sortOrder,
++      onSelected: (order) {
++        setState(() => _sortOrder = order);
++        ref.read(appPreferencesProvider).setString(_sortKey, order.name);
++      },
+     );
+   }
+ 
+diff --git a/lib/features/library/sort_sheet.dart b/lib/features/library/sort_sheet.dart
+new file mode 100644
+index 0000000..5d176be
+--- /dev/null
++++ b/lib/features/library/sort_sheet.dart
+@@ -0,0 +1,120 @@
++import 'package:audi_rep/core/theme/app_theme.dart';
++import 'package:audi_rep/core/widgets/choice_button.dart';
++import 'package:audi_rep/features/library/song_sort.dart';
++import 'package:flutter/material.dart';
++
++/// Hoja "Ordenar por" compartida por Biblioteca y Favoritos.
++///
++/// Estructura con fondo transparente + `ConstrainedBox` al 85 % de la pantalla
++/// + `SingleChildScrollView`: el alto lo decide el contenido y, si un tamaño de
++/// letra grande no cabe, se desplaza. Antes la última opción ("Duración")
++/// quedaba cortada al fondo (ver LECCIONES_ERRORES §8, tanda 9).
++///
++/// La dirección (arriba/abajo) se cambia con su propio botón dentro de la hoja,
++/// y [onSelected] avisa al llamador para que guarde el orden.
++void showSortSheet(
++  BuildContext context, {
++  required SortOrder current,
++  required void Function(SortOrder order) onSelected,
++}) {
++  // Estado local de la hoja: se repinta sola al tocar sin depender de que el
++  // llamador reabra el sheet (el `current` del parámetro no cambiaría ya).
++  var selected = current;
++
++  showModalBottomSheet(
++    context: context,
++    backgroundColor: Colors.transparent,
++    isScrollControlled: true,
++    useSafeArea: true,
++    builder: (context) => StatefulBuilder(
++      builder: (context, setSheetState) {
++        void apply(SortOrder order) {
++          selected = order;
++          setSheetState(() {});
++          onSelected(order);
++        }
++
++        final matched = sortCriteria.firstWhere(
++          (c) => c.$2 == selected || c.$3 == selected,
++          orElse: () => sortCriteria.first,
++        );
++        final descending = matched.$3 == selected;
++
++        return SafeArea(
++          top: false,
++          child: ConstrainedBox(
++            constraints: BoxConstraints(
++              maxHeight: MediaQuery.sizeOf(context).height * 0.85,
++            ),
++            child: Container(
++              decoration: BoxDecoration(
++                color: AppTheme.surfaceDark,
++                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
++              ),
++              child: SingleChildScrollView(
++                padding: EdgeInsets.fromLTRB(20, 8, 20, 24),
++                child: Column(
++                  mainAxisSize: MainAxisSize.min,
++                  crossAxisAlignment: CrossAxisAlignment.stretch,
++                  children: [
++                    Center(
++                      child: Container(
++                        width: 40,
++                        height: 4,
++                        decoration: BoxDecoration(
++                          color: AppTheme.textSecondary.withValues(alpha: 0.3),
++                          borderRadius: BorderRadius.circular(2),
++                        ),
++                      ),
++                    ),
++                    const SizedBox(height: 16),
++                    Row(
++                      children: [
++                        Expanded(
++                          child: Text(
++                            'Ordenar por',
++                            style: TextStyle(
++                              color: AppTheme.textSecondary,
++                              fontSize: 13,
++                              fontWeight: FontWeight.w600,
++                              letterSpacing: 0.5,
++                            ),
++                          ),
++                        ),
++                        IconButton(
++                          tooltip: descending ? 'Descendente' : 'Ascendente',
++                          onPressed: () => apply(flipOrder(selected)),
++                          icon: Icon(
++                            descending
++                                ? Icons.arrow_downward_rounded
++                                : Icons.arrow_upward_rounded,
++                            color: AppTheme.primary,
++                          ),
++                        ),
++                      ],
++                    ),
++                    const SizedBox(height: 8),
++                    // Chips compactos: las cuatro opciones caben sin desplazar
++                    // en cualquier tamaño de letra.
++                    Wrap(
++                      spacing: 8,
++                      runSpacing: 8,
++                      children: [
++                        for (final c in sortCriteria)
++                          ChoiceButton(
++                            label: c.$1,
++                            selected: selected == c.$2 || selected == c.$3,
++                            onTap: () => apply(defaultOrder(c)),
++                          ),
++                      ],
++                    ),
++                  ],
++                ),
++              ),
++            ),
++          ),
++        );
++      },
++    ),
++  );
++}
+diff --git a/lib/features/player/audio_handler.dart b/lib/features/player/audio_handler.dart
+index 621ab14..5dca99b 100644
+--- a/lib/features/player/audio_handler.dart
++++ b/lib/features/player/audio_handler.dart
+@@ -207,12 +207,28 @@ class AudiRepAudioHandler extends BaseAudioHandler {
+         final custom = File(customPath);
+         if (await custom.exists()) bytes = await custom.readAsBytes();
+       }
+-      bytes ??= await AlbumArtService.instance.artwork(id, 400);
++      // 1200 px, igual que el reproductor: la notificación estira la imagen a
++      // todo el ancho, y con 400 px (lo que se pedía antes) se veía pixelada.
++      // `AlbumArtService` solo reduce si la original supera ese lado.
++      bytes ??= await AlbumArtService.instance.artwork(id, 1200);
+       if (bytes == null || generation != _artGeneration) return;
+ 
++      // Normaliza a 1200 px: la carátula propia que eligió el usuario puede
++      // ser una foto enorme y decodificarla entera saturaría la memoria de la
++      // notificación; la incrustada ya viene a 1200 y aquí solo se comprueba.
++      final normalized = await AlbumArtService.instance.normalize(bytes, 1200);
++      if (normalized != null && normalized.isNotEmpty) bytes = normalized;
++      if (generation != _artGeneration) return;
++
+       final dir = await getTemporaryDirectory();
+-      // Un archivo por canción: el sistema cachea las imágenes por URI.
+-      final file = File(p.join(dir.path, 'notif_art_${song.id}.jpg'));
++      // Nombre con la huella del CONTENIDO: Android cachea el bitmap por URI,
++      // así que si la ruta fuera siempre la misma seguiría mostrando la
++      // miniatura vieja (400 px) aunque el archivo cambie. Si cambia la
++      // imagen cambia la ruta y se decodifica de nuevo; las viejas las
++      // quita _pruneArtCache.
++      final file = File(
++        p.join(dir.path, 'notif_art_${song.id}_${_contentHash(bytes)}.jpg'),
++      );
+       // Se reescribe siempre: la carátula propia puede haber cambiado.
+       await file.writeAsBytes(bytes, flush: true);
+       unawaited(_pruneArtCache(dir));
+@@ -228,6 +244,17 @@ class AudiRepAudioHandler extends BaseAudioHandler {
+     }
+   }
+ 
++  /// Huella barata del contenido (FNV-1a de 32 bits) para nombrar el archivo
++  /// de la carátula: si cambia la imagen cambia la ruta (ver _loadArt).
++  static String _contentHash(Uint8List bytes) {
++    var hash = 0x811C9DC5;
++    for (final b in bytes) {
++      hash ^= b;
++      hash = (hash * 0x01000193) & 0xFFFFFFFF;
++    }
++    return hash.toRadixString(16);
++  }
++
+   Future<void> _pruneArtCache(Directory dir) async {
+     try {
+       final files = <File>[
+diff --git a/test/favorites_sort_test.dart b/test/favorites_sort_test.dart
+new file mode 100644
+index 0000000..6a4d489
+--- /dev/null
++++ b/test/favorites_sort_test.dart
+@@ -0,0 +1,58 @@
++import 'package:audi_rep/core/preferences/app_preferences.dart';
++import 'package:audi_rep/features/favorites/favorites_sort.dart';
++import 'package:audi_rep/features/library/song_sort.dart';
++import 'package:flutter_test/flutter_test.dart';
++
++void main() {
++  test('Sin nada guardado empieza por título ascendente', () async {
++    final notifier = FavoritesSortNotifier(_FakePreferences());
++    await Future<void>.delayed(Duration.zero);
++    expect(notifier.state, SortOrder.titleAsc);
++  });
++
++  test('El orden elegido queda guardado y se recupera al volver', () async {
++    final prefs = _FakePreferences();
++    final first = FavoritesSortNotifier(prefs);
++    await first.select(SortOrder.dateNewest);
++    await Future<void>.delayed(Duration.zero);
++
++    // Otro objeto = salir de la sección y volver (o reiniciar la app).
++    final second = FavoritesSortNotifier(prefs);
++    await Future<void>.delayed(Duration.zero);
++    expect(second.state, SortOrder.dateNewest);
++  });
++
++  test('También se guarda la dirección (ascendente/descendente)', () async {
++    final prefs = _FakePreferences();
++    final notifier = FavoritesSortNotifier(prefs);
++    await notifier.select(SortOrder.durationLong);
++    await Future<void>.delayed(Duration.zero);
++
++    final again = FavoritesSortNotifier(prefs);
++    await Future<void>.delayed(Duration.zero);
++    expect(again.state, SortOrder.durationLong);
++  });
++
++  test('Un nombre corrupto en preferencias no rompe (vuelve al valor por defecto)',
++      () async {
++    final prefs = _FakePreferences();
++    await prefs.setString(FavoritesSortNotifier.prefKey, 'estoNoExiste');
++
++    final notifier = FavoritesSortNotifier(prefs);
++    await Future<void>.delayed(Duration.zero);
++    expect(notifier.state, SortOrder.titleAsc);
++  });
++}
++
++/// Preferencias en memoria: no toca el disco ni path_provider.
++class _FakePreferences implements AppPreferences {
++  final Map<String, String> _data = {};
++
++  @override
++  Future<String?> getString(String key) async => _data[key];
++
++  @override
++  Future<void> setString(String key, String value) async {
++    _data[key] = value;
++  }
++}
+diff --git a/test/sort_sheet_test.dart b/test/sort_sheet_test.dart
+new file mode 100644
+index 0000000..92297af
+--- /dev/null
++++ b/test/sort_sheet_test.dart
+@@ -0,0 +1,94 @@
++import 'package:audi_rep/core/widgets/choice_button.dart';
++import 'package:audi_rep/features/library/song_sort.dart';
++import 'package:audi_rep/features/library/sort_sheet.dart';
++import 'package:flutter/material.dart';
++import 'package:flutter_test/flutter_test.dart';
++
++void main() {
++  Future<void> openSheet(
++    WidgetTester tester,
++    SortOrder current,
++    void Function(SortOrder) onSelected,
++  ) async {
++    await tester.pumpWidget(
++      MaterialApp(
++        home: Builder(
++          builder: (context) => Scaffold(
++            body: Center(
++              child: ElevatedButton(
++                onPressed: () => showSortSheet(
++                  context,
++                  current: current,
++                  onSelected: onSelected,
++                ),
++                child: const Text('Abrir'),
++              ),
++            ),
++          ),
++        ),
++      ),
++    );
++    await tester.tap(find.text('Abrir'));
++    await tester.pumpAndSettle();
++  }
++
++  testWidgets('Las cuatro opciones se ven completas (sin cortarse)', (
++    tester,
++  ) async {
++    await openSheet(tester, SortOrder.titleAsc, (_) {});
++
++    expect(find.text('Ordenar por'), findsOneWidget);
++
++    // Todas deben estar a la vista y ser tocables: el bug era que "Duración"
++    // quedaba por debajo del borde de la hoja y no se alcanzaba.
++    for (final label in const [
++      'Título',
++      'Artista',
++      'Fecha del archivo',
++      'Duración',
++    ]) {
++      expect(
++        find.text(label).hitTestable(),
++        findsOneWidget,
++        reason: '"$label" no está visible/tocable (hoja cortada)',
++      );
++    }
++  });
++
++  testWidgets('Tocar una opción avisa al llamador con ese orden', (tester) async {
++    final chosen = <SortOrder>[];
++    await openSheet(tester, SortOrder.titleAsc, chosen.add);
++
++    await tester.tap(find.text('Duración'));
++    await tester.pumpAndSettle();
++    expect(chosen.last, SortOrder.durationShort);
++
++    await tester.tap(find.text('Artista'));
++    await tester.pumpAndSettle();
++    expect(chosen.last, SortOrder.artistAsc);
++  });
++
++  testWidgets('El botón de dirección invierte el orden actual', (tester) async {
++    final chosen = <SortOrder>[];
++    await openSheet(tester, SortOrder.titleAsc, chosen.add);
++
++    // Título arranca ascendente: flecha hacia arriba.
++    expect(find.byIcon(Icons.arrow_upward_rounded), findsOneWidget);
++    await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
++    await tester.pumpAndSettle();
++
++    expect(chosen.last, SortOrder.titleDesc);
++    expect(find.byIcon(Icons.arrow_downward_rounded), findsOneWidget);
++  });
++
++  testWidgets('El criterio elegido queda marcado', (tester) async {
++    await openSheet(tester, SortOrder.durationLong, (_) {});
++
++    ChoiceButton buttonWith(String label) => tester.widget<ChoiceButton>(
++      find.ancestor(of: find.text(label), matching: find.byType(ChoiceButton)),
++    );
++
++    expect(buttonWith('Duración').selected, isTrue);
++    expect(buttonWith('Título').selected, isFalse);
++  });
++}
+-- 
+2.46.2.windows.1
+
