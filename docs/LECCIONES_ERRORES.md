@@ -398,6 +398,18 @@ referencie deja de ser constante y el analizador la marca como error
   `apkanalyzer.bat` + `JAVA_HOME`; no asumir que `aapt` "no encontró el
   APK" cuando en realidad es el binario el que no imprime.
 
+### 5.12 En PowerShell, `$var_...` se lee como la variable `var_`
+
+- Al archivar los APKs con nombre dinámico, `"AudiRep_$ver_$abi.apk"` NO
+  escribió la versión: PowerShell lee `$ver_` (el guion bajo es válido en
+  nombres de variable) como una variable inexistente → cadena vacía, y el
+  archivo salió `AudiRep_arm64-v8a.apk` en vez de
+  `AudiRep_2.1.0_arm64-v8a.apk`.
+- Corrección: delimitar con llaves → `"AudiRep_${ver}_$abi.apk"`.
+- **Lección:** en interpolación de cadenas, si justo después del nombre de
+  una variable hay un guion bajo, envolver en `${...}`; y verificar SIEMPRE
+  el resultado con `Get-ChildItem` cuando se generan nombres dinámicos.
+
 ---
 
 ## 6. Checklist antes de dar un APK por bueno
@@ -418,6 +430,12 @@ referencie deja de ser constante y el analizador la marca como error
    Con `--split-per-abi` cada APK lleva un `versionCode` distinto sumando
    1000 por índice de ABI (1xxx armeabi-v7a, 2xxx arm64-v8a, 4xxx x86_64):
    es comportamiento normal de Flutter, no un fallo.
+9. **Archivar:** crear (si no existe)
+   `C:\dev\AudiRep_Apk_Versions\<versionName>\` y COPIAR ahí los tres APKs
+   renombrados `AudiRep_<versionName>_<abi>.apk` (p. ej.
+   `AudiRep_2.1.0_arm64-v8a.apk`). Los de `build\app\outputs\flutter-apk\`
+   se quedan donde están; el archivo acumula una subcarpeta por versión.
+   Ver 5.12 para el detalle de nombres dinámicos en PowerShell.
 
 ---
 
