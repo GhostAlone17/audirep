@@ -410,6 +410,22 @@ referencie deja de ser constante y el analizador la marca como error
   una variable hay un guion bajo, envolver en `${...}`; y verificar SIEMPRE
   el resultado con `Get-ChildItem` cuando se generan nombres dinámicos.
 
+### 5.13 `Java heap space` en JetifyTransform = RAM libre insuficiente
+
+- `gradlew compileDebugKotlin` falló con `Execution failed for
+  JetifyTransform ... > Java heap space` al transformar los JARs de
+  `io.flutter:*_debug`. No es código: la máquina tenía **0.4 GB libres**
+  de 3.8 GB (el daemon de Gradle + Discord + opencode comían la RAM).
+- Solución: `gradlew.bat --stop`, esperar ~15 s a que el proceso Java
+  libere su Working Set (comprobar con
+  `(Get-Process java | Measure-Object).Count` y
+  `Win32_OperatingSystem.FreePhysicalMemory`) y reintentar con ≥1 GB
+  libre → BUILD SUCCESSFUL.
+- **Lección:** antes de un build que falle con `Java heap space` (o
+  `daemon disappeared`, §5.7), parar el daemon y verificar RAM libre; NO
+  subir el `-Xmx` (el límite de 1536 m existe por los 3.8 GB totales).
+  Matar la RAM libre con `--stop` + espera es el arreglo correcto.
+
 ---
 
 ## 6. Checklist antes de dar un APK por bueno
@@ -593,3 +609,68 @@ referencie deja de ser constante y el analizador la marca como error
 - **Lección:** para aserciones de estado en tests, preferir la propiedad
   pública del widget bajo prueba antes que reconstruir el estado desde
   la capa de semántica.
+
+---
+
+## 10. Tanda 10: orden por playlist, detalle de álbum/artista y MiniPlayer cortado
+
+### 10.1 El detalle de playlist no se podía ordenar (y cada playlist debe guardar el suyo)
+
+- El detalle de playlist listaba las canciones en el orden crudo del
+  repositorio, sin botón de orden, mientras Favoritos y Biblioteca ya
+  tenían la hoja compartida `showSortSheet`.
+- Se creó `playlist_sort.dart` con `playlistSortProvider` como
+  **family por id** (`playlist.sort.<id>`), espejo exacto de
+  `favoritesSortProvider`: carga asíncrona con guarda `_touched`,
+  tolerancia a valores corruptos y guardado en `select()`.
+- Ojo con los índices: la lista que se pinta (`visible = sortSongs(...)`)
+  es la que debe entrar a `playSongFromQueue` y a `_buildSongList`; si se
+  ordena solo para pintar y se reproduce `_songs` crudo, tocar la tercera
+  fila reproduciría otra canción. El "Reproducir todo" de la cabecera
+  también usa `visible`.
+- **Lección:** al añadir orden a una lista ya existente, derivar SIEMPRE
+  una única variable `visible` ordenada y usarla en pintado, reproducción
+  e índices; y persistir por clave con sufijo (id) cuando cada instancia
+  (playlist) tiene memoria propia.
+
+### 10.2 Álbumes y Artistas reproducían a ciegas en vez de abrir la lista
+
+- El tap en una fila de Álbumes/Artistas ejecutaba
+  `playSongFromQueue(..., 0)` y abría el visualizador: no había forma de
+  ver qué contiene la colección, y el icono de play era decorativo (el
+  tap hacía lo mismo).
+- Nueva pantalla `CollectionSongsScreen` (mismo patrón que
+  `FolderSongsScreen`: cabecera con volver, "Reproducir"/"Aleatorio",
+  lista con carátula y `SongDetailSheet` en long-press, y
+  `MiniPlayer` abajo). Los tabs empujan esta pantalla y el icono de fila
+  cambió a `chevron_right_rounded` en `textSecondary` (indica navegación,
+  no reproducción).
+- **Lección:** un icono de play en una fila que en realidad navega
+  (o al revés) es una señal de UX contradictoria; el icono debe decir lo
+  que hace el tap. Pantallas de detalle de colección: reutilizar el
+  patrón existente en vez de duplicar la lógica de reproducción.
+
+### 10.3 El MiniPlayer quedaba cortado en pantallas sin navegación inferior
+
+- En Carpetas (y en el nuevo detalle de álbum/artista) el `MiniPlayer`
+  salía solo en `bottomNavigationBar`: solo asomaba la línea roja de
+  progreso y la esquina de la carátula; título y botones quedaban detrás
+  de la barra de navegación del sistema.
+- Causa (Flutter `scaffold.dart`): el slot `bottomNavigationBar` se ancla
+  al fondo físico (`bottom = size.height`) con `removeBottomPadding:
+  false`, o sea **el widget recibe el padding del sistema y debe
+  cuidarlo él solo**. En Biblioteca no se notaba porque debajo del
+  MiniPlayer va `NavigationBar`, que envuelve su contenido en su propio
+  `SafeArea` (línea 291 de `navigation_bar.dart`) y por eso "despeja".
+- Corrección en dos partes:
+  1. `MiniPlayer` envuelve su contenido en `SafeArea(top: false)` DENTRO
+     del `Material(color: navDark)` para que el hueco del sistema se pinte
+     del mismo color de barra (sin costura con el fondo de la pantalla).
+  2. En `_buildBottomNav` de Biblioteca se envuelve con
+     `MediaQuery.removePadding(removeBottom: true)`: ahí la navegación de
+     abajo ya despeja el inset, y sin esto el MiniPlayer sumaría OTRO
+     hueco del mismo color encima de `NavigationBar`.
+- **Lección:** todo widget usado como `bottomNavigationBar` debe
+  despejar la barra del sistema él mismo (o quedar por encima de otro que
+  lo haga); comprobar el caso "widget único" y el caso "apilado con
+  navegación", porque el arreglo de uno estropea el otro.

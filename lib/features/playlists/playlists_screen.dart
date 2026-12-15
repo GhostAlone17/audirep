@@ -6,8 +6,11 @@ import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/data/scanner/implementation/audio_scanner_service.dart';
 import 'package:audi_rep/data/scanner/interfaces/song_repository.dart';
 import 'package:audi_rep/domain/entities/song.dart';
+import 'package:audi_rep/features/library/song_sort.dart';
+import 'package:audi_rep/features/library/sort_sheet.dart';
 import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
 import 'package:audi_rep/features/playlists/playlist_covers.dart';
+import 'package:audi_rep/features/playlists/playlist_sort.dart';
 import 'package:audi_rep/features/player/audio_player_service.dart';
 import 'package:audi_rep/features/visualizer/visualizer_screen.dart';
 import 'package:flutter/material.dart';
@@ -715,6 +718,11 @@ class _PlaylistDetailScreenState extends ConsumerState<_PlaylistDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Orden propio de esta playlist (persistido por id, como Favoritos) y
+    // la lista ya ordenada: se reproduce y se lista en el mismo orden visible.
+    final order = ref.watch(playlistSortProvider(widget.playlist.id));
+    final visible = sortSongs(_songs, order);
+
     return Scaffold(
       body: SafeArea(
         child: Column(
@@ -768,6 +776,23 @@ class _PlaylistDetailScreenState extends ConsumerState<_PlaylistDetailScreen> {
                       ],
                     ),
                   ),
+                  // Ordenar por: la misma hoja compartida de Biblioteca y
+                  // Favoritos (chips que no se cortan con letra grande).
+                  IconButton(
+                    tooltip: 'Ordenar por',
+                    onPressed: () => showSortSheet(
+                      context,
+                      current: order,
+                      onSelected: (o) => ref
+                          .read(playlistSortProvider(widget.playlist.id).notifier)
+                          .select(o),
+                    ),
+                    icon: Icon(
+                      Icons.sort_rounded,
+                      color: AppTheme.textSecondary,
+                      size: 20,
+                    ),
+                  ),
                   // Editar nombre/descripción sin volver a la lista
                   IconButton(
                     tooltip: 'Editar nombre',
@@ -780,16 +805,16 @@ class _PlaylistDetailScreenState extends ConsumerState<_PlaylistDetailScreen> {
                   ),
                   const SizedBox(width: 4),
                   // Play all
-                  if (_songs.isNotEmpty)
+                  if (visible.isNotEmpty)
                     GestureDetector(
                       onTap: () {
                         ref
                             .read(audioPlayerServiceProvider.notifier)
-                            .playSongFromQueue(_songs, 0);
+                            .playSongFromQueue(visible, 0);
                         Navigator.of(context).push(
                           MaterialPageRoute(
                             builder: (_) =>
-                                VisualizerScreen(song: _songs.first),
+                                VisualizerScreen(song: visible.first),
                           ),
                         );
                       },
@@ -828,7 +853,7 @@ class _PlaylistDetailScreenState extends ConsumerState<_PlaylistDetailScreen> {
                     )
                   : _songs.isEmpty
                       ? _buildEmptyState()
-                      : _buildSongList(),
+                      : _buildSongList(visible),
             ),
           ],
         ),
@@ -878,21 +903,23 @@ class _PlaylistDetailScreenState extends ConsumerState<_PlaylistDetailScreen> {
     );
   }
 
-  Widget _buildSongList() {
+  /// Lista ya ordenada: los índices de reproducción coinciden con lo que
+  /// se ve en pantalla (si no, tocar la tercera fila reproduciría otra).
+  Widget _buildSongList(List<Song> visible) {
     return FastScrollbar(
       builder: (controller) => ListView.builder(
         controller: controller,
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
-      itemCount: _songs.length,
+      itemCount: visible.length,
       itemBuilder: (context, index) {
-        final song = _songs[index];
+        final song = visible[index];
         return _PlaylistSongTile(
           song: song,
           index: index,
           onTap: () {
             ref
                 .read(audioPlayerServiceProvider.notifier)
-                .playSongFromQueue(_songs, index);
+                .playSongFromQueue(visible, index);
             Navigator.of(context).push(
               MaterialPageRoute(
                 builder: (_) => VisualizerScreen(song: song),

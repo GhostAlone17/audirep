@@ -7,6 +7,7 @@ import 'package:audi_rep/features/equalizer/equalizer_screen.dart';
 import 'package:audi_rep/features/favorites/favorites_screen.dart';
 import 'package:audi_rep/features/library/folder_songs_screen.dart';
 import 'package:audi_rep/features/library/library_provider.dart';
+import 'package:audi_rep/features/library/collection_songs_screen.dart';
 import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
 import 'package:audi_rep/features/library/widgets/selection_bar.dart';
 import 'package:audi_rep/features/library/widgets/song_detail_sheet.dart';
@@ -565,7 +566,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const MiniPlayer(),
+        // La navegación de abajo ya despeja la barra del sistema con su
+        // propio SafeArea: aquí se quita el padding para que el MiniPlayer
+        // no sume otro hueco del mismo color encima de la navegación.
+        MediaQuery.removePadding(
+          context: context,
+          removeBottom: true,
+          child: const MiniPlayer(),
+        ),
         // Con selección activa las acciones en lote sustituyen a la
         // navegación: así no se pierde el contexto de lo seleccionado.
         if (selecting)
@@ -891,12 +899,15 @@ class _AlbumsTab extends ConsumerWidget {
 
         return GestureDetector(
           onTap: () {
-            ref
-                .read(audioPlayerServiceProvider.notifier)
-                .playSongFromQueue(albumSongs, 0);
+            // Abrir la colección en vez de reproducir a ciegas: primero se
+            // ve qué contiene el álbum y desde ahí se decide.
             Navigator.of(context).push(
               MaterialPageRoute(
-                builder: (_) => VisualizerScreen(song: firstSong),
+                builder: (_) => CollectionSongsScreen(
+                  title: albumName,
+                  subtitle: 'Álbum',
+                  songs: albumSongs,
+                ),
               ),
             );
           },
@@ -942,9 +953,9 @@ class _AlbumsTab extends ConsumerWidget {
                   ),
                 ),
                 Icon(
-                  Icons.play_circle_fill_rounded,
-                  color: AppTheme.primary,
-                  size: 32,
+                  Icons.chevron_right_rounded,
+                  color: AppTheme.textSecondary,
+                  size: 28,
                 ),
               ],
             ),
@@ -979,12 +990,15 @@ class _ArtistsTab extends ConsumerWidget {
 
         return GestureDetector(
           onTap: () {
-            ref
-                .read(audioPlayerServiceProvider.notifier)
-                .playSongFromQueue(artistSongs, 0);
+            // Igual que un álbum: abrir la lista del artista en lugar de
+            // reproducir su primera canción directamente.
             Navigator.of(context).push(
               MaterialPageRoute(
-                builder: (_) => VisualizerScreen(song: artistSongs.first),
+                builder: (_) => CollectionSongsScreen(
+                  title: artistName,
+                  subtitle: 'Artista',
+                  songs: artistSongs,
+                ),
               ),
             );
           },
@@ -1041,9 +1055,9 @@ class _ArtistsTab extends ConsumerWidget {
                   ),
                 ),
                 Icon(
-                  Icons.play_circle_fill_rounded,
-                  color: AppTheme.primary,
-                  size: 32,
+                  Icons.chevron_right_rounded,
+                  color: AppTheme.textSecondary,
+                  size: 28,
                 ),
               ],
             ),

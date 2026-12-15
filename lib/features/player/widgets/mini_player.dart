@@ -28,70 +28,82 @@ class MiniPlayer extends ConsumerWidget {
     );
     final player = ref.read(audioPlayerServiceProvider.notifier);
 
+    // El `bottomNavigationBar` se ancla al fondo físico de la pantalla y
+    // recibe el padding de la barra de navegación del sistema: sin SafeArea
+    // el contenido queda por debajo de ella (se veía cortado en Carpetas,
+    // ver LECCIONES_ERRORES §9 tanda 10). El padding va dentro del Material
+    // para que se pinte del mismo color de barra y no aparezca una costura.
     return Material(
       color: AppTheme.navDark,
-      child: InkWell(
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => VisualizerScreen(song: song)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const _MiniProgress(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-              child: Row(
-                children: [
-                  AlbumArtWidget(audioId: int.tryParse(song.id) ?? 0, size: 44),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        MarqueeText(
-                          song.title,
-                          style: TextStyle(
-                            color: AppTheme.textPrimary,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        Text(
-                          song.artist,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: AppTheme.textSecondary,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
+      child: SafeArea(
+        top: false,
+        child: InkWell(
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => VisualizerScreen(song: song)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const _MiniProgress(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+                child: Row(
+                  children: [
+                    AlbumArtWidget(
+                      audioId: int.tryParse(song.id) ?? 0,
+                      size: 44,
                     ),
-                  ),
-                  IconButton(
-                    tooltip: isPlaying ? 'Pausar' : 'Reproducir',
-                    iconSize: 32,
-                    color: AppTheme.textPrimary,
-                    icon: Icon(
-                      isPlaying
-                          ? Icons.pause_rounded
-                          : Icons.play_arrow_rounded,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          MarqueeText(
+                            song.title,
+                            style: TextStyle(
+                              color: AppTheme.textPrimary,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            song.artist,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: AppTheme.textSecondary,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    onPressed: player.toggle,
-                  ),
-                  IconButton(
-                    tooltip: 'Siguiente',
-                    iconSize: 28,
-                    color: AppTheme.textPrimary,
-                    disabledColor: AppTheme.textPrimary.withValues(alpha: 0.3),
-                    icon: const Icon(Icons.skip_next_rounded),
-                    onPressed: hasNext ? player.next : null,
-                  ),
-                ],
+                    IconButton(
+                      tooltip: isPlaying ? 'Pausar' : 'Reproducir',
+                      iconSize: 32,
+                      color: AppTheme.textPrimary,
+                      icon: Icon(
+                        isPlaying
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                      ),
+                      onPressed: player.toggle,
+                    ),
+                    IconButton(
+                      tooltip: 'Siguiente',
+                      iconSize: 28,
+                      color: AppTheme.textPrimary,
+                      disabledColor:
+                          AppTheme.textPrimary.withValues(alpha: 0.3),
+                      icon: const Icon(Icons.skip_next_rounded),
+                      onPressed: hasNext ? player.next : null,
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
