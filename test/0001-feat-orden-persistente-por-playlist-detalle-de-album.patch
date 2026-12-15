@@ -1,0 +1,722 @@
+From d08e7eb3b91a4264c9bf5251bedaf7624aaa60a3 Mon Sep 17 00:00:00 2001
+From: GhostAlone17 <150566604+GhostAlone17@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 20:18:49 -0700
+Subject: [PATCH] feat: orden persistente por playlist, detalle de
+ album/artista y MiniPlayer sin cortar
+
+Tanda 10 con tres puntos pedidos, tomando Favoritos como referencia:
+
+1) Detalle de playlist ordenable con memoria propia (como Favoritos)
+   - Nuevo lib/features/playlists/playlist_sort.dart: playlistSortProvider
+     como family por id con clave playlist.sort.<id>, espejo de
+     favoritesSortProvider (carga asincrona con guarda _touched, tolerancia
+     a valores corruptos y guardado en select()).
+   - El detalle anade el boton "Ordenar por" en la cabecera y reutiliza la
+     hoja compartida showSortSheet (mismo widget de Biblioteca y Favoritos:
+     chips que no se cortan con letra grande).
+   - Una sola variable visible = sortSongs(_songs, order) alimenta pintado,
+     playSongFromQueue e indices de las filas; el "Reproducir todo" de la
+     cabecera tambien usa visible. Asi tocar la fila N reproduce la fila N
+     (si no, el orden solo visual reproducia otra cancion).
+
+2) Albumes y Artistas abren la lista en vez de reproducir a ciegas
+   - Nueva lib/features/library/collection_songs_screen.dart con el patron
+     de FolderSongsScreen: cabecera con volver, Reproducir/Aleatorio, lista
+     con caratula y SongDetailSheet en long-press, MiniPlayer abajo.
+   - Los tabs empujan esta pantalla (subtitulo "Album"/"Artista") y el icono
+     de fila paso de play_circle_fill a chevron_right en textSecondary: el
+     icono ahora dice navegacion, que es lo que hace el tap.
+
+3) MiniPlayer cortado en Carpetas (captura 7.33.26 PM)
+   - Causa: el slot bottomNavigationBar se ancla al fondo fisico con
+     removeBottomPadding: false, es decir el widget recibe el padding de la
+     barra del sistema y debe cuidarlo el solo. NavigationBar lo hacia con
+     su propio SafeArea; el MiniPlayer solo, no (y por eso en Biblioteca no
+     se notaba: abajo suya va NavigationBar ya despejada).
+   - MiniPlayer: SafeArea(top: false) DENTRO del Material(navDark) para que
+     el inset se pinte del mismo color de barra, sin costura con el fondo.
+   - Biblioteca: MediaQuery.removePadding(removeBottom: true) alrededor del
+     MiniPlayer, porque la navegacion de abajo ya despeja y sin esto se
+     sumaria otro hueco del mismo color encima.
+
+Docs: LECCIONES_ERRORES nueva 5.13 (Java heap space en JetifyTransform =
+RAM libre insuficiente: parar el daemon con --stop y esperar a que libere,
+no subir el -Xmx) y seccion 10 con 10.1/10.2/10.3. Se elimino ademas el
+volcado java_pid*.hprof de 944 MB que dejo el build fallido.
+
+Verificacion: flutter analyze 0 errores / 0 warnings; flutter test 117/117;
+gradlew compileDebugKotlin BUILD SUCCESSFUL (con JAVA_HOME).
+---
+ docs/LECCIONES_ERRORES.md                     |  81 +++++++++
+ .../library/collection_songs_screen.dart      | 158 ++++++++++++++++++
+ lib/features/library/library_screen.dart      |  44 +++--
+ lib/features/player/widgets/mini_player.dart  | 126 +++++++-------
+ lib/features/playlists/playlist_sort.dart     |  47 ++++++
+ lib/features/playlists/playlists_screen.dart  |  43 ++++-
+ 6 files changed, 419 insertions(+), 80 deletions(-)
+ create mode 100644 lib/features/library/collection_songs_screen.dart
+ create mode 100644 lib/features/playlists/playlist_sort.dart
+
+diff --git a/docs/LECCIONES_ERRORES.md b/docs/LECCIONES_ERRORES.md
+index c27dc83..e4f09ea 100644
+--- a/docs/LECCIONES_ERRORES.md
++++ b/docs/LECCIONES_ERRORES.md
+@@ -410,6 +410,22 @@ referencie deja de ser constante y el analizador la marca como error
+   una variable hay un guion bajo, envolver en `${...}`; y verificar SIEMPRE
+   el resultado con `Get-ChildItem` cuando se generan nombres dinámicos.
+ 
++### 5.13 `Java heap space` en JetifyTransform = RAM libre insuficiente
++
++- `gradlew compileDebugKotlin` falló con `Execution failed for
++  JetifyTransform ... > Java heap space` al transformar los JARs de
++  `io.flutter:*_debug`. No es código: la máquina tenía **0.4 GB libres**
++  de 3.8 GB (el daemon de Gradle + Discord + opencode comían la RAM).
++- Solución: `gradlew.bat --stop`, esperar ~15 s a que el proceso Java
++  libere su Working Set (comprobar con
++  `(Get-Process java | Measure-Object).Count` y
++  `Win32_OperatingSystem.FreePhysicalMemory`) y reintentar con ≥1 GB
++  libre → BUILD SUCCESSFUL.
++- **Lección:** antes de un build que falle con `Java heap space` (o
++  `daemon disappeared`, §5.7), parar el daemon y verificar RAM libre; NO
++  subir el `-Xmx` (el límite de 1536 m existe por los 3.8 GB totales).
++  Matar la RAM libre con `--stop` + espera es el arreglo correcto.
++
+ ---
+ 
+ ## 6. Checklist antes de dar un APK por bueno
+@@ -593,3 +609,68 @@ referencie deja de ser constante y el analizador la marca como error
+ - **Lección:** para aserciones de estado en tests, preferir la propiedad
+   pública del widget bajo prueba antes que reconstruir el estado desde
+   la capa de semántica.
++
++---
++
++## 10. Tanda 10: orden por playlist, detalle de álbum/artista y MiniPlayer cortado
++
++### 10.1 El detalle de playlist no se podía ordenar (y cada playlist debe guardar el suyo)
++
++- El detalle de playlist listaba las canciones en el orden crudo del
++  repositorio, sin botón de orden, mientras Favoritos y Biblioteca ya
++  tenían la hoja compartida `showSortSheet`.
++- Se creó `playlist_sort.dart` con `playlistSortProvider` como
++  **family por id** (`playlist.sort.<id>`), espejo exacto de
++  `favoritesSortProvider`: carga asíncrona con guarda `_touched`,
++  tolerancia a valores corruptos y guardado en `select()`.
++- Ojo con los índices: la lista que se pinta (`visible = sortSongs(...)`)
++  es la que debe entrar a `playSongFromQueue` y a `_buildSongList`; si se
++  ordena solo para pintar y se reproduce `_songs` crudo, tocar la tercera
++  fila reproduciría otra canción. El "Reproducir todo" de la cabecera
++  también usa `visible`.
++- **Lección:** al añadir orden a una lista ya existente, derivar SIEMPRE
++  una única variable `visible` ordenada y usarla en pintado, reproducción
++  e índices; y persistir por clave con sufijo (id) cuando cada instancia
++  (playlist) tiene memoria propia.
++
++### 10.2 Álbumes y Artistas reproducían a ciegas en vez de abrir la lista
++
++- El tap en una fila de Álbumes/Artistas ejecutaba
++  `playSongFromQueue(..., 0)` y abría el visualizador: no había forma de
++  ver qué contiene la colección, y el icono de play era decorativo (el
++  tap hacía lo mismo).
++- Nueva pantalla `CollectionSongsScreen` (mismo patrón que
++  `FolderSongsScreen`: cabecera con volver, "Reproducir"/"Aleatorio",
++  lista con carátula y `SongDetailSheet` en long-press, y
++  `MiniPlayer` abajo). Los tabs empujan esta pantalla y el icono de fila
++  cambió a `chevron_right_rounded` en `textSecondary` (indica navegación,
++  no reproducción).
++- **Lección:** un icono de play en una fila que en realidad navega
++  (o al revés) es una señal de UX contradictoria; el icono debe decir lo
++  que hace el tap. Pantallas de detalle de colección: reutilizar el
++  patrón existente en vez de duplicar la lógica de reproducción.
++
++### 10.3 El MiniPlayer quedaba cortado en pantallas sin navegación inferior
++
++- En Carpetas (y en el nuevo detalle de álbum/artista) el `MiniPlayer`
++  salía solo en `bottomNavigationBar`: solo asomaba la línea roja de
++  progreso y la esquina de la carátula; título y botones quedaban detrás
++  de la barra de navegación del sistema.
++- Causa (Flutter `scaffold.dart`): el slot `bottomNavigationBar` se ancla
++  al fondo físico (`bottom = size.height`) con `removeBottomPadding:
++  false`, o sea **el widget recibe el padding del sistema y debe
++  cuidarlo él solo**. En Biblioteca no se notaba porque debajo del
++  MiniPlayer va `NavigationBar`, que envuelve su contenido en su propio
++  `SafeArea` (línea 291 de `navigation_bar.dart`) y por eso "despeja".
++- Corrección en dos partes:
++  1. `MiniPlayer` envuelve su contenido en `SafeArea(top: false)` DENTRO
++     del `Material(color: navDark)` para que el hueco del sistema se pinte
++     del mismo color de barra (sin costura con el fondo de la pantalla).
++  2. En `_buildBottomNav` de Biblioteca se envuelve con
++     `MediaQuery.removePadding(removeBottom: true)`: ahí la navegación de
++     abajo ya despeja el inset, y sin esto el MiniPlayer sumaría OTRO
++     hueco del mismo color encima de `NavigationBar`.
++- **Lección:** todo widget usado como `bottomNavigationBar` debe
++  despejar la barra del sistema él mismo (o quedar por encima de otro que
++  lo haga); comprobar el caso "widget único" y el caso "apilado con
++  navegación", porque el arreglo de uno estropea el otro.
+diff --git a/lib/features/library/collection_songs_screen.dart b/lib/features/library/collection_songs_screen.dart
+new file mode 100644
+index 0000000..c7a2907
+--- /dev/null
++++ b/lib/features/library/collection_songs_screen.dart
+@@ -0,0 +1,158 @@
++import 'package:audi_rep/core/widgets/fast_scrollbar.dart';
++import 'package:audi_rep/core/theme/app_theme.dart';
++import 'package:audi_rep/domain/entities/song.dart';
++import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
++import 'package:audi_rep/features/library/widgets/song_detail_sheet.dart';
++import 'package:audi_rep/features/player/audio_player_service.dart';
++import 'package:audi_rep/features/player/widgets/mini_player.dart';
++import 'package:flutter/material.dart';
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++
++/// Canciones de una colección (álbum o artista), con "Reproducir todo" y
++/// "Aleatorio".
++///
++/// Antes tocar una fila de Álbumes/Artistas reproducía directo la primera
++/// canción y abría el visualizador: no había forma de ver qué contiene la
++/// colección. Esta pantalla abre la lista (mismo patrón que
++/// [FolderSongsScreen]) y desde ahí se reproduce.
++class CollectionSongsScreen extends ConsumerWidget {
++  final String title;
++  final String subtitle;
++  final List<Song> songs;
++
++  const CollectionSongsScreen({
++    super.key,
++    required this.title,
++    required this.subtitle,
++    required this.songs,
++  });
++
++  String _formatDuration(int ms) {
++    final d = Duration(milliseconds: ms);
++    final seconds = (d.inSeconds % 60).toString().padLeft(2, '0');
++    return '${d.inMinutes}:$seconds';
++  }
++
++  @override
++  Widget build(BuildContext context, WidgetRef ref) {
++    final player = ref.read(audioPlayerServiceProvider.notifier);
++
++    Future<void> playAll({required bool shuffle}) async {
++      await player.setShuffle(shuffle);
++      await player.playSongFromQueue(songs, 0);
++    }
++
++    return Scaffold(
++      bottomNavigationBar: const MiniPlayer(),
++      body: SafeArea(
++        child: Column(
++          children: [
++            Padding(
++              padding: EdgeInsets.fromLTRB(12, 12, 20, 0),
++              child: Row(
++                children: [
++                  IconButton(
++                    tooltip: 'Volver',
++                    icon: const Icon(Icons.arrow_back_rounded),
++                    color: AppTheme.textPrimary,
++                    onPressed: () => Navigator.of(context).pop(),
++                  ),
++                  Expanded(
++                    child: Column(
++                      crossAxisAlignment: CrossAxisAlignment.start,
++                      children: [
++                        Text(
++                          title,
++                          maxLines: 1,
++                          overflow: TextOverflow.ellipsis,
++                          style: TextStyle(
++                            color: AppTheme.textPrimary,
++                            fontSize: 22,
++                            fontWeight: FontWeight.w800,
++                          ),
++                        ),
++                        Text(
++                          '$subtitle · ${songs.length} canciones',
++                          maxLines: 1,
++                          overflow: TextOverflow.ellipsis,
++                          style: TextStyle(
++                            color: AppTheme.textSecondary,
++                            fontSize: 12,
++                          ),
++                        ),
++                      ],
++                    ),
++                  ),
++                ],
++              ),
++            ),
++            Padding(
++              padding: EdgeInsets.fromLTRB(20, 12, 20, 8),
++              child: Row(
++                children: [
++                  Expanded(
++                    child: FilledButton.icon(
++                      onPressed: () => playAll(shuffle: false),
++                      icon: const Icon(Icons.play_arrow_rounded),
++                      label: const Text('Reproducir'),
++                    ),
++                  ),
++                  const SizedBox(width: 12),
++                  Expanded(
++                    child: OutlinedButton.icon(
++                      onPressed: () => playAll(shuffle: true),
++                      icon: const Icon(Icons.shuffle_rounded),
++                      label: const Text('Aleatorio'),
++                    ),
++                  ),
++                ],
++              ),
++            ),
++            Expanded(
++              child: FastScrollbar(
++                builder: (controller) => ListView.builder(
++                  controller: controller,
++                  padding: EdgeInsets.fromLTRB(8, 0, 8, 16),
++                  itemCount: songs.length,
++                  itemBuilder: (context, index) {
++                    final Song song = songs[index];
++                    return ListTile(
++                      leading: AlbumArtWidget(
++                        audioId: int.tryParse(song.id) ?? 0,
++                        size: 48,
++                      ),
++                      title: Text(
++                        song.title,
++                        maxLines: 1,
++                        overflow: TextOverflow.ellipsis,
++                        style: TextStyle(
++                          color: AppTheme.textPrimary,
++                          fontWeight: FontWeight.w600,
++                        ),
++                      ),
++                      subtitle: Text(
++                        song.artist,
++                        maxLines: 1,
++                        overflow: TextOverflow.ellipsis,
++                        style: TextStyle(color: AppTheme.textSecondary),
++                      ),
++                      trailing: Text(
++                        _formatDuration(song.durationMs),
++                        style: TextStyle(
++                          color: AppTheme.textSecondary,
++                          fontSize: 12,
++                        ),
++                      ),
++                      onTap: () => player.playSongFromQueue(songs, index),
++                      onLongPress: () => SongDetailSheet.show(context, song),
++                    );
++                  },
++                ),
++              ),
++            ),
++          ],
++        ),
++      ),
++    );
++  }
++}
+diff --git a/lib/features/library/library_screen.dart b/lib/features/library/library_screen.dart
+index 62b5fa0..a47fdde 100644
+--- a/lib/features/library/library_screen.dart
++++ b/lib/features/library/library_screen.dart
+@@ -7,6 +7,7 @@ import 'package:audi_rep/features/equalizer/equalizer_screen.dart';
+ import 'package:audi_rep/features/favorites/favorites_screen.dart';
+ import 'package:audi_rep/features/library/folder_songs_screen.dart';
+ import 'package:audi_rep/features/library/library_provider.dart';
++import 'package:audi_rep/features/library/collection_songs_screen.dart';
+ import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
+ import 'package:audi_rep/features/library/widgets/selection_bar.dart';
+ import 'package:audi_rep/features/library/widgets/song_detail_sheet.dart';
+@@ -565,7 +566,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
+     return Column(
+       mainAxisSize: MainAxisSize.min,
+       children: [
+-        const MiniPlayer(),
++        // La navegación de abajo ya despeja la barra del sistema con su
++        // propio SafeArea: aquí se quita el padding para que el MiniPlayer
++        // no sume otro hueco del mismo color encima de la navegación.
++        MediaQuery.removePadding(
++          context: context,
++          removeBottom: true,
++          child: const MiniPlayer(),
++        ),
+         // Con selección activa las acciones en lote sustituyen a la
+         // navegación: así no se pierde el contexto de lo seleccionado.
+         if (selecting)
+@@ -891,12 +899,15 @@ class _AlbumsTab extends ConsumerWidget {
+ 
+         return GestureDetector(
+           onTap: () {
+-            ref
+-                .read(audioPlayerServiceProvider.notifier)
+-                .playSongFromQueue(albumSongs, 0);
++            // Abrir la colección en vez de reproducir a ciegas: primero se
++            // ve qué contiene el álbum y desde ahí se decide.
+             Navigator.of(context).push(
+               MaterialPageRoute(
+-                builder: (_) => VisualizerScreen(song: firstSong),
++                builder: (_) => CollectionSongsScreen(
++                  title: albumName,
++                  subtitle: 'Álbum',
++                  songs: albumSongs,
++                ),
+               ),
+             );
+           },
+@@ -942,9 +953,9 @@ class _AlbumsTab extends ConsumerWidget {
+                   ),
+                 ),
+                 Icon(
+-                  Icons.play_circle_fill_rounded,
+-                  color: AppTheme.primary,
+-                  size: 32,
++                  Icons.chevron_right_rounded,
++                  color: AppTheme.textSecondary,
++                  size: 28,
+                 ),
+               ],
+             ),
+@@ -979,12 +990,15 @@ class _ArtistsTab extends ConsumerWidget {
+ 
+         return GestureDetector(
+           onTap: () {
+-            ref
+-                .read(audioPlayerServiceProvider.notifier)
+-                .playSongFromQueue(artistSongs, 0);
++            // Igual que un álbum: abrir la lista del artista en lugar de
++            // reproducir su primera canción directamente.
+             Navigator.of(context).push(
+               MaterialPageRoute(
+-                builder: (_) => VisualizerScreen(song: artistSongs.first),
++                builder: (_) => CollectionSongsScreen(
++                  title: artistName,
++                  subtitle: 'Artista',
++                  songs: artistSongs,
++                ),
+               ),
+             );
+           },
+@@ -1041,9 +1055,9 @@ class _ArtistsTab extends ConsumerWidget {
+                   ),
+                 ),
+                 Icon(
+-                  Icons.play_circle_fill_rounded,
+-                  color: AppTheme.primary,
+-                  size: 32,
++                  Icons.chevron_right_rounded,
++                  color: AppTheme.textSecondary,
++                  size: 28,
+                 ),
+               ],
+             ),
+diff --git a/lib/features/player/widgets/mini_player.dart b/lib/features/player/widgets/mini_player.dart
+index bdc13a6..d5aaac8 100644
+--- a/lib/features/player/widgets/mini_player.dart
++++ b/lib/features/player/widgets/mini_player.dart
+@@ -28,70 +28,82 @@ class MiniPlayer extends ConsumerWidget {
+     );
+     final player = ref.read(audioPlayerServiceProvider.notifier);
+ 
++    // El `bottomNavigationBar` se ancla al fondo físico de la pantalla y
++    // recibe el padding de la barra de navegación del sistema: sin SafeArea
++    // el contenido queda por debajo de ella (se veía cortado en Carpetas,
++    // ver LECCIONES_ERRORES §9 tanda 10). El padding va dentro del Material
++    // para que se pinte del mismo color de barra y no aparezca una costura.
+     return Material(
+       color: AppTheme.navDark,
+-      child: InkWell(
+-        onTap: () => Navigator.of(context).push(
+-          MaterialPageRoute(builder: (_) => VisualizerScreen(song: song)),
+-        ),
+-        child: Column(
+-          mainAxisSize: MainAxisSize.min,
+-          children: [
+-            const _MiniProgress(),
+-            Padding(
+-              padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+-              child: Row(
+-                children: [
+-                  AlbumArtWidget(audioId: int.tryParse(song.id) ?? 0, size: 44),
+-                  const SizedBox(width: 12),
+-                  Expanded(
+-                    child: Column(
+-                      mainAxisSize: MainAxisSize.min,
+-                      crossAxisAlignment: CrossAxisAlignment.start,
+-                      children: [
+-                        MarqueeText(
+-                          song.title,
+-                          style: TextStyle(
+-                            color: AppTheme.textPrimary,
+-                            fontSize: 14,
+-                            fontWeight: FontWeight.w600,
++      child: SafeArea(
++        top: false,
++        child: InkWell(
++          onTap: () => Navigator.of(context).push(
++            MaterialPageRoute(builder: (_) => VisualizerScreen(song: song)),
++          ),
++          child: Column(
++            mainAxisSize: MainAxisSize.min,
++            children: [
++              const _MiniProgress(),
++              Padding(
++                padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
++                child: Row(
++                  children: [
++                    AlbumArtWidget(
++                      audioId: int.tryParse(song.id) ?? 0,
++                      size: 44,
++                    ),
++                    const SizedBox(width: 12),
++                    Expanded(
++                      child: Column(
++                        mainAxisSize: MainAxisSize.min,
++                        crossAxisAlignment: CrossAxisAlignment.start,
++                        children: [
++                          MarqueeText(
++                            song.title,
++                            style: TextStyle(
++                              color: AppTheme.textPrimary,
++                              fontSize: 14,
++                              fontWeight: FontWeight.w600,
++                            ),
+                           ),
+-                        ),
+-                        Text(
+-                          song.artist,
+-                          maxLines: 1,
+-                          overflow: TextOverflow.ellipsis,
+-                          style: TextStyle(
+-                            color: AppTheme.textSecondary,
+-                            fontSize: 12,
++                          Text(
++                            song.artist,
++                            maxLines: 1,
++                            overflow: TextOverflow.ellipsis,
++                            style: TextStyle(
++                              color: AppTheme.textSecondary,
++                              fontSize: 12,
++                            ),
+                           ),
+-                        ),
+-                      ],
++                        ],
++                      ),
++                    ),
++                    IconButton(
++                      tooltip: isPlaying ? 'Pausar' : 'Reproducir',
++                      iconSize: 32,
++                      color: AppTheme.textPrimary,
++                      icon: Icon(
++                        isPlaying
++                            ? Icons.pause_rounded
++                            : Icons.play_arrow_rounded,
++                      ),
++                      onPressed: player.toggle,
+                     ),
+-                  ),
+-                  IconButton(
+-                    tooltip: isPlaying ? 'Pausar' : 'Reproducir',
+-                    iconSize: 32,
+-                    color: AppTheme.textPrimary,
+-                    icon: Icon(
+-                      isPlaying
+-                          ? Icons.pause_rounded
+-                          : Icons.play_arrow_rounded,
++                    IconButton(
++                      tooltip: 'Siguiente',
++                      iconSize: 28,
++                      color: AppTheme.textPrimary,
++                      disabledColor:
++                          AppTheme.textPrimary.withValues(alpha: 0.3),
++                      icon: const Icon(Icons.skip_next_rounded),
++                      onPressed: hasNext ? player.next : null,
+                     ),
+-                    onPressed: player.toggle,
+-                  ),
+-                  IconButton(
+-                    tooltip: 'Siguiente',
+-                    iconSize: 28,
+-                    color: AppTheme.textPrimary,
+-                    disabledColor: AppTheme.textPrimary.withValues(alpha: 0.3),
+-                    icon: const Icon(Icons.skip_next_rounded),
+-                    onPressed: hasNext ? player.next : null,
+-                  ),
+-                ],
++                  ],
++                ),
+               ),
+-            ),
+-          ],
++            ],
++          ),
+         ),
+       ),
+     );
+diff --git a/lib/features/playlists/playlist_sort.dart b/lib/features/playlists/playlist_sort.dart
+new file mode 100644
+index 0000000..9da0b51
+--- /dev/null
++++ b/lib/features/playlists/playlist_sort.dart
+@@ -0,0 +1,47 @@
++import 'dart:async';
++
++import 'package:audi_rep/core/preferences/app_preferences.dart';
++import 'package:audi_rep/features/library/song_sort.dart';
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++
++/// Orden elegido en el detalle de cada playlist (campo + dirección), guardado
++/// en preferencias con una clave por playlist (`playlist.sort.<id>`).
++///
++/// Favoritos ya guardaba su orden en `favorites.sort` (tanda 9); aquí se
++/// replica el mismo patrón pero por playlist, para que el orden de "Opening"
++/// no se mezcle con el de otra lista: cada una recuerda el suyo propio.
++class PlaylistSortNotifier extends StateNotifier<SortOrder> {
++  PlaylistSortNotifier(this._prefs, this._playlistId)
++      : super(SortOrder.titleAsc) {
++    unawaited(_load());
++  }
++
++  final AppPreferences _prefs;
++  final int _playlistId;
++
++  static String prefKey(int playlistId) => 'playlist.sort.$playlistId';
++
++  /// true = el usuario ya eligió un orden mientras se leía el guardado.
++  bool _touched = false;
++
++  Future<void> _load() async {
++    final raw = await _prefs.getString(prefKey(_playlistId));
++    if (raw == null || !mounted) return;
++    final parsed = SortOrder.values.asNameMap()[raw];
++    if (parsed == null || _touched) return; // dato corrupto o ya elegido
++    state = parsed;
++  }
++
++  Future<void> select(SortOrder order) async {
++    _touched = true;
++    state = order;
++    await _prefs.setString(prefKey(_playlistId), order.name);
++  }
++}
++
++/// Orden por playlist. No se dispone al salir para que, al volver al detalle,
++/// la elección siga igual durante la sesión (igual que Favoritos).
++final playlistSortProvider = StateNotifierProvider.family<
++    PlaylistSortNotifier, SortOrder, int>((ref, playlistId) {
++  return PlaylistSortNotifier(ref.read(appPreferencesProvider), playlistId);
++});
+diff --git a/lib/features/playlists/playlists_screen.dart b/lib/features/playlists/playlists_screen.dart
+index ea1d5f2..83d861d 100644
+--- a/lib/features/playlists/playlists_screen.dart
++++ b/lib/features/playlists/playlists_screen.dart
+@@ -6,8 +6,11 @@ import 'package:audi_rep/core/theme/app_theme.dart';
+ import 'package:audi_rep/data/scanner/implementation/audio_scanner_service.dart';
+ import 'package:audi_rep/data/scanner/interfaces/song_repository.dart';
+ import 'package:audi_rep/domain/entities/song.dart';
++import 'package:audi_rep/features/library/song_sort.dart';
++import 'package:audi_rep/features/library/sort_sheet.dart';
+ import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
+ import 'package:audi_rep/features/playlists/playlist_covers.dart';
++import 'package:audi_rep/features/playlists/playlist_sort.dart';
+ import 'package:audi_rep/features/player/audio_player_service.dart';
+ import 'package:audi_rep/features/visualizer/visualizer_screen.dart';
+ import 'package:flutter/material.dart';
+@@ -715,6 +718,11 @@ class _PlaylistDetailScreenState extends ConsumerState<_PlaylistDetailScreen> {
+ 
+   @override
+   Widget build(BuildContext context) {
++    // Orden propio de esta playlist (persistido por id, como Favoritos) y
++    // la lista ya ordenada: se reproduce y se lista en el mismo orden visible.
++    final order = ref.watch(playlistSortProvider(widget.playlist.id));
++    final visible = sortSongs(_songs, order);
++
+     return Scaffold(
+       body: SafeArea(
+         child: Column(
+@@ -768,6 +776,23 @@ class _PlaylistDetailScreenState extends ConsumerState<_PlaylistDetailScreen> {
+                       ],
+                     ),
+                   ),
++                  // Ordenar por: la misma hoja compartida de Biblioteca y
++                  // Favoritos (chips que no se cortan con letra grande).
++                  IconButton(
++                    tooltip: 'Ordenar por',
++                    onPressed: () => showSortSheet(
++                      context,
++                      current: order,
++                      onSelected: (o) => ref
++                          .read(playlistSortProvider(widget.playlist.id).notifier)
++                          .select(o),
++                    ),
++                    icon: Icon(
++                      Icons.sort_rounded,
++                      color: AppTheme.textSecondary,
++                      size: 20,
++                    ),
++                  ),
+                   // Editar nombre/descripción sin volver a la lista
+                   IconButton(
+                     tooltip: 'Editar nombre',
+@@ -780,16 +805,16 @@ class _PlaylistDetailScreenState extends ConsumerState<_PlaylistDetailScreen> {
+                   ),
+                   const SizedBox(width: 4),
+                   // Play all
+-                  if (_songs.isNotEmpty)
++                  if (visible.isNotEmpty)
+                     GestureDetector(
+                       onTap: () {
+                         ref
+                             .read(audioPlayerServiceProvider.notifier)
+-                            .playSongFromQueue(_songs, 0);
++                            .playSongFromQueue(visible, 0);
+                         Navigator.of(context).push(
+                           MaterialPageRoute(
+                             builder: (_) =>
+-                                VisualizerScreen(song: _songs.first),
++                                VisualizerScreen(song: visible.first),
+                           ),
+                         );
+                       },
+@@ -828,7 +853,7 @@ class _PlaylistDetailScreenState extends ConsumerState<_PlaylistDetailScreen> {
+                     )
+                   : _songs.isEmpty
+                       ? _buildEmptyState()
+-                      : _buildSongList(),
++                      : _buildSongList(visible),
+             ),
+           ],
+         ),
+@@ -878,21 +903,23 @@ class _PlaylistDetailScreenState extends ConsumerState<_PlaylistDetailScreen> {
+     );
+   }
+ 
+-  Widget _buildSongList() {
++  /// Lista ya ordenada: los índices de reproducción coinciden con lo que
++  /// se ve en pantalla (si no, tocar la tercera fila reproduciría otra).
++  Widget _buildSongList(List<Song> visible) {
+     return FastScrollbar(
+       builder: (controller) => ListView.builder(
+         controller: controller,
+       padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
+-      itemCount: _songs.length,
++      itemCount: visible.length,
+       itemBuilder: (context, index) {
+-        final song = _songs[index];
++        final song = visible[index];
+         return _PlaylistSongTile(
+           song: song,
+           index: index,
+           onTap: () {
+             ref
+                 .read(audioPlayerServiceProvider.notifier)
+-                .playSongFromQueue(_songs, index);
++                .playSongFromQueue(visible, index);
+             Navigator.of(context).push(
+               MaterialPageRoute(
+                 builder: (_) => VisualizerScreen(song: song),
+-- 
+2.46.2.windows.1
+
