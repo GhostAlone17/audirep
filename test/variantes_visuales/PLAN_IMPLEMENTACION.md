@@ -1,0 +1,251 @@
+# Plan de implementación — Ajustes A · Ecualizador A · Ondas (11 estilos)
+
+Plan para pasar los bocetos elegidos a código Flutter. **No se toca `lib/` hasta que se dé el visto bueno.**
+
+> **Estado (2026-12-19): IMPLEMENTADO.** Las 5 fases están ejecutadas:
+> Fase 1 (11 estilos + registro + tests), Fase 2 (selector agrupado), Fase 3
+> (Ajustes Variante A), Fase 4 (Ecualizador Variante A con fader propio) y
+> Fase 5–6 (verificación + `test/screens_redesign_test.dart`).
+> Validación: `flutter analyze` 0 errores / 0 warnings; `flutter test` en verde.
+>
+> **Actualización (2026-12-20):** «VU clásico» y «Tablero clásico» conviven como
+> **dos variantes**: el VU original con 2 agujas (L/R) y una petición posterior
+> con **clúster de tablero de 4 medidores** (L/R + graves/agudos, escala de
+> 240° con zona roja) — propuesta HTML en `ondas/vu_auto.html`. Total: 18 estilos.
+
+Elegido por el usuario:
+- **Ajustes**: Variante A «Secciones por contexto» con las ediciones de descompactación.
+- **Ecualizador**: Variante A «Estudio».
+- **Ondas**: las 5 de descanso + las 6 clásicas nuevas (17 estilos en total) + selector agrupado.
+
+---
+
+## 0. Estado de partida (lo que hay hoy)
+
+| Pieza | Archivo | Estado |
+|---|---|---|
+| Ajustes | `lib/features/settings/settings_screen.dart` (651 l.) | 4 secciones; `_WaveSettings` junta ondas + orientación; `_SleepTimerTile` al final de Reproducción; `_PalettePicker` rejilla 3×4 |
+| Ecualizador | `lib/features/equalizer/equalizer_screen.dart` (272 l.) | Curva de 90 px + `_Band` con `Slider` rotado (`RotatedBox`), preajustes en `Wrap`, `Restablecer` a ancho completo |
+| Estilos | `lib/features/visualizer/styles/*.dart` (6) | `VisualizerStyle.paint(canvas, size, data)` con 32 valores 0..1; plantillas: `bars_style.dart`, `tunnel_style.dart` (con `Stopwatch` propio) |
+| Registro | `lib/features/visualizer/visualizer_settings.dart` | `visualizerStyleNames` (lista) + `visualizerStyleIcons` (mapa) |
+| Mapa de estilos | `lib/features/visualizer/visualizer_screen.dart` L52-62 | `late final Map<String, VisualizerStyle> _styles` (se crea una vez, lección §3.2) |
+| Selector | `lib/features/visualizer/wave_style_picker.dart` (107 l.) | Rejilla `Wrap` de tiles de 92 px + `showWaveStyleSheet` |
+| Tests | `test/visualizer_settings_test.dart`, `test/visualizer_styles_test.dart` | Listas fijas de 6 estilos: **hay que ampliarlas** |
+| Estado | Riverpod 2 `StateNotifierProvider`; persistencia JSON `AppPreferences`; sin go_router | claves `visualizer.style`, `visualizer.orientation`, sin cambios |
+
+---
+
+## 1. Fase 0 — Preparación
+
+1. Rama nueva (`ui-redesign` o directo en la rama actual, según prefieras).
+2. Baseline: `flutter analyze` + `flutter test` en verde antes de empezar (para que cualquier regresión sea mía, no previa).
+3. Regla transversal: **mismas opciones que hoy** — no se añade ni se quita ningún ajuste; solo se reorganiza y se añaden estilos de onda.
+
+---
+
+## 2. Fase 1 — 11 estilos nuevos (`lib/features/visualizer/styles/`)
+
+### Reglas comunes (patrón de los estilos existentes)
+
+- `class XStyle extends VisualizerStyle` con `String get name => 'Nombre exacto'` (el mismo que en `visualizerStyleNames`).
+- Primera línea de `paint`: `if (data.isEmpty || size.isEmpty) return;` (test de datos vacíos).
+- Datos ya normalizados 0..1 → `data[i].clamp(0.0, 1.0)`.
+- **Reloj propio** (`final Stopwatch _clock = Stopwatch()..start();`) en los estilos con animación temporal; el Ticker de `LiveVisualizer` se detiene en pausa/reposo, así que al pausar el repaint cesa y la animación queda quieta (comportamiento deseado, igual que Tunnel/Liquid hoy).
+- **Prohibido `ImageFilter.blur`** (lección §3.2); los brillos son un segundo trazo/círculo con alpha bajo.
+- Colores de `AppTheme` (`primary`, `primaryLight`, `accent`) con `withValues(alpha:)`.
+- Tamaños relativos (fracciones de `size`, `size.shortestSide`, `size.center`) para que sirvan en la zona de ondas del reproductor (40–160 px de alto), en horizontal y en pantalla completa.
+- Los estilos se añaden **una sola vez** al mapa `_styles` (ya es `late final`).
+
+### Tabla de estilos
+
+| # | Archivo nuevo | Nombre | Icono (`visualizerStyleIcons`) | Qué pinta | Animación |
+|---|---|---|---|---|---|
+| 1 | `aurora_style.dart` | Aurora | `Icons.blur_on_rounded` | 5–7 cintas verticales ondulantes (senos desfasados) + estrellas tenues | `Stopwatch`: fase de ondulación; alpha de cintas sube con los graves |
+| 2 | `tide_style.dart` | Marea | `Icons.waves_rounded` | 3 capas de olas rellenas (paths de seno) superpuestas con alphas distintos | `Stopwatch`: cada capa a su ritmo; amplitud = energía media |
+| 3 | `fireflies_style.dart` | Luciérnagas | `Icons.scatter_plot_rounded` | ~18 puntos con posiciones fijas (semilla por índice) | `Stopwatch`: parpadeo por punto (fase individual); al pausar, quietos |
+| 4 | `orb_style.dart` | Orbe | `Icons.brightness_1_rounded` | Esfera central (RadialGradient) + 2 anillos lentos | `Stopwatch`: respiración con graves + anillos que se desvanecen |
+| 5 | `silk_style.dart` | Seda | `Icons.timeline_rounded` | Cinta continua (espectro con media móvil) en 2 trazos (uno ancho alpha .25, uno fino alpha .9) + destellos que recorren el trazo | `Stopwatch`: fase de los destellos |
+| 6 | `blocks_style.dart` | Bloques retro | `Icons.dashboard_rounded` | Barras **cuantizadas** a 5 escalones (`(v*5).round()/5`) dibujadas como bloques cuadrados apilados con hueco | Sin reloj: el salto lo da la cuantización sobre el FFT a 20 Hz |
+| 7 | `waveform_style.dart` | Onda clásica | `Icons.space_bar_rounded` | Barras simétricas redondeadas alrededor de la línea central (tipo SoundCloud) | Sin reloj: puro dato |
+| 8 | `burst_style.dart` | Ráfagas | `Icons.flare_rounded` | 6 racimos × 4 barritas (se promedian los 32 bins en 6 grupos) con huecos, simétricas desde el centro | Sin reloj: puro dato |
+| 9 | `peak_style.dart` | Picos | `Icons.trending_up_rounded` | Barras desde abajo + **capuchón** que marca el máximo y cae lento | `Stopwatch`: `peak = max(v, peak - dt·0.35)` (medidor de pico) |
+| 10 | `mountain_style.dart` | Montaña | `Icons.terrain_rounded` | Silueta **rellena** (espectro suavizado → cubic, relleno con gradiente primary→transparente) + contorno `primaryLight` | `Stopwatch`: suavizado temporal exponencial (dt). En Flutter el «morf» lo aporta el propio espectro (el `d:path()` del mockup CSS no aplica) |
+| 11 | `vu_style.dart` | VU clásico | `Icons.speed_rounded` | 2 medidores con arco, marcas y aguja (ángulo −52°..+47°) | `Stopwatch`: inercia de aguja; L y R = dos filtros de inercia distintos sobre la misma energía (el FFT no trae L/R) |
+
+Iconos: todos son `Icons.*_rounded` estándar de Material; si alguno no existiera, `flutter analyze` lo señala al compilar el mapa (se sustituye en el acto).
+
+### Registro (3 puntos obligatorios)
+
+1. **`visualizer_settings.dart`**: ampliar `visualizerStyleNames` a **17** en este orden → 6 actuales + 6 clásicas + 5 descanso (los de descanso al final, para que el grupo «Para descanso» sean los últimos 5). Añadir los 11 en `visualizerStyleIcons`.
+   - Persistencia **sin cambios**: la clave `visualizer.style` guarda el nombre; `_load` valida con `contains(saved)`, así que los nombres nuevos son seguros y no hay migración.
+2. **`visualizer_screen.dart` L52-62**: añadir las 11 clases al mapa `_styles` (se siguen creando una vez).
+3. **Tests con listas fijas**:
+   - `test/visualizer_settings_test.dart`: añadir los 11 imports y los 11 nombres a la lista del primer test.
+   - `test/visualizer_styles_test.dart`: añadir los `expect(XStyle().name, '...')`, añadir los 11 al bucle de «pinta sin errores» y al de «datos vacíos».
+   - Tests específicos nuevos (3): cuantización de Bloques retro (altura siempre múltiplo de 1/5), caída de capuchones de Picos (nunca sube solo), ángulos de VU dentro del rango.
+
+---
+
+## 3. Fase 2 — Selector agrupado (`wave_style_picker.dart`)
+
+- Nuevo const en `visualizer_settings.dart`:
+  ```dart
+  const Map<String, List<String>> visualizerStyleGroups = {
+    'Clásicos': [ /* los 12 primeros */ ],
+    'Para descanso': [ /* los 5 de descanso */ ],
+  };
+  ```
+- `WaveStylePicker` pasa de un `Wrap` plano a una `Column` de grupos: por cada grupo, cabecera (texto 13 px `w600` `textSecondary` + divisor) y su `Wrap` de tiles (mismo tile de 92 px de hoy, con `textAlign: TextAlign.center` — corrección pedida para «Túnel de pulsos»).
+- Tiles del grupo «Para descanso»: badge de luna en la esquina (como el `.mb` del mockup) con `Stack` + `Icons.nightlight_round` pequeño.
+- `showWaveStyleSheet`: con 17 tiles la hoja crece → añadir `ConstrainedBox(maxHeight: MediaQuery.height * 0.85)` + `SingleChildScrollView` (mismo patrón que la hoja del temporizador de sueño). **Importante para fullscreen**: la hoja no debe tapar la pantalla entera.
+- El mismo componente se usa desde los 3 puntos de entrada (barra de opciones «Ondas», cabecera de fullscreen y Ajustes), sin duplicar código.
+
+---
+
+## 4. Fase 3 — Ajustes, Variante A (`settings_screen.dart`)
+
+Reorganización; **ninguna opción nueva ni perdida** (mismos providers: `themeModeProvider`, `paletteProvider`, `orientationLockProvider`, `sleepTimerProvider`).
+
+### Estructura final (orden del mockup)
+
+```
+Header (back + "Ajustes")
+├─ Apariencia
+│   └─ Tarjeta 1
+│       ├─ "Modo" + subtítulo → segmentado ANCHO COMPLETO (3 tercios iguales,
+│       │   icono 16 + etiqueta centrada: Claro / Oscuro / Sistema)
+│       ├─ Divisor
+│       └─ Fila "Color" + valor "Azul" a la derecha
+│           → franja horizontal deslizable (12 círculos de 40 px, check en el
+│             elegido) + subtítulo "12 paletas · desliza para ver todas"
+├─ Reproducción
+│   └─ Tarjeta 2 → solo PlaybackSettingsSection (4 interruptores + duración
+│       de crossfade) — sin el temporizador
+├─ Visualizador
+│   ├─ Tarjeta 3: "Estilo de ondas" + subtítulo → WaveStylePicker (3 columnas)
+│   └─ Tarjeta 4: "Pantalla completa" + subtítulo "Se aplica al entrar en
+│       pantalla completa" → segmentado 3 tercios (Automático / Vertical / Horizontal)
+├─ Temporizador de sueño
+│   └─ Tarjeta 5
+│       ├─ Tile estado: icono timer (accent) + título/subtítulo dinámico
+│       │   (activo: "Temporizador activo" / "La música se detendrá en 30 min"
+│       │    + chip "30 min"; apagado: "Temporizador de sueño" / "Apagado")
+│       └─ Tile "Cambiar duración" + subtítulo "5, 10, 15, 20, 30, 45, 60 o
+│           90 min" + chevron → showSleepTimerSheet (ya existente)
+└─ Acerca de (sin cambios)
+```
+
+### Widgets nuevos / modificados (privados, en el mismo archivo)
+
+| Widget | Detalle |
+|---|---|
+| `_WideSegment<T>` | Segmentado de ancho completo: `Container` con borde exterior 1.5 `cardDarkHover`, radio 14, `clipBehavior: antiAlias`, `Row` de `Expanded`; celda seleccionada con `AppTheme.primary` y texto blanco (mismo lenguaje que `ChoiceButton`, pero agrupado como en el mockup). Se reutiliza para Modo y para Pantalla completa |
+| `_CardHeader(title, subtitle)` | Título 15 `w600` + subtítulo 13 `textSecondary` con padding 16 (los dos títulos alineados en el mismo eje, como se corrigió en el mockup) |
+| `_PaletteStrip` | Reemplaza al rejilla actual: fila de título/valor + `SizedBox(height: ~60)` con `SingleChildScrollView(horizontal)` de círculos 40 px (gradiente primary→accent, borde blanco 3 px si está elegido, check). Baja la sección Apariencia ~230 px |
+| `_SleepTimerStatusTile` + tile de duración | Ver estructura arriba; reemplazan a `_SleepTimerTile` |
+| `_WaveSettings` | Se elimina (se parte en las tarjetas 3 y 4) |
+
+### Detalles de fidelidad
+
+- Tiles de «Estilo de ondas» en **rejilla de 3 columnas simétricas** (el mockup usa `GridView.count(crossAxisCount: 3, shrinkWrap, physics: NeverScrollableScrollPhysics)` con `crossAxisSpacing/mainAxisSpacing = 12` — reparte el ancho exacto y queda simétrico siempre).
+- Padding interior de tarjetas 16 px (ya lo es); divisores `indent: 16` entre bloques y `indent: 56` tras tiles con icono 40 px (ya lo es).
+- Textos centrados en los tiles del selector (corrección pedida).
+
+---
+
+## 5. Fase 4 — Ecualizador, Variante A «Estudio» (`equalizer_screen.dart`)
+
+`equalizer_provider.dart` **no se toca** (estado, `eqPresets`, `eqFrequencies`, debounce, puente nativo: intactos).
+
+### Estructura final
+
+```
+AppBar (título + switch de encendido — se mantiene, igual que el mockup)
+├─ Tarjeta grande (padding 16/14)
+│   ├─ Curva (CustomPaint ~110 px) con:
+│   │   • 3 líneas guía: +12 (alpha .07), 0 dB (punteada, alpha .14), −12
+│   │   • relleno bajo la curva con LinearGradient accent .35 → 0
+│   │   • curva stroke 3 px accent (gris si está apagado, como hoy)
+│   │   • punto por banda (r 4.5, relleno accent, borde cardDark 2 px)
+│   │   • labels "+12 / 0 dB / −12" a la izquierda (Stack + Positioned o TextPainter)
+│   ├─ Divisor
+│   ├─ 5 faders verticales (uno por banda):
+│   │   • valor dB ENCIMA (accent si ≠ 0, textSecondary si 0 — «valores no
+│   │     nulos resaltados»), Hz debajo ("60 Hz", "3.6 kHz", "14 kHz")
+│   │   • trazo fino con marca central de 0 dB y thumb pequeño (sin RotatedBox:
+│   │     fader propio con GestureDetector vertical, pasos de 1 dB)
+│   ├─ Divisor
+│   └─ "PREAJUSTES" (13 px secondary) + fila deslizable horizontal de chips
+│       (ChoiceButton actual, dentro de SingleChildScrollView horizontal en vez
+│       de Wrap; 15 chips, se deslizan)
+├─ Tarjeta 2: Refuerzo de graves + Sonido envolvente (el _Strength actual;
+│   porcentaje resaltado en accent cuando ≠ 0)
+├─ Nota al pie (sin cambios)
+└─ "Restablecer" → botón compacto alineado a la derecha
+    (Row mainAxisAlignment.end, OutlinedButton con padding horizontal 14,
+    mínimo 40 px de alto)
+```
+
+### Fader vertical (decisión de riesgo)
+
+Dos vías:
+- **(a) Fader propio** (`_VerticalFader`: `LayoutBuilder` + `GestureDetector.onVerticalDragUpdate` mapeando `dy → dB`, `Semantics(slider:)`, thumb y trazo dibujados a mano) → **fidelidad total al mockup**.
+- **(b) Mantener `Slider` + `RotatedBox`** (hoy) → menos riesgo, pero se ve igual que ahora.
+
+Recomendación: **(a)**, con (b) como plan B si el arrastre resulta incómodo en pruebas.
+
+### Comportamiento con el ecualizador apagado
+
+Igual que hoy: faders deshabilitados (`onChanged: null`), curva en gris, chips deshabilitados (Opacidad 0.45 de `ChoiceButton` ya lo hace).
+
+---
+
+## 6. Fase 5 — Reproductor y pantalla completa (verificación)
+
+El reproductor **es** `visualizer_screen.dart` (no hay ruta aparte; `_fullscreen` es un flag). Cosas que mirar tras los cambios:
+
+| Punto | Por qué | Qué comprobar |
+|---|---|---|
+| Zona de ondas normal | `waveHeight = (maxHeight*0.3).clamp(40, 160)` | Los 17 estilos se leen bien a **40 px de alto** (VU y Montaña, que son «piezas», deben escalar con fracciones, no con px fijos) |
+| Horizontal (`wide`) | El visualizer va en `Row` junto a la carátula | Estilos centrados (VU, Orbe, Luciérnagas, Radial) usan `shortestSide`; los lineales usan todo el ancho |
+| Fullscreen vertical/horizontal | `_buildStage` con distinto padding | Mismo pintado; la carátula desenfocada va detrás → estilos con relleno (Montaña, Marea) deben verse con contraste sobre el velo |
+| Hoja «Ondas» en fullscreen | Se abre desde el botón de la cabecera | Con 17 tiles + grupos y `maxHeight 0.85`, sin tapar los controles; se cierra al elegir (`onSelected` ya lo hace) |
+| Pausa/reposo | `LiveVisualizer` detiene su Ticker | Estilos con `Stopwatch` quedan quietos al pausar (deseado) y reanudan con un salto de tiempo pequeño (aceptable, igual que Tunnel hoy) |
+| Cambio de estilo en vivo | `_styles[ref.watch(visualizerStyleProvider)]` | Ninguna clave nueva puede fallar: `visualizerStyleNames` y `_styles` deben llevar los mismos 17 nombres (el test de la Fase 1 lo garantiza) |
+| Orientación | `ref.listen(orientationLockProvider)` en vivo | La segmentado de Ajustes escribe el mismo provider de siempre → sin cambios |
+
+**No hay que tocar `visualizer_screen.dart` más allá de añadir los 11 estilos al mapa `_styles`.**
+
+---
+
+## 7. Fase 6 — Validación
+
+1. `flutter analyze` → 0 avisos nuevos (incluye la existencia de los 11 iconos).
+2. `flutter test` → verde, con los tests ampliados (Fase 1) y los 3 específicos nuevos.
+3. Prueba manual (el orden):
+   - Ajustes: cambiar modo, paleta (franja), ondas (grupos), orientación, temporizador (chip + hoja) → cerrar y reabrir para confirmar persistencia.
+   - Reproductor: los 17 estilos en vertical; botón «Ondas» con grupos.
+   - Fullscreen: cada estilo en vertical y horizontal; hoja de ondas; orientación en vivo.
+   - Ecualizador: arrastrar cada fader, marcar valores ≠0 (resaltado), preajustes deslizables, Restablecer, apagar/encender.
+
+---
+
+## 8. Orden de ejecución
+
+| # | Fase | Archivos | Riesgo |
+|---|---|---|---|
+| 1 | Fase 1 · 11 estilos + registro + tests | 11 nuevos + `visualizer_settings.dart` + `visualizer_screen.dart` + 2 tests | Bajo (aislado; nada de UI rota) |
+| 2 | Fase 2 · Selector agrupado | `wave_style_picker.dart` | Bajo |
+| 3 | Fase 3 · Ajustes A | `settings_screen.dart` | Medio (reorganización grande, misma funcionalidad) |
+| 4 | Fase 4 · Ecualizador A | `equalizer_screen.dart` | Medio (fader propio) |
+| 5 | Fases 5–6 · Verificación | — | — |
+
+---
+
+## 9. Decisiones (cerradas con el usuario)
+
+1. **Ajustes +17 estilos**: la tarjeta «Estilo de ondas» muestra los **dos grupos completos** (Clásicos 12 + Para descanso 5, con sus cabeceras), mismo componente que la hoja del reproductor. ✅ *confirmado*
+2. **Fader del ecualizador**: **propio** (`_VerticalFader` con GestureDetector, fidelidad al mockup). Plan B = `Slider` rotado si el arrastre falla en pruebas. ✅ *confirmado*
+3. **Etiquetas de orientación**: pasar a **«Automático / Vertical / Horizontal»** en todo (el enum y su SnackBar del reproductor incluidos), para que coincidan con el mockup.
+4. **Tile de temporizador**: título dinámico («Temporizador activo» con chip cuando está en marcha; «Temporizador de sueño · Apagado» cuando no) — evita el texto contradictorio de «Temporizador activo / Apagado».
+5. **Sin cambios de datos**: claves de persistencia, providers, presets del ecualizador y opciones de la app idénticos a hoy.

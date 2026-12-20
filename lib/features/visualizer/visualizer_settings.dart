@@ -6,7 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Nombres de los estilos de onda, en el orden en que se muestran. Deben
-/// coincidir con `VisualizerStyle.name` de cada estilo.
+/// coincidir con `VisualizerStyle.name` de cada estilo. Los primeros 13 son
+/// los "Clásicos" y los últimos 5 van en el grupo "Para descanso"
+/// (`visualizerStyleGroups`).
 const List<String> visualizerStyleNames = [
   'Barras',
   'Radial',
@@ -14,6 +16,18 @@ const List<String> visualizerStyleNames = [
   'Osciloscopio',
   'Espejo neón',
   'Túnel de pulsos',
+  'Bloques retro',
+  'Onda clásica',
+  'Ráfagas',
+  'Picos',
+  'Montaña',
+  'VU clásico',
+  'Tablero clásico',
+  'Aurora',
+  'Marea',
+  'Luciérnagas',
+  'Orbe',
+  'Seda',
 ];
 
 /// Icono de cada estilo para los selectores.
@@ -24,10 +38,49 @@ const Map<String, IconData> visualizerStyleIcons = {
   'Osciloscopio': Icons.show_chart_rounded,
   'Espejo neón': Icons.flip_rounded,
   'Túnel de pulsos': Icons.track_changes_rounded,
+  'Bloques retro': Icons.dashboard_rounded,
+  'Onda clásica': Icons.space_bar_rounded,
+  'Ráfagas': Icons.flare_rounded,
+  'Picos': Icons.trending_up_rounded,
+  'Montaña': Icons.terrain_rounded,
+  'VU clásico': Icons.speed_rounded,
+  'Tablero clásico': Icons.adjust_rounded,
+  'Aurora': Icons.blur_on_rounded,
+  'Marea': Icons.waves_rounded,
+  'Luciérnagas': Icons.scatter_plot_rounded,
+  'Orbe': Icons.brightness_1_rounded,
+  'Seda': Icons.timeline_rounded,
 };
 
 const String _styleKey = 'visualizer.style';
 const String _orientationKey = 'visualizer.orientation';
+
+/// Estilos agrupados para los selectores (hoja del reproductor y Ajustes).
+/// La unión de los dos grupos debe ser exactamente `visualizerStyleNames`.
+const Map<String, List<String>> visualizerStyleGroups = {
+  'Clásicos': [
+    'Barras',
+    'Radial',
+    'Líquido',
+    'Osciloscopio',
+    'Espejo neón',
+    'Túnel de pulsos',
+    'Bloques retro',
+    'Onda clásica',
+    'Ráfagas',
+    'Picos',
+    'Montaña',
+    'VU clásico',
+    'Tablero clásico',
+  ],
+  'Para descanso': [
+    'Aurora',
+    'Marea',
+    'Luciérnagas',
+    'Orbe',
+    'Seda',
+  ],
+};
 
 /// Estilo de onda elegido (en el reproductor y en Ajustes).
 class VisualizerStyleNotifier extends StateNotifier<String> {
@@ -60,11 +113,11 @@ final visualizerStyleProvider =
 
 /// Orientación de la pantalla completa de ondas.
 enum OrientationLock {
-  auto('Giro automático', Icons.screen_rotation_rounded, []),
-  portrait('Fija en vertical', Icons.stay_current_portrait_rounded, [
+  auto('Automático', Icons.screen_rotation_rounded, []),
+  portrait('Vertical', Icons.stay_current_portrait_rounded, [
     DeviceOrientation.portraitUp,
   ]),
-  landscape('Fija en horizontal', Icons.stay_current_landscape_rounded, [
+  landscape('Horizontal', Icons.stay_current_landscape_rounded, [
     DeviceOrientation.landscapeLeft,
     DeviceOrientation.landscapeRight,
   ]);

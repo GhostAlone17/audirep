@@ -1,9 +1,21 @@
+import 'package:audi_rep/features/visualizer/styles/aurora_style.dart';
 import 'package:audi_rep/features/visualizer/styles/bars_style.dart';
+import 'package:audi_rep/features/visualizer/styles/blocks_style.dart';
+import 'package:audi_rep/features/visualizer/styles/burst_style.dart';
+import 'package:audi_rep/features/visualizer/styles/fireflies_style.dart';
 import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
 import 'package:audi_rep/features/visualizer/styles/mirror_style.dart';
+import 'package:audi_rep/features/visualizer/styles/mountain_style.dart';
+import 'package:audi_rep/features/visualizer/styles/orb_style.dart';
 import 'package:audi_rep/features/visualizer/styles/oscilloscope_style.dart';
+import 'package:audi_rep/features/visualizer/styles/peak_style.dart';
 import 'package:audi_rep/features/visualizer/styles/radial_style.dart';
+import 'package:audi_rep/features/visualizer/styles/silk_style.dart';
+import 'package:audi_rep/features/visualizer/styles/tide_style.dart';
 import 'package:audi_rep/features/visualizer/styles/tunnel_style.dart';
+import 'package:audi_rep/features/visualizer/styles/vu_cluster_style.dart';
+import 'package:audi_rep/features/visualizer/styles/vu_style.dart';
+import 'package:audi_rep/features/visualizer/styles/waveform_style.dart';
 import 'package:audi_rep/features/visualizer/visualizer_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -16,6 +28,18 @@ void main() {
       OscilloscopeStyle().name,
       MirrorStyle().name,
       TunnelStyle().name,
+      BlocksStyle().name,
+      WaveformStyle().name,
+      BurstStyle().name,
+      PeakStyle().name,
+      MountainStyle().name,
+      VuStyle().name,
+      VuClusterStyle().name,
+      AuroraStyle().name,
+      TideStyle().name,
+      FirefliesStyle().name,
+      OrbStyle().name,
+      SilkStyle().name,
     ];
     expect(names, visualizerStyleNames);
   });
@@ -24,6 +48,14 @@ void main() {
     for (final name in visualizerStyleNames) {
       expect(visualizerStyleIcons[name], isNotNull, reason: name);
     }
+  });
+
+  test('Los grupos cubren exactamente la lista de estilos', () {
+    final all = [
+      for (final group in visualizerStyleGroups.values) ...group,
+    ];
+    expect(all.toSet().length, all.length, reason: 'estilos duplicados');
+    expect(all, visualizerStyleNames, reason: 'mismo orden que la lista');
   });
 
   test('El radial amplifica lo suave pero con límite', () {

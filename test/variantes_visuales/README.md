@@ -1,0 +1,111 @@
+# Variantes visuales — Ajustes · Ecualizador · Ondas
+
+Maquetas para decidir el rediseño **antes de tocar código**. Ningún archivo de `lib/` se ha modificado.
+
+## Cómo verlas
+
+Haz doble clic en cada archivo HTML (se abren en el navegador):
+
+| Archivo | Contenido |
+|---------|-----------|
+| [`ui/ajustes.html`](ui/ajustes.html) | Ajustes: referencia actual + **3 variantes** de reorganización |
+| [`ui/ecualizador.html`](ui/ecualizador.html) | Ecualizador: referencia actual + **2 variantes** |
+| [`ondas/estilos_descanso.html`](ondas/estilos_descanso.html) | Ondas: **5 estilos nuevos** animados + reproductor en contexto + selector agrupado |
+| [`ondas/estilos_clasicos.html`](ondas/estilos_clasicos.html) | Ondas: **6 clásicas nuevas** (3 marcadas por ti + 3 propuestas) animadas + selector agrupado completo |
+
+> En `ondas/` las animaciones son reales (CSS): déjalas unos segundos para ver cómo se mueven. Si quieres quedarte con una imagen, haz captura de pantalla del teléfono que te interese.
+
+---
+
+## Análisis de la UI actual
+
+### Ajustes (`lib/features/settings/settings_screen.dart`)
+
+4 secciones en un `ListView`: **Apariencia · Reproducción · Reproductor · Acerca de**.
+
+- **Apariencia es la tarjeta más alta (~430 px)**: el selector de modo (3 botones) más las 12 paletas en rejilla de 3×4 ocupan casi media pantalla.
+- **El temporizador de sueño está mezclado** al final de la tarjeta de Reproducción, después de 4 interruptores: no conmuta un valor, abre una hoja, así que rompe el ritmo de la sección.
+- **“Reproductor” junta dos cosas distintas**: el estilo de ondas (rejilla de tarjetas de 92 px que acaba en 2×3 filas) y la orientación de pantalla completa (que solo se aplica al entrar en pantalla completa).
+- El crossfade muestra su duración pero no hay control para cambiarla desde ahí (solo se lee).
+
+### Ecualizador (`lib/features/equalizer/equalizer_screen.dart`)
+
+- Los **5 deslizadores van rotados 90°** (`RotatedBox`): se leen mal y el “0 dB” no está marcado en el eje.
+- Curva y bandas comparten tarjeta; los **15 preajustes quedan flotando** entre dos tarjetas en un `Wrap` de 4–5 filas.
+- “Restablecer” es un botón a **ancho completo** al final, con mucho peso visual para una acción secundaria.
+- El interruptor de encendido vive en el `AppBar` (estándar), distinto del estilo de cabecera del resto de la app.
+
+### Ondas (`lib/features/visualizer/`)
+
+- 6 estilos: **Barras, Radial, Líquido, Osciloscopio, Espejo neón, Túnel de pulsos**. Todos orientados al espectro “en directo”; **ninguno está pensado para dejar el teléfono en descanso** (movimiento calmado, brillo suave).
+- El selector es una rejilla de tarjetas de 92 px en una hoja inferior; con más estilos crecería en vertical.
+
+---
+
+## Variantes de Ajustes (`ui/ajustes.html`)
+
+Mismas opciones en las tres (no se añade ni se quita nada):
+
+| Variante | Idea | Cambios clave |
+|----------|------|---------------|
+| **Actual** | Referencia | Tal y como está hoy |
+| **A · Secciones por contexto** | Reagrupar por “dónde se usa” | Modo como segmentado ancho completo · paleta en franja deslizable (−230 px de alto) · “Reproductor” → **Visualizador** (ondas + orientación juntas) · **temporizador en su propia sección** con el estado a la vista |
+| **B · Se ve / Suena** | Dos bloques grandes | “Pantalla y apariencia” (modo + color + ondas + orientación) y “Sonido” (interruptores + **temporizador con duraciones 5–90 min a la vista**, un toque y arranca). Solo 3 secciones |
+| **C · Lista con submenús** | Estilo lista agrupada | Cada opción es una fila con su valor a la derecha; paleta, ondas y orientación se abren en submenú. **La más compacta** (todo de un vistazo) |
+
+## Variantes de Ecualizador (`ui/ecualizador.html`)
+
+| Variante | Idea |
+|----------|------|
+| **Actual** | Referencia (faders rotados, preajustes en bloque, botón a todo el ancho) |
+| **A · Estudio** | Una tarjeta grande: curva con rejilla + relleno y puntos, **faders verticales legibles** con marca de 0 dB, preajustes en fila deslizable dentro de la tarjeta. Valores no nulos resaltados en color. “Restablecer” compacto a la derecha |
+| **B · Bandas en lista** | Curva como pieza principal (con ejes +12/0/−12) y cada banda como **fila con deslizador horizontal**: etiqueta · control · valor. Más preciso y fácil con una mano |
+
+## Ondas — 5 estilos nuevos (`ondas/estilos_descanso.html`)
+
+| Estilo | Icono | Qué hace | Ritmo |
+|--------|-------|----------|-------|
+| **Aurora** | cintas verticales | Cintas de luz ondulando con estrellas; los graves suben el brillo | lento · tenue |
+| **Marea** | olas | Tres capas de olas moviéndose a ritmos distintos; el volumen sube la altura | lento · fluido |
+| **Luciérnagas** | puntos | Puntos de luz flotando que parpadean con el ritmo; se quedan quietos al pausar | movido · suave |
+| **Orbe** | esfera + anillos | Esfera que respira con los graves y anillos que se desvanecen | tenue · minimal |
+| **Seda** | cinta | Cinta de luz fluyendo con destellos que recorren el trazo | fluido · movido |
+
+Y una propuesta de **selector agrupado** (“Clásicos” / “Para descanso”) para que la hoja de Ondas —y la rejilla de Ajustes— no se haga enorme con 11 estilos.
+
+## Ondas — 6 clásicas nuevas (`ondas/estilos_clasicos.html`)
+
+Las tres primeras son las que **marcaste en tu imagen**; las tres últimas, propuestas propias que no se solapan con lo existente ni con los estilos de descanso:
+
+| Estilo | Origen | Qué hace | Icono |
+|--------|--------|----------|-------|
+| **Bloques retro** | tu marca | Barras cuantizadas en bloques cuadrados (estilo Winamp/2000); la altura **salta de bloque en bloque** con `steps` | rejilla de cuadrados |
+| **Onda clásica** | tu marca | Waveform simétrico alrededor de una línea central con puntas redondeadas (el estilo de las plataformas de audio) | línea + barras |
+| **Ráfagas** | tu marca | Racimos de barritas separados por huecos desde la línea central: más aire, ritmo agrupado | 3 racimos |
+| **Picos** | propuesta | Barritas con **capuchones flotantes** que marcan el máximo y caen lento (medidor de pico clásico) | barras + topes |
+| **Montaña** | propuesta | Silueta **rellena** que morfa con la energía del espectro, contorno brillante encima (animación CSS `d:path()`) | colina |
+| **VU clásico** | propuesta | Dos **agujas analógicas** (L y R) que bailan con el volumen, como un amplificador antiguo — arco en la mitad superior donde barre la aguja | medidor |
+| **Tablero clásico** | propuesta posterior | **Clúster de tablero** con cuatro medidores redondos: L/R grandes en el centro y GRAVES / AGUDOS pequeños en los extremos, escala de 240° con **zona roja** y agujas con inercias distintas (petición posterior: `ondas/vu_auto.html`) | medidor |
+
+La hoja del selector muestra cómo quedaría **Clásicos (13)** + **Para descanso (5)** con la agrupación.
+
+---
+
+## Decisiones tomadas
+
+| Pantalla | Elección |
+|----------|----------|
+| **Ajustes** | **Variante A** (preferida) + **C** como alternativa. A se revisó tras el feedback: “Estilo de ondas” y “Pantalla completa” pasaron a **dos tarjetas separadas** con subtítulo, padding de 16 px igual al resto de la pantalla (títulos alineados en el mismo eje), rejilla de tiles en **3 columnas simétricas** y segmentado en **tercios iguales**; etiquetas con `text-align:center` (afecta también a “Túnel de pulsos” en Actual/B/C) |
+| **Ecualizador** | **Variante A · Estudio** (curva + faders verticales + preajustes en fila) |
+| **Ondas** | Los 5 estilos de descanso son “no mala idea” para implementar; además se piden **clásicas nuevas** → `ondas/estilos_clasicos.html`. El selector agrupado (Clásicos / Para descanso) sirve para las 17 piezas |
+| **Correcciones generales** | Texto “Túnel de pulsos” centrado y sin recorte en `ajustes.html` y `estilos_descanso.html`; `estilos_clasicos.html` usa animación CSS (no SMIL, que no corre en el navegador de esta sesión) |
+
+---
+
+## Siguiente paso
+
+**Hecho (2026-12-19):** implementado en Flutter — Ajustes Variante A, Ecualizador
+Variante A Estudio (con fader propio), los 11 estilos nuevos (17 en total) y el
+selector agrupado (Clásicos 12 + Para descanso 5). Detalle de las fases y
+decisiones en [`PLAN_IMPLEMENTACION.md`](PLAN_IMPLEMENTACION.md), que incluye el
+estado de validación final.

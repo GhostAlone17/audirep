@@ -16,12 +16,24 @@ import 'package:audi_rep/features/player/widgets/queue_sheet.dart';
 import 'package:audi_rep/features/playlists/playlist_picker_sheet.dart';
 import 'package:audi_rep/features/settings/settings_screen.dart';
 import 'package:audi_rep/features/visualizer/live_visualizer.dart';
+import 'package:audi_rep/features/visualizer/styles/aurora_style.dart';
 import 'package:audi_rep/features/visualizer/styles/bars_style.dart';
+import 'package:audi_rep/features/visualizer/styles/blocks_style.dart';
+import 'package:audi_rep/features/visualizer/styles/burst_style.dart';
+import 'package:audi_rep/features/visualizer/styles/fireflies_style.dart';
 import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
 import 'package:audi_rep/features/visualizer/styles/mirror_style.dart';
+import 'package:audi_rep/features/visualizer/styles/mountain_style.dart';
+import 'package:audi_rep/features/visualizer/styles/orb_style.dart';
 import 'package:audi_rep/features/visualizer/styles/oscilloscope_style.dart';
+import 'package:audi_rep/features/visualizer/styles/peak_style.dart';
 import 'package:audi_rep/features/visualizer/styles/radial_style.dart';
+import 'package:audi_rep/features/visualizer/styles/silk_style.dart';
+import 'package:audi_rep/features/visualizer/styles/tide_style.dart';
 import 'package:audi_rep/features/visualizer/styles/tunnel_style.dart';
+import 'package:audi_rep/features/visualizer/styles/vu_cluster_style.dart';
+import 'package:audi_rep/features/visualizer/styles/vu_style.dart';
+import 'package:audi_rep/features/visualizer/styles/waveform_style.dart';
 import 'package:audi_rep/features/visualizer/visualizer_settings.dart';
 import 'package:audi_rep/features/visualizer/visualizer_style.dart';
 import 'package:audi_rep/features/visualizer/wave_style_picker.dart';
@@ -57,6 +69,18 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
       OscilloscopeStyle(),
       MirrorStyle(),
       TunnelStyle(),
+      BlocksStyle(),
+      WaveformStyle(),
+      BurstStyle(),
+      PeakStyle(),
+      MountainStyle(),
+      VuStyle(),
+      VuClusterStyle(),
+      AuroraStyle(),
+      TideStyle(),
+      FirefliesStyle(),
+      OrbStyle(),
+      SilkStyle(),
     ])
       s.name: s,
   };

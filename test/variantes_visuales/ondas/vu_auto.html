@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>AudiRep · VU clásico y Tablero clásico — variantes de agujas</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0A0A0A;--primary:#0984E3;--plight:#74B9FF;--accent:#00CEC9;
+  --text:#EAEAEA;--text2:#B2B2B2;--red:#FF5B5B;
+}
+body{background:#131318;color:var(--text);font-family:"Segoe UI",Roboto,-apple-system,Helvetica,Arial,sans-serif;padding:36px 26px 72px}
+.page{max-width:1120px;margin:0 auto}
+h1{font-size:26px;font-weight:800;letter-spacing:-.6px}
+.lead{color:#9aa2b1;font-size:14px;line-height:1.65;max-width:920px;margin-top:10px}
+.lead b{color:#d6dae2;font-weight:600}
+h2{font-size:19px;font-weight:700;margin:46px 0 4px}
+.h2sub{color:#9aa2b1;font-size:13px;max-width:920px}
+.row{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start;margin-top:16px}
+.stage{position:relative;border-radius:20px;overflow:hidden;background:radial-gradient(130% 90% at 50% 0%,#0B1526 0%,#050509 72%);border:1px solid #22222c;box-shadow:0 20px 50px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center}
+.cap{font-size:12.5px;color:#9aa2b1;margin-top:8px;max-width:280px}
+.cap b{color:#d6dae2;font-weight:600}
+.badge{font-size:9.5px;font-weight:800;padding:3px 8px;border-radius:999px;background:rgba(255,255,255,.07);color:#9aa2b1;border:1px solid rgba(255,255,255,.12);text-transform:uppercase;letter-spacing:.4px}
+.badge.mv{color:#74B9FF;background:rgba(9,132,227,.12);border-color:rgba(116,185,255,.3)}
+
+/* ─────────── clúster nuevo (4 medidores) ─────────── */
+.cluster{display:flex;align-items:center;justify-content:center;gap:var(--gap,16px)}
+.g{display:flex;flex-direction:column;align-items:center;gap:6px}
+.g .dial{position:relative;width:var(--d,96px);height:var(--d,96px)}
+.g .dial svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.bez{fill:none;stroke:rgba(255,255,255,.22);stroke-width:2.4;stroke-linecap:round}
+.scale{fill:none;stroke:rgba(255,255,255,.18);stroke-width:2.2;stroke-linecap:round}
+.redz{fill:none;stroke:var(--red);stroke-width:3.2;stroke-linecap:round;opacity:.92}
+.ticks{fill:none;stroke:rgba(255,255,255,.34);stroke-width:1.7;stroke-linecap:round}
+.ticks.mid{stroke:rgba(255,255,255,.55);stroke-width:2.4}
+.ndl{transform-box:view-box;transform-origin:50px 50px;transform:rotate(-67deg);
+  animation:vu var(--d2,.55s) cubic-bezier(.34,1.35,.5,1) infinite alternate;animation-delay:var(--dl,0s)}
+.ndl .ng{stroke:url(#ndlg);stroke-width:7;opacity:.2;stroke-linecap:round}
+.ndl .nc{stroke:url(#ndlg);stroke-width:3;stroke-linecap:round}
+.pivw{fill:#fff;opacity:.9}
+.pivc{fill:var(--primary)}
+.lbl{font-weight:700;color:var(--text2);letter-spacing:1px;font-size:var(--lf,11px);white-space:nowrap}
+.g.big .lbl{font-size:11px}
+.g.sm .lbl{font-size:9px;letter-spacing:.6px}
+@keyframes vu{from{transform:rotate(-67deg)}to{transform:rotate(67deg)}}
+
+/* tamaños por escenario */
+.st-main{width:560px;height:216px}
+.st-main .g.big{--d:96px}
+.st-main .g.sm{--d:64px}
+.st-main{--gap:18px}
+
+.st-mini{width:560px;height:88px}
+.st-mini .g.big{--d:46px}
+.st-mini .g.sm{--d:36px}
+.st-mini{--gap:12px}
+.st-mini .g{gap:4px}
+.st-mini .g.big .lbl,.st-mini .g.sm .lbl{font-size:7.5px;letter-spacing:.4px}
+.st-mini .bez{stroke-width:3.4}
+.st-mini .scale{stroke-width:3.2}
+.st-mini .redz{stroke-width:4.6}
+.st-mini .ticks{stroke-width:2.6}
+.st-mini .ticks.mid{stroke-width:3.4}
+.st-mini .ndl .nc{stroke-width:4.4}
+.st-mini .ndl .ng{stroke-width:9}
+
+.st-cmp{width:272px;height:172px}
+.st-cmp .g.big{--d:64px}
+.st-cmp .g.sm{--d:46px}
+.st-cmp .g.big .lbl{font-size:9px}
+.st-cmp .g.sm .lbl{font-size:8px}
+
+/* ─────────── antes (2 medidores, boceto original) ─────────── */
+.vu{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:20px}
+.vu .m{display:flex;flex-direction:column;align-items:center;gap:8px}
+.vu .g2{position:relative;width:100px;height:52px;border:2px solid rgba(255,255,255,.22);border-bottom:none;border-radius:104px 104px 0 0;
+  background:radial-gradient(120% 110% at 50% 105%,rgba(9,132,227,.22),transparent 72%)}
+.vu .g2::before{content:"";position:absolute;left:50%;bottom:-5px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:#EAEAEA;z-index:2}
+.vu .nd{position:absolute;left:50%;bottom:0;width:2.5px;height:40px;margin-left:-1.25px;border-radius:2px;background:linear-gradient(to top,#00CEC9,#74B9FF);
+  transform-origin:bottom center;transform:rotate(-52deg);
+  animation:vun var(--d,.55s) cubic-bezier(.34,1.35,.5,1) infinite alternate;animation-delay:var(--dl,0s)}
+.vu .m:nth-child(2) .nd{--d:.68s;animation-delay:-.32s}
+@keyframes vun{from{transform:rotate(-52deg)}to{transform:rotate(47deg)}}
+.vu .lbl{font-size:10px;font-weight:700;color:var(--text2);letter-spacing:1px}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>VU clásico · Tablero clásico — las dos variantes <span class="badge mv">propuesta</span> <span class="badge">retro</span> <span class="badge">auto</span></h1>
+  <p class="lead">
+    De <b>2 medidores</b> a <b>4</b>, con esfera redonda y escala de 240° como un tablero de coche:
+    dos grandes centrales (<b>L</b> y <b>R</b>, la misma energía con inercias distintas) y dos pequeños
+    en los extremos: <b>GRAVES</b> (inercia pesada, se mueven lentos) y <b>AGUDOS</b> (rápidos, saltan
+    con los picos). Todos llevan <b>zona roja</b> en el tercio superior derecho — la aguja la alcanza
+    al máximo de energía — y la luz azul de fondo del boceto original. Las agujas siguen el barrido
+    clásico del VU (descanso a la izquierda, tope a la derecha).
+  </p>
+
+  <h2>En el reproductor (tamaño real)</h2>
+  <p class="h2sub">Zona de ondas a ~160 px de alto. Las cuatro agujas bailan a ritmos distintos.</p>
+  <div class="row">
+    <div>
+      <div class="stage st-main"><div class="cluster" id="c1"></div></div>
+      <div class="cap">Graves y agudos ajenos al compás de L/R: el tablero <b>nunca se mueve todo a la vez</b>.</div>
+    </div>
+  </div>
+
+  <h2>Zona de ondas al mínimo (40 px de alto)</h2>
+  <p class="h2sub">El caso más justo del reproductor: sigue leyéndose como cuatro relojes.</p>
+  <div class="row">
+    <div>
+      <div class="stage st-mini"><div class="cluster" id="c2"></div></div>
+      <div class="cap">Proporciones idénticas, trazos engrosados para que <b>nada se pierda</b> a tamaño mínimo.</div>
+    </div>
+  </div>
+
+  <h2>Las dos variantes</h2>
+  <div class="row">
+    <div>
+      <div class="stage st-cmp">
+        <div class="vu">
+          <div class="m"><div class="g2"><span class="nd"></span></div><span class="lbl">L</span></div>
+          <div class="m"><div class="g2"><span class="nd"></span></div><span class="lbl">R</span></div>
+        </div>
+      </div>
+      <div class="cap"><b>«VU clásico»</b>: dos agujas L/R (variante original).</div>
+    </div>
+    <div>
+      <div class="stage st-cmp"><div class="cluster" id="c3" style="--gap:10px"></div></div>
+      <div class="cap"><b>«Tablero clásico»</b>: variante de 4 esferas con escala completa y zona roja.</div>
+    </div>
+  </div>
+</div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <radialGradient id="face" cx="50%" cy="106%" r="118%">
+      <stop offset="0" stop-color="#0984E3" stop-opacity=".26"/>
+      <stop offset=".72" stop-color="#0984E3" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ndlg" gradientUnits="userSpaceOnUse" x1="0" y1="50" x2="0" y2="7">
+      <stop offset="0" stop-color="#00CEC9"/>
+      <stop offset="1" stop-color="#74B9FF"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<script>
+const SCALE = "M9.3 73.5A47 47 0 1 1 90.7 73.5";
+const RED   = "M87.4 21.6A47 47 0 0 1 90.7 73.5";
+const TICKS = "M9.3 73.5L15.8 69.8M3 50L10.5 50M9.3 26.5L15.8 30.2M26.5 9.3L30.2 15.8M73.5 9.3L69.8 15.8M90.7 26.5L84.2 30.2M97 50L89.5 50M90.7 73.5L84.2 69.8";
+const MID   = "M50 3L50 14.5";
+
+function dial(size, label, anim) {
+  return `
+  <div class="g ${size}">
+    <div class="dial">
+      <svg viewBox="0 0 100 100">
+        <circle cx="50" cy="50" r="47" fill="url(#face)"/>
+        <circle class="bez" cx="50" cy="50" r="47"/>
+        <path class="scale" d="${SCALE}"/>
+        <path class="redz" d="${RED}"/>
+        <path class="ticks" d="${TICKS}"/>
+        <path class="ticks mid" d="${MID}"/>
+        <g class="ndl" style="${anim}">
+          <line class="ng" x1="50" y1="50" x2="50" y2="7"/>
+          <line class="nc" x1="50" y1="50" x2="50" y2="12"/>
+        </g>
+        <circle class="pivw" cx="50" cy="50" r="4.8"/>
+        <circle class="pivc" cx="50" cy="50" r="2.1"/>
+      </svg>
+    </div>
+    <span class="lbl">${label}</span>
+  </div>`;
+}
+
+function cluster(id) {
+  document.getElementById(id).innerHTML =
+      dial('sm', 'GRAVES', '--d2:.70s;--dl:-.15s') +
+      dial('big', 'L',     '--d2:.55s;--dl:0s') +
+      dial('big', 'R',     '--d2:.68s;--dl:-.32s') +
+      dial('sm', 'AGUDOS', '--d2:.34s;--dl:-.10s');
+}
+['c1', 'c2', 'c3'].forEach(cluster);
+</script>
+</body>
+</html>

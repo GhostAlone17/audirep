@@ -1,9 +1,21 @@
+import 'package:audi_rep/features/visualizer/styles/aurora_style.dart';
 import 'package:audi_rep/features/visualizer/styles/bars_style.dart';
-import 'package:audi_rep/features/visualizer/styles/mirror_style.dart';
-import 'package:audi_rep/features/visualizer/styles/radial_style.dart';
+import 'package:audi_rep/features/visualizer/styles/blocks_style.dart';
+import 'package:audi_rep/features/visualizer/styles/burst_style.dart';
+import 'package:audi_rep/features/visualizer/styles/fireflies_style.dart';
 import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
+import 'package:audi_rep/features/visualizer/styles/mirror_style.dart';
+import 'package:audi_rep/features/visualizer/styles/mountain_style.dart';
+import 'package:audi_rep/features/visualizer/styles/orb_style.dart';
 import 'package:audi_rep/features/visualizer/styles/oscilloscope_style.dart';
+import 'package:audi_rep/features/visualizer/styles/peak_style.dart';
+import 'package:audi_rep/features/visualizer/styles/radial_style.dart';
+import 'package:audi_rep/features/visualizer/styles/silk_style.dart';
+import 'package:audi_rep/features/visualizer/styles/tide_style.dart';
 import 'package:audi_rep/features/visualizer/styles/tunnel_style.dart';
+import 'package:audi_rep/features/visualizer/styles/vu_cluster_style.dart';
+import 'package:audi_rep/features/visualizer/styles/vu_style.dart';
+import 'package:audi_rep/features/visualizer/styles/waveform_style.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'dart:ui';
 
@@ -15,6 +27,18 @@ void main() {
     expect(OscilloscopeStyle().name, 'Osciloscopio');
     expect(MirrorStyle().name, 'Espejo neón');
     expect(TunnelStyle().name, 'Túnel de pulsos');
+    expect(BlocksStyle().name, 'Bloques retro');
+    expect(WaveformStyle().name, 'Onda clásica');
+    expect(BurstStyle().name, 'Ráfagas');
+    expect(PeakStyle().name, 'Picos');
+    expect(MountainStyle().name, 'Montaña');
+    expect(VuStyle().name, 'VU clásico');
+    expect(VuClusterStyle().name, 'Tablero clásico');
+    expect(AuroraStyle().name, 'Aurora');
+    expect(TideStyle().name, 'Marea');
+    expect(FirefliesStyle().name, 'Luciérnagas');
+    expect(OrbStyle().name, 'Orbe');
+    expect(SilkStyle().name, 'Seda');
   });
 
   test('BarsStyle pinta sin errores', () {
@@ -61,6 +85,34 @@ void main() {
     recorder.endRecording();
   });
 
+  test('Los estilos nuevos pintan sin errores', () {
+    final styles = <String, dynamic>{
+      'Bloques retro': BlocksStyle(),
+      'Onda clásica': WaveformStyle(),
+      'Ráfagas': BurstStyle(),
+      'Picos': PeakStyle(),
+      'Montaña': MountainStyle(),
+      'VU clásico': VuStyle(),
+      'Tablero clásico': VuClusterStyle(),
+      'Aurora': AuroraStyle(),
+      'Marea': TideStyle(),
+      'Luciérnagas': FirefliesStyle(),
+      'Orbe': OrbStyle(),
+      'Seda': SilkStyle(),
+    };
+    for (final entry in styles.entries) {
+      final recorder = PictureRecorder();
+      final canvas = Canvas(recorder);
+      expect(
+        () => entry.value.paint(canvas, const Size(200, 200),
+            [0.1, 0.5, 0.8, 0.3, 0.9]),
+        returnsNormally,
+        reason: entry.key,
+      );
+      recorder.endRecording();
+    }
+  });
+
   test('Todos los estilos toleran datos vacíos', () {
     final styles = [
       BarsStyle(),
@@ -69,6 +121,18 @@ void main() {
       OscilloscopeStyle(),
       MirrorStyle(),
       TunnelStyle(),
+      BlocksStyle(),
+      WaveformStyle(),
+      BurstStyle(),
+      PeakStyle(),
+      MountainStyle(),
+      VuStyle(),
+      VuClusterStyle(),
+      AuroraStyle(),
+      TideStyle(),
+      FirefliesStyle(),
+      OrbStyle(),
+      SilkStyle(),
     ];
     for (final style in styles) {
       final recorder = PictureRecorder();
@@ -76,9 +140,79 @@ void main() {
       expect(
         () => style.paint(canvas, const Size(200, 200), []),
         returnsNormally,
+        reason: style.name,
       );
       recorder.endRecording();
     }
+  });
+
+  test('Todos los estilos pintan en la zona de ondas (40 px) y en ancho',
+      () {
+    // Tamaños reales del reproductor: zona de ondas mínima (40 px de alto),
+    // apilada en vertical y en horizontal junto a la carátula.
+    const sizes = [
+      Size(200, 40), // mínimo vertical
+      Size(400, 160), // máximo vertical
+      Size(90, 120), // columna estrecha (horizontal)
+    ];
+    final styles = [
+      BarsStyle(),
+      RadialStyle(),
+      LiquidStyle(),
+      OscilloscopeStyle(),
+      MirrorStyle(),
+      TunnelStyle(),
+      BlocksStyle(),
+      WaveformStyle(),
+      BurstStyle(),
+      PeakStyle(),
+      MountainStyle(),
+      VuStyle(),
+      VuClusterStyle(),
+      AuroraStyle(),
+      TideStyle(),
+      FirefliesStyle(),
+      OrbStyle(),
+      SilkStyle(),
+    ];
+    for (final style in styles) {
+      for (final size in sizes) {
+        final recorder = PictureRecorder();
+        final canvas = Canvas(recorder);
+        expect(
+          () => style.paint(canvas, size, [0.1, 0.5, 0.8, 0.3, 0.9]),
+          returnsNormally,
+          reason: '${style.name} en $size',
+        );
+        recorder.endRecording();
+      }
+    }
+  });
+
+  test('Bloques retro cuantiza la altura a cinco escalones', () {
+    for (var v = 0.0; v <= 1.0; v += 0.01) {
+      final q = BlocksStyle.quantize(v);
+      expect(q, inInclusiveRange(0.0, 1.0));
+      expect((q * 5).roundToDouble(), closeTo(q * 5, 1e-9),
+          reason: 'altura $v → $q no es múltiplo de 1/5');
+    }
+    expect(BlocksStyle.quantize(0.31), 0.4);
+    expect(BlocksStyle.quantize(0.09), 0.0);
+  });
+
+  test('El capuchón de Picos nunca sube solo', () {
+    expect(PeakStyle.nextPeak(0.8, 0.1, 1.0), closeTo(0.45, 1e-9));
+    expect(PeakStyle.nextPeak(0.3, 0.9, 1.0), 0.9); // sube al instante
+    expect(PeakStyle.nextPeak(0.5, 0.2, 0.0), 0.5); // sin tiempo no cae
+    expect(PeakStyle.nextPeak(0.5, 0.2, 10.0), inInclusiveRange(0.0, 0.2));
+  });
+
+  test('La aguja del VU queda dentro de su barrido', () {
+    expect(VuStyle.needleT(0), closeTo(0.22, 1e-9));
+    expect(VuStyle.needleT(0.5), closeTo(0.5, 1e-9));
+    expect(VuStyle.needleT(1), closeTo(0.78, 1e-9));
+    expect(VuStyle.needleT(-3), 0.22); // acotado
+    expect(VuStyle.needleT(7), 0.78); // acotado
   });
 
   test('La energía de cada zona del líquido está entre 0 y 1', () {

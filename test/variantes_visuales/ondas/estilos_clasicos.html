@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>AudiRep · Ondas — clásicas nuevas</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0A0A0A;--surface:#1A1A2E;--card:#16213E;--card2:#1A2744;--card3:#24314F;
+  --primary:#0984E3;--plight:#74B9FF;--accent:#00CEC9;
+  --text:#EAEAEA;--text2:#B2B2B2;--line:rgba(255,255,255,.08);
+}
+body{background:#131318;color:var(--text);font-family:"Segoe UI",Roboto,-apple-system,Helvetica,Arial,sans-serif;padding:36px 26px 72px}
+.page{max-width:1420px;margin:0 auto}
+h1{font-size:26px;font-weight:800;letter-spacing:-.6px}
+.lead{color:#9aa2b1;font-size:14px;line-height:1.65;max-width:980px;margin-top:10px}
+h2{font-size:19px;font-weight:700;margin:46px 0 4px}
+.h2sub{color:#9aa2b1;font-size:13px;max-width:980px}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.i14{width:14px;height:14px}
+svg.i26{width:26px;height:26px}
+
+/* ══ conceptos ══ */
+.row{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start;margin-top:20px}
+.row.r3{max-width:816px}
+.concept{width:240px}
+.stage{position:relative;width:240px;height:170px;border-radius:20px;overflow:hidden;background:#050509;border:1px solid #22222c;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+.cn{display:flex;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap}
+.cname{font-size:15.5px;font-weight:700}
+.badge{font-size:9.5px;font-weight:800;padding:3px 8px;border-radius:999px;background:rgba(255,255,255,.07);color:#9aa2b1;border:1px solid rgba(255,255,255,.12);text-transform:uppercase;letter-spacing:.4px}
+.badge.mv{color:#74B9FF;background:rgba(9,132,227,.12);border-color:rgba(116,185,255,.3)}
+.cdesc{font-size:12.5px;color:#9aa2b1;line-height:1.6;margin-top:7px}
+.cdesc b{color:#d6dae2;font-weight:600}
+
+/* ══ 1 · Bloques retro ══ */
+.blk{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:center;gap:4px;padding:14px 10px}
+.blk i{width:9px;height:40%;background:linear-gradient(to top,#00CEC9,#74B9FF);
+  -webkit-mask:repeating-linear-gradient(to top,#000 0 7px,transparent 7px 11px);
+  mask:repeating-linear-gradient(to top,#000 0 7px,transparent 7px 11px);
+  animation:blkj var(--d,1.2s) steps(5,end) infinite alternate;animation-delay:var(--dl,0s)}
+.blk i:nth-child(3n+1){--h0:22%;--h1:74%;--d:1.05s;animation-delay:-.25s}
+.blk i:nth-child(3n+2){--h0:14%;--h1:92%;--d:.8s;animation-delay:-.6s}
+.blk i:nth-child(3n){--h0:30%;--h1:82%;--d:1.35s;animation-delay:-.95s}
+@keyframes blkj{from{height:var(--h0,20%)}to{height:var(--h1,90%)}}
+
+/* ══ 2 · Onda clásica ══ */
+.wav{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:3px;padding:0 12px}
+.wav::before{content:"";position:absolute;left:10px;right:10px;top:50%;height:1.5px;background:rgba(255,255,255,.38);border-radius:1px}
+.wav i{position:relative;width:5px;height:20px;border-radius:3px;background:linear-gradient(to bottom,#74B9FF,#0984E3);
+  animation:wv var(--d,1s) ease-in-out infinite alternate;animation-delay:var(--dl,0s)}
+.wav i:nth-child(3n+1){--mx:112px;--d:.72s;animation-delay:-.15s}
+.wav i:nth-child(3n+2){--mx:54px;--d:1.14s;animation-delay:-.58s}
+.wav i:nth-child(3n){--mx:90px;--d:.92s;animation-delay:-.86s}
+@keyframes wv{from{height:7px}to{height:var(--mx,90px)}}
+
+/* ══ 3 · Ráfagas ══ */
+.bur{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:13px;padding:0 8px}
+.bur::before{content:"";position:absolute;left:10px;right:10px;top:50%;height:1.5px;background:rgba(255,255,255,.3);border-radius:1px}
+.bur .cl{position:relative;display:flex;align-items:center;gap:4px}
+.bur .cl i{width:3.5px;height:14px;border-radius:2px;background:linear-gradient(to bottom,#00CEC9,#0984E3);
+  animation:wv var(--d,.9s) ease-in-out infinite alternate;animation-delay:var(--dl,0s)}
+.bur .cl i:nth-child(1){--mx:34px;--d:1.05s;animation-delay:-.1s}
+.bur .cl i:nth-child(2){--mx:62px;--d:.78s;animation-delay:-.45s}
+.bur .cl i:nth-child(3){--mx:48px;--d:.92s;animation-delay:-.75s}
+.bur .cl i:nth-child(4){--mx:26px;--d:1.18s;animation-delay:-.3s}
+.bur .cl:nth-child(2n) i{animation-delay:-.5s}
+.bur .cl:nth-child(3n) i{animation-delay:-.9s}
+
+/* ══ 4 · Picos ══ */
+.pk{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:center;gap:6px;padding:16px 12px 14px}
+.pk b{position:relative;display:flex;align-items:flex-end;width:7px;height:100%}
+.pk b em{display:block;width:100%;height:40%;border-radius:2px;background:linear-gradient(to top,rgba(9,132,227,.35),#0984E3);
+  animation:wtb var(--d,.9s) ease-in-out infinite alternate;animation-delay:var(--dl,0s)}
+.pk b::after{content:"";position:absolute;left:-1px;right:-1px;height:3px;border-radius:2px;background:#00CEC9;box-shadow:0 0 7px rgba(0,206,201,.85);
+  bottom:var(--pk,60%);animation:pkf var(--dc,2.4s) ease-in-out infinite alternate;animation-delay:var(--dl,0s)}
+.pk b:nth-child(3n+1){--mx:52%;--d:.82s;--pk:78%;--dc:2.7s;animation-delay:-.2s}
+.pk b:nth-child(3n+2){--mx:88%;--d:.62s;--pk:46%;--dc:2.1s;animation-delay:-.7s}
+.pk b:nth-child(3n){--mx:66%;--d:1.02s;--pk:64%;--dc:3.1s;animation-delay:-1.2s}
+@keyframes wtb{from{height:14%}to{height:var(--mx,60%)}}
+@keyframes pkf{from{bottom:24%}to{bottom:var(--pk,80%)}}
+
+/* ══ 5 · Montaña ══ */
+.mnt{position:absolute;inset:0;width:100%;height:100%;display:block}
+.mnt path{animation:morph 11s ease-in-out infinite alternate}
+@keyframes morph{
+  0%{d:path("M0 112 C 34 78, 58 58, 88 82 C 118 106, 138 124, 166 96 C 194 68, 216 92, 240 84 L240 176 L0 176 Z")}
+  50%{d:path("M0 96 C 34 112, 58 72, 88 58 C 118 44, 138 98, 166 118 C 194 134, 216 66, 240 102 L240 176 L0 176 Z")}
+  100%{d:path("M0 106 C 34 94, 58 118, 88 96 C 118 74, 138 52, 166 76 C 194 98, 216 118, 240 94 L240 176 L0 176 Z")}
+}
+
+/* ══ 6 · VU clásico ══ */
+.vu{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:20px}
+.vu .m{display:flex;flex-direction:column;align-items:center;gap:8px}
+.vu .g{position:relative;width:100px;height:52px;border:2px solid rgba(255,255,255,.22);border-bottom:none;border-radius:104px 104px 0 0;
+  background:radial-gradient(120% 110% at 50% 105%,rgba(9,132,227,.22),transparent 72%)}
+.vu .g::before{content:"";position:absolute;left:50%;bottom:-5px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:#EAEAEA;z-index:2}
+.vu .nd{position:absolute;left:50%;bottom:0;width:2.5px;height:40px;margin-left:-1.25px;border-radius:2px;background:linear-gradient(to top,#00CEC9,#74B9FF);
+  transform-origin:bottom center;transform:rotate(-52deg);
+  animation:vun var(--d,.55s) cubic-bezier(.34,1.35,.5,1) infinite alternate;animation-delay:var(--dl,0s)}
+.vu .m:nth-child(2) .nd{--d:.68s;animation-delay:-.32s}
+@keyframes vun{from{transform:rotate(-52deg)}to{transform:rotate(47deg)}}
+.vu .lbl{font-size:10px;font-weight:700;color:var(--text2);letter-spacing:1px}
+
+/* ══ selector (hoja) ══ */
+.sheetwrap{width:360px;border-radius:26px;overflow:hidden;border:1px solid #24242e;box-shadow:0 26px 60px rgba(0,0,0,.55);background:radial-gradient(120% 60% at 50% 0%,#12233c 0%,#0A0A0A 60%);padding-top:70px}
+.sheet{background:var(--surface);border-radius:24px 24px 0 0;padding:12px 20px 26px;margin-top:110px}
+.grab{width:40px;height:4px;border-radius:2px;background:rgba(255,255,255,.3);margin:0 auto}
+.sh-title{font-size:18px;font-weight:700;margin-top:20px}
+.sh-grp{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--text2);letter-spacing:.4px;margin:18px 0 10px}
+.pill{font-size:10px;font-weight:800;text-transform:uppercase;color:#00CEC9;background:rgba(0,206,201,.14);border:1px solid rgba(0,206,201,.35);padding:2px 7px;border-radius:999px;letter-spacing:.5px}
+.dv{height:1px;background:var(--line)}
+.styles{display:flex;flex-wrap:wrap;gap:10px}
+.stl{position:relative;width:84px;padding:12px 4px 10px;border-radius:14px;background:var(--card2);border:2px solid transparent;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--text);text-align:center;line-height:1.25}
+.stl.sel{background:rgba(9,132,227,.25);border-color:var(--primary)}
+.stl svg{color:var(--text2)}
+.stl.sel svg{color:var(--plight)}
+.stl .mb{position:absolute;top:5px;right:5px;color:var(--accent);opacity:.9}
+.sh-note{font-size:12px;color:var(--text2);line-height:1.55;margin-top:16px}
+
+/* ══ notas ══ */
+.legend{margin-top:16px;font-size:12.5px;color:#9aa2b1;line-height:1.7;max-width:1100px}
+.legend b{color:#d6dae2}
+.note-cols{display:flex;gap:24px;flex-wrap:wrap;margin-top:20px}
+.note-card{flex:1;min-width:280px;background:#17171d;border:1px solid #26262f;border-radius:14px;padding:16px 18px;font-size:13px;color:#9aa2b1;line-height:1.65}
+.note-card b{color:#e6e9ee;display:block;margin-bottom:6px;font-size:13.5px}
+.note-card code{background:rgba(255,255,255,.07);padding:1px 5px;border-radius:5px;font-size:12px;color:#cfd6e0}
+</style>
+</head>
+<body>
+<div class="page">
+
+<h1>Ondas · Clásicas nuevas</h1>
+<p class="lead">Aquí van <b>las tres variantes que marcaste en tu imagen</b> (bloques retro, el waveform central y los racimos) convertidas en estilos animados, más <b>tres propuestas clásicas</b> mías. Ninguna se solapa con las 6 actuales (Barras, Radial, Líquido, Osciloscopio, Espejo neón, Túnel de pulsos) ni con las 5 de descanso. <b>Las animaciones son reales</b> — déjalas un momento en el navegador.</p>
+
+<h2>Las que marcaste (3)</h2>
+<p class="h2sub">Reproducción de lo que señalaste en tu imagen, con nombre y comportamiento. Cada recuadro es la zona de ondas del reproductor.</p>
+
+<div class="row r3">
+
+  <!-- 1 · BLOQUES RETRO -->
+  <div class="concept">
+    <div class="stage">
+      <div class="blk">
+        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      </div>
+    </div>
+    <div class="cn">
+      <svg class="i" viewBox="0 0 24 24" style="color:var(--accent)"><use href="#i-s-blocks"/></svg>
+      <span class="cname">Bloques retro</span><span class="badge mv">marcada</span><span class="badge">pixel</span>
+    </div>
+    <p class="cdesc">Barras cuantizadas en bloques cuadrados, como el ecualizador de los reproductores de los 2000. <b>La altura salta de bloque en bloque</b> en vez de deslizarse.</p>
+  </div>
+
+  <!-- 2 · ONDA CLÁSICA -->
+  <div class="concept">
+    <div class="stage">
+      <div class="wav">
+        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      </div>
+    </div>
+    <div class="cn">
+      <svg class="i" viewBox="0 0 24 24" style="color:var(--accent)"><use href="#i-s-wave"/></svg>
+      <span class="cname">Onda clásica</span><span class="badge mv">marcada</span><span class="badge">simétrico</span>
+    </div>
+    <p class="cdesc">El waveform de siempre: barras simétricas alrededor de una línea central con puntas redondeadas — <b>el estilo de las plataformas de audio</b>.</p>
+  </div>
+
+  <!-- 3 · RÁFAGAS -->
+  <div class="concept">
+    <div class="stage">
+      <div class="bur">
+        <span class="cl"><i></i><i></i><i></i><i></i></span>
+        <span class="cl"><i></i><i></i><i></i><i></i></span>
+        <span class="cl"><i></i><i></i><i></i><i></i></span>
+        <span class="cl"><i></i><i></i><i></i><i></i></span>
+        <span class="cl"><i></i><i></i><i></i><i></i></span>
+        <span class="cl"><i></i><i></i><i></i><i></i></span>
+      </div>
+    </div>
+    <div class="cn">
+      <svg class="i" viewBox="0 0 24 24" style="color:var(--accent)"><use href="#i-s-burst"/></svg>
+      <span class="cname">Ráfagas</span><span class="badge mv">marcada</span><span class="badge">aireado</span>
+    </div>
+    <p class="cdesc">Racimos de barritas separados por huecos, también desde la línea central: <b>más aire que las barras seguidas</b> y un ritmo visual agrupado.</p>
+  </div>
+</div>
+
+<h2>Mis propuestas (3)</h2>
+<p class="h2sub">Tres clásicas de la historia del visualizador que aún no están en la app, pensadas para no repetir lo que ya hay.</p>
+
+<div class="row r3">
+
+  <!-- 4 · PICOS -->
+  <div class="concept">
+    <div class="stage">
+      <div class="pk">
+        <b><em></em></b><b><em></em></b><b><em></em></b><b><em></em></b><b><em></em></b><b><em></em></b><b><em></em></b><b><em></em></b><b><em></em></b><b><em></em></b><b><em></em></b><b><em></em></b><b><em></em></b><b><em></em></b><b><em></em></b><b><em></em></b><b><em></em></b>
+      </div>
+    </div>
+    <div class="cn">
+      <svg class="i" viewBox="0 0 24 24" style="color:var(--accent)"><use href="#i-s-peak"/></svg>
+      <span class="cname">Picos</span><span class="badge">propuesta</span><span class="badge">medidor</span>
+    </div>
+    <p class="cdesc">Barritas con <b>capuchones flotantes</b> que marcan el máximo y caen lentamente, como los medidores de pico de los equipos de sonido.</p>
+  </div>
+
+  <!-- 5 · MONTAÑA -->
+  <div class="concept">
+    <div class="stage">
+      <svg class="mnt" viewBox="0 0 240 170">
+        <defs>
+          <linearGradient id="mg" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#0984E3" stop-opacity=".8"/>
+            <stop offset="1" stop-color="#0984E3" stop-opacity=".05"/>
+          </linearGradient>
+        </defs>
+        <path fill="url(#mg)" stroke="#74B9FF" stroke-width="2.5" stroke-linejoin="round"
+          d="M0 112 C 34 78, 58 58, 88 82 C 118 106, 138 124, 166 96 C 194 68, 216 92, 240 84 L240 176 L0 176 Z"/>
+      </svg>
+    </div>
+    <div class="cn">
+      <svg class="i" viewBox="0 0 24 24" style="color:var(--accent)"><use href="#i-s-mnt"/></svg>
+      <span class="cname">Montaña</span><span class="badge">propuesta</span><span class="badge">suave</span>
+    </div>
+    <p class="cdesc">Silueta rellena que sube y baja con la energía del espectro, con el contorno brillante encima. <b>Continua y sin barras</b>, para un look limpio.</p>
+  </div>
+
+  <!-- 6 · VU CLÁSICO -->
+  <div class="concept">
+    <div class="stage">
+      <div class="vu">
+        <div class="m"><div class="g"><span class="nd"></span></div><span class="lbl">L</span></div>
+        <div class="m"><div class="g"><span class="nd"></span></div><span class="lbl">R</span></div>
+      </div>
+    </div>
+    <div class="cn">
+      <svg class="i" viewBox="0 0 24 24" style="color:var(--accent)"><use href="#i-s-vu"/></svg>
+      <span class="cname">VU clásico</span><span class="badge">propuesta</span><span class="badge">retro</span>
+    </div>
+    <p class="cdesc">Dos agujas analógicas que bailan con el volumen, como el medidor de un amplificador antiguo. <b>El más “retro” de los seis</b>.</p>
+  </div>
+</div>
+
+<!-- ═══════════ EN EL SELECTOR AGRUPADO ═══════════ -->
+<h2>En el selector agrupado</h2>
+<p class="h2sub">Así quedaría la hoja “Ondas” con los 6 nuevos sumados a <b>Clásicos</b> (12 en total) junto al grupo “Para descanso” del mockup anterior.</p>
+
+<div class="row">
+  <div class="sheetwrap">
+    <div class="sheet">
+      <div class="grab"></div>
+      <div class="sh-title">Estilo de ondas</div>
+
+      <div class="sh-grp">CLÁSICOS <span class="pill">6 nuevos</span></div>
+      <div class="styles">
+        <div class="stl"><svg class="i i26" viewBox="0 0 24 24"><use href="#i-s-bars"/></svg>Barras</div>
+        <div class="stl"><svg class="i i26" viewBox="0 0 24 24"><use href="#i-s-radial"/></svg>Radial</div>
+        <div class="stl"><svg class="i i26" viewBox="0 0 24 24"><use href="#i-s-liquid"/></svg>Líquido</div>
+        <div class="stl"><svg class="i i26" viewBox="0 0 24 24"><use href="#i-s-scope"/></svg>Osciloscopio</div>
+        <div class="stl"><svg class="i i26" viewBox="0 0 24 24"><use href="#i-s-mirror"/></svg>Espejo neón</div>
+        <div class="stl"><svg class="i i26" viewBox="0 0 24 24"><use href="#i-s-tunnel"/></svg>Túnel de pulsos</div>
+        <div class="stl"><svg class="i i26" viewBox="0 0 24 24"><use href="#i-s-blocks"/></svg>Bloques retro</div>
+        <div class="stl sel"><svg class="i i26" viewBox="0 0 24 24"><use href="#i-s-wave"/></svg>Onda clásica</div>
+        <div class="stl"><svg class="i i26" viewBox="0 0 24 24"><use href="#i-s-burst"/></svg>Ráfagas</div>
+        <div class="stl"><svg class="i i26" viewBox="0 0 24 24"><use href="#i-s-peak"/></svg>Picos</div>
+        <div class="stl"><svg class="i i26" viewBox="0 0 24 24"><use href="#i-s-mnt"/></svg>Montaña</div>
+        <div class="stl"><svg class="i i26" viewBox="0 0 24 24"><use href="#i-s-vu"/></svg>VU clásico</div>
+      </div>
+
+      <div class="dv" style="margin:18px 0 0"></div>
+
+      <div class="sh-grp">PARA DESCANSO <span class="pill">5 nuevos</span></div>
+      <div class="styles">
+        <div class="stl"><svg class="i i26" viewBox="0 0 24 24"><use href="#i-s-aurora"/></svg>Aurora<span class="mb"><svg class="i i14" viewBox="0 0 24 24"><use href="#i-moon"/></svg></span></div>
+        <div class="stl"><svg class="i i26" viewBox="0 0 24 24"><use href="#i-s-tide"/></svg>Marea<span class="mb"><svg class="i i14" viewBox="0 0 24 24"><use href="#i-moon"/></svg></span></div>
+        <div class="stl"><svg class="i i26" viewBox="0 0 24 24"><use href="#i-s-fly"/></svg>Luciérnagas<span class="mb"><svg class="i i14" viewBox="0 0 24 24"><use href="#i-moon"/></svg></span></div>
+        <div class="stl"><svg class="i i26" viewBox="0 0 24 24"><use href="#i-s-orbe"/></svg>Orbe<span class="mb"><svg class="i i14" viewBox="0 0 24 24"><use href="#i-moon"/></svg></span></div>
+        <div class="stl"><svg class="i i26" viewBox="0 0 24 24"><use href="#i-s-seda"/></svg>Seda<span class="mb"><svg class="i i14" viewBox="0 0 24 24"><use href="#i-moon"/></svg></span></div>
+      </div>
+
+      <div class="sh-note">Con “Clásicos” en 12, la hoja crece; si prefieres algo más corto, el grupo “Para descanso” puede guardarse como preferencia para abrir directo en él.</div>
+    </div>
+  </div>
+
+  <div class="note-cols" style="flex:1;min-width:320px;margin-top:0">
+    <div class="note-card" style="flex:none;width:100%">
+      <b>Cómo se integran</b>
+      Igual que las demás: nombre en <code>visualizerStyleNames</code>, icono en <code>visualizerStyleIcons</code> y una clase con <code>paint()</code> registrada en el mapa de estilos. Los datos del FFT ya llegan normalizados, así que “Bloques retro” solo tiene que cuantizar la altura y “Picos” llevar la cuenta del máximo.
+    </div>
+    <div class="note-card" style="flex:none;width:100%">
+      <b>Por qué no se solapan</b>
+      <b style="display:inline">Barras</b> sube desde abajo sin línea central; <b style="display:inline">Espejo neón</b> es simétrico pero con halo; <b style="display:inline">Osciloscopio</b> es una sola línea continua. Las nuevas añaden cuantización en bloques, racimos con huecos, capuchones de máximo, área rellena y agujas — nada de lo que ya existe hace eso.
+    </div>
+  </div>
+</div>
+
+<p class="legend"><b>Notas:</b> los seis estilos son propuestas visuales; en Flutter cada uno sería una clase <code>VisualizerStyle</code> con su <code>paint()</code>. Colores tomados de la paleta “Azul” para que encaje con el resto de la app. Ningún archivo de <code>lib/</code> se ha tocado.</p>
+
+</div>
+
+<!-- ══════════════ ICONOS ══════════════ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 13.2A8.5 8.5 0 1 1 10.8 3.5a7 7 0 0 0 9.7 9.7z"/></symbol>
+<!-- estilos actuales -->
+<symbol id="i-s-bars" viewBox="0 0 24 24"><path d="M6 16v-6M10.7 19V5M15.3 16v-6M20 18V8"/></symbol>
+<symbol id="i-s-radial" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" stroke-dasharray="3.5 3"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-s-liquid" viewBox="0 0 24 24"><path d="M12 3.5s5.5 6 5.5 10.2a5.5 5.5 0 0 1-11 0C6.5 9.5 12 3.5 12 3.5z"/></symbol>
+<symbol id="i-s-scope" viewBox="0 0 24 24"><path d="M3 12h3.5l2.5-6.5 4 13 2.5-6.5H21"/></symbol>
+<symbol id="i-s-mirror" viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M9 7.5 4.5 12 9 16.5V7.5zM15 7.5 19.5 12 15 16.5V7.5z"/></symbol>
+<symbol id="i-s-tunnel" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/></symbol>
+<!-- estilos de descanso -->
+<symbol id="i-s-aurora" viewBox="0 0 24 24"><path d="M6 21c0-7 .8-12.5 1.6-18M12 21c0-8 0-13.5 0-19M18 21c0-7-.8-12.5-1.6-18"/><path d="M4 8.5c2.5-1.5 5-1.5 7.5 0s5 1.5 7.5 0" opacity=".55"/></symbol>
+<symbol id="i-s-tide" viewBox="0 0 24 24"><path d="M3 9.5c2.5-2.5 5 2.5 7.5 0s5-2.5 7.5 0M3 14.5c2.5-2.5 5 2.5 7.5 0s5-2.5 7.5 0M3 19.5c2.5-2.5 5 2.5 7.5 0s5-2.5 7.5 0"/></symbol>
+<symbol id="i-s-fly" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.4" fill="currentColor" stroke="none"/><circle cx="6" cy="7" r="1.3" fill="currentColor" stroke="none"/><circle cx="18" cy="8" r="1.3" fill="currentColor" stroke="none"/><circle cx="7" cy="17.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="17.5" cy="16.5" r="1.3" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-s-orbe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5" fill="currentColor" stroke="none" opacity=".9"/><circle cx="12" cy="12" r="8.5"/></symbol>
+<symbol id="i-s-seda" viewBox="0 0 24 24"><path d="M3 14c4-8 7 6 11-2s5 1.5 7-2.5"/><path d="M3 18.5c4-6 7 4 11-2" opacity=".5"/></symbol>
+<!-- clásicas nuevas -->
+<symbol id="i-s-blocks" viewBox="0 0 24 24"><rect x="4.5" y="15.5" width="4" height="4"/><rect x="4.5" y="9.5" width="4" height="4"/><rect x="10.5" y="13.5" width="4" height="4"/><rect x="10.5" y="7.5" width="4" height="4"/><rect x="10.5" y="1.5" width="4" height="4"/><rect x="16.5" y="15.5" width="4" height="4"/><rect x="16.5" y="11.5" width="4" height="4"/></symbol>
+<symbol id="i-s-wave" viewBox="0 0 24 24"><path d="M3 12h18"/><path d="M6.5 9.5v5M10 6.5v11M13.5 8v8M17 10v4"/></symbol>
+<symbol id="i-s-burst" viewBox="0 0 24 24"><path d="M3.5 10.5v3M6 8v8M8.5 10.5v3"/><path d="M12 9.5v5M14.5 7v10M17 9.5v5"/><path d="M21 11v2"/></symbol>
+<symbol id="i-s-peak" viewBox="0 0 24 24"><path d="M5 20v-5M10 20v-8M15 20v-4M20 20v-10"/><path d="M3.4 13h3.2M8.4 10h3.2M13.4 14h3.2M18.4 8h3.2"/></symbol>
+<symbol id="i-s-mnt" viewBox="0 0 24 24"><path d="M3 16.5 8 9l4 4 4.5-6.5L21 16.5"/><path d="M3 16.5h18" opacity=".5"/></symbol>
+<symbol id="i-s-vu" viewBox="0 0 24 24"><path d="M4.5 17a7.5 7.5 0 0 1 15 0"/><path d="M12 17l4.2-4.8"/><circle cx="12" cy="17" r="1.3" fill="currentColor" stroke="none"/><path d="M5.5 13.5l1 .6M12 10.8v1.4M18.5 13.5l-1 .6" opacity=".6"/></symbol>
+</defs></svg>
+
+</body>
+</html>

@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>AudiRep · Ecualizador — variantes de UI</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0A0A0A;--surface:#1A1A2E;--card:#16213E;--card2:#1A2744;--card3:#24314F;
+  --primary:#0984E3;--plight:#74B9FF;--accent:#00CEC9;
+  --text:#EAEAEA;--text2:#B2B2B2;--line:rgba(255,255,255,.08);
+}
+body{background:#131318;color:var(--text);font-family:"Segoe UI",Roboto,-apple-system,Helvetica,Arial,sans-serif;padding:36px 26px 72px}
+.page{max-width:1740px;margin:0 auto}
+h1{font-size:26px;font-weight:800;letter-spacing:-.6px}
+.lead{color:#9aa2b1;font-size:14px;line-height:1.65;max-width:980px;margin-top:10px}
+h2{font-size:19px;font-weight:700;margin:46px 0 4px}
+.h2sub{color:#9aa2b1;font-size:13px}
+.row{display:flex;gap:30px;flex-wrap:wrap;align-items:flex-start;margin-top:20px}
+.col{width:360px}
+.tag{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;padding:4px 11px;border-radius:999px;color:#74B9FF;background:rgba(9,132,227,.14);border:1px solid rgba(116,185,255,.35)}
+.tag.act{color:#9aa2b1;background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.14)}
+.col h3{font-size:16.5px;font-weight:700;margin:12px 0 6px}
+.col .desc{font-size:12.5px;color:#9aa2b1;line-height:1.6}
+.col .desc b{color:#d6dae2;font-weight:600}
+.col .desc li{margin:7px 0 0 15px}
+.phone{width:360px;background:var(--bg);border-radius:26px;overflow:hidden;border:1px solid #24242e;box-shadow:0 26px 60px rgba(0,0,0,.55);margin-top:14px}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.i16{width:16px;height:16px}
+svg.i18{width:18px;height:18px}
+svg.i22{width:22px;height:22px}
+.appb{display:flex;align-items:center;gap:12px;padding:16px 20px 8px}
+.appb .ttl{font-size:24px;font-weight:700;letter-spacing:-.5px}
+.ibtn{width:40px;height:40px;border-radius:12px;background:var(--card);display:flex;align-items:center;justify-content:center;color:var(--text)}
+.grow{flex:1;min-width:0}
+.body{padding:8px 20px 40px}
+.card{background:var(--card);border-radius:16px;padding:14px}
+.dv{height:1px;background:var(--line)}
+.sw{width:46px;height:26px;border-radius:13px;background:#39415A;position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#C9CDD6}
+.sw.on{background:var(--primary)}
+.sw.on::after{left:23px;background:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:8px;padding:11px 14px;border-radius:14px;background:var(--card2);border:1.5px solid var(--card3);font-size:14px;font-weight:600;color:var(--text);line-height:1;white-space:nowrap}
+.chip.sel{background:var(--primary);border-color:var(--primary);color:#fff}
+/* ── faders verticales ── */
+.frow{display:flex;margin-top:12px}
+.fcol{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px}
+.db,.hz{font-size:12px;color:var(--text2)}
+.db.hot{color:var(--plight)}
+.fader{position:relative;height:170px;width:44px}
+.vtrk{position:absolute;left:50%;top:0;bottom:0;width:4px;margin-left:-2px;border-radius:2px;background:#2B3A5C}
+.vact{position:absolute;left:50%;width:4px;margin-left:-2px;bottom:0;border-radius:2px;background:var(--primary)}
+.ctr{position:absolute;left:50%;top:50%;width:20px;height:2px;margin-left:-10px;background:rgba(255,255,255,.3);border-radius:1px}
+.thb{position:absolute;left:50%;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:var(--primary);box-shadow:0 0 0 5px rgba(9,132,227,.16)}
+/* ── sliders horizontales ── */
+.slider{position:relative;height:24px;flex:1;margin:4px 8px 0}
+.strk{position:absolute;top:10px;left:0;right:0;height:4px;border-radius:2px;background:#2B3A5C}
+.sact{position:absolute;top:10px;left:0;height:4px;border-radius:2px;background:var(--primary)}
+.sthb{position:absolute;top:4px;width:16px;height:16px;border-radius:50%;background:var(--primary);transform:translateX(-8px)}
+/* ── curva ── */
+.curvebox{position:relative}
+.ax{position:absolute;left:4px;font-size:10px;color:rgba(178,178,178,.65);text-shadow:0 0 4px #16213E,0 0 4px #16213E}
+/* ── filas de bandas ── */
+.brow{display:flex;align-items:center;gap:12px;padding:13px 16px}
+.bhz{width:54px;font-size:13px;color:var(--text2)}
+.bdb{width:58px;text-align:right;font-size:13px;font-weight:600;color:var(--primary)}
+.bdb.z{color:var(--text2)}
+.dv.i80{margin-left:80px}
+/* ── preajustes en fila con recorte ── */
+.chipsw{position:relative;overflow:hidden;margin-top:10px}
+.chipsw .chips{flex-wrap:nowrap}
+.chipsw::after{content:"";position:absolute;top:0;right:0;bottom:0;width:46px;pointer-events:none}
+.fade-card::after{background:linear-gradient(90deg,transparent,#16213E)}
+.fade-bg::after{background:linear-gradient(90deg,transparent,#0A0A0A)}
+.strength{display:flex;align-items:center;gap:10px}
+.strength .nm{flex:1;font-size:15px}
+.strength .pc{font-size:14px;color:var(--text2)}
+.strength .pc.hot{color:var(--primary);font-weight:600}
+.note{font-size:12px;color:var(--text2);line-height:1.5;margin-top:12px}
+.btn-out{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 22px;border:1.5px solid rgba(234,234,234,.35);border-radius:24px;font-size:14px;font-weight:600;color:var(--text)}
+.btn-out.full{display:flex;width:100%}
+.legend{margin-top:16px;font-size:12.5px;color:#9aa2b1;line-height:1.7}
+.legend b{color:#d6dae2}
+</style>
+</head>
+<body>
+<div class="page">
+
+<h1>Ecualizador · Variantes de UI</h1>
+<p class="lead">Mismas opciones que hoy (interruptor, 5 bandas de −12 a +12 dB, 15 preajustes, refuerzo de graves, sonido envolvente, restablecer). Lo que cambia es <b>cómo se presentan</b>: los faders rotados actuales se sustituyen por controles con forma natural y la curva gana presencia.</p>
+
+<h2>Ecualizador — 2 propuestas + referencia</h2>
+<p class="h2sub">Problemas actuales: los deslizadores van rotados 90° (difíciles de leer), los preajustes quedan flotando entre tarjetas y “Restablecer” ocupa todo el ancho.</p>
+
+<div class="row">
+
+  <!-- ─────────── ACTUAL ─────────── -->
+  <div class="col">
+    <span class="tag act">Actual</span>
+    <h3>Referencia (hoy)</h3>
+    <p class="desc">AppBar con interruptor · curva + faders rotados en una tarjeta · 15 preajustes en bloque · graves/envolvente · nota · botón a ancho completo.</p>
+    <div class="phone">
+      <div class="appb">
+        <svg class="i" viewBox="0 0 24 24"><use href="#i-back"/></svg>
+        <div class="ttl">Ecualizador</div>
+        <div class="grow"></div>
+        <div class="sw on"></div>
+      </div>
+      <div class="body">
+        <div class="card">
+          <svg viewBox="0 0 292 90" width="100%" height="90" style="display:block">
+            <line x1="0" y1="45" x2="292" y2="45" stroke="rgba(255,255,255,.15)"/>
+            <path d="M0,24.5 L29.2,24.5 C58.4,24.5 58.4,31.3 87.6,31.3 C116.8,31.3 116.8,45 146,45 C175.2,45 175.2,45 204.4,45 C233.6,45 233.6,45 262.8,45 L292,45" fill="none" stroke="#00CEC9" stroke-width="3" stroke-linecap="round"/>
+          </svg>
+          <div class="frow">
+            <div class="fcol"><div class="db hot">+6 dB</div>
+              <div class="fader"><div class="vtrk"></div><div class="vact" style="top:25%"></div><div class="ctr"></div><div class="thb" style="top:calc(25% - 9px)"></div></div>
+              <div class="hz">60</div></div>
+            <div class="fcol"><div class="db hot">+4 dB</div>
+              <div class="fader"><div class="vtrk"></div><div class="vact" style="top:33.3%"></div><div class="ctr"></div><div class="thb" style="top:calc(33.3% - 9px)"></div></div>
+              <div class="hz">230</div></div>
+            <div class="fcol"><div class="db">0 dB</div>
+              <div class="fader"><div class="vtrk"></div><div class="vact" style="top:50%"></div><div class="ctr"></div><div class="thb" style="top:calc(50% - 9px)"></div></div>
+              <div class="hz">910</div></div>
+            <div class="fcol"><div class="db">0 dB</div>
+              <div class="fader"><div class="vtrk"></div><div class="vact" style="top:50%"></div><div class="ctr"></div><div class="thb" style="top:calc(50% - 9px)"></div></div>
+              <div class="hz">3.6k</div></div>
+            <div class="fcol"><div class="db">0 dB</div>
+              <div class="fader"><div class="vtrk"></div><div class="vact" style="top:50%"></div><div class="ctr"></div><div class="thb" style="top:calc(50% - 9px)"></div></div>
+              <div class="hz">14k</div></div>
+          </div>
+        </div>
+
+        <div class="chips" style="margin-top:16px">
+          <span class="chip">Plano</span>
+          <span class="chip sel">Más graves</span>
+          <span class="chip">Graves profundos</span>
+          <span class="chip">Más agudos</span>
+          <span class="chip">Voz</span>
+          <span class="chip">Rock</span>
+          <span class="chip">Pop</span>
+          <span class="chip">Jazz</span>
+          <span class="chip">Clásica</span>
+          <span class="chip">Electrónica</span>
+          <span class="chip">Hip hop</span>
+          <span class="chip">Reggaetón</span>
+          <span class="chip">Acústico</span>
+          <span class="chip">Volumen bajo</span>
+          <span class="chip">Personalizado</span>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+          <div class="strength">
+            <svg class="i" viewBox="0 0 24 24" style="color:var(--accent)"><use href="#i-speaker"/></svg>
+            <div class="nm">Refuerzo de graves</div><div class="pc">0%</div>
+          </div>
+          <div class="slider"><div class="strk"></div><div class="sact" style="width:0"></div><div class="sthb" style="left:0"></div></div>
+          <div class="strength" style="margin-top:14px">
+            <svg class="i" viewBox="0 0 24 24" style="color:var(--accent)"><use href="#i-surround"/></svg>
+            <div class="nm">Sonido envolvente</div><div class="pc">0%</div>
+          </div>
+          <div class="slider"><div class="strk"></div><div class="sact" style="width:0"></div><div class="sthb" style="left:0"></div></div>
+        </div>
+
+        <div class="note">Algunos teléfonos no tienen todos los efectos; el envolvente suele notarse solo con audífonos.</div>
+        <div class="btn-out full" style="margin-top:14px">
+          <svg class="i i18" viewBox="0 0 24 24"><use href="#i-refresh"/></svg>Restablecer
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─────────── VARIANTE A ─────────── -->
+  <div class="col">
+    <span class="tag">Variante A</span>
+    <h3>Estudio (curva + faders)</h3>
+    <ul class="desc">
+      <li><b>Una sola tarjeta grande</b>: curva con rejilla y relleno + faders verticales legibles (con marca de 0 dB) + preajustes en fila deslizable dentro de la misma tarjeta.</li>
+      <li>Los valores no nulos se <b>resaltan en color</b> para leer la curva de un vistazo.</li>
+      <li>Graves y envolvente en su propia tarjeta; “Restablecer” pasa a botón compacto alineado a la derecha.</li>
+    </ul>
+    <div class="phone">
+      <div class="appb">
+        <div class="ibtn"><svg class="i" viewBox="0 0 24 24"><use href="#i-back"/></svg></div>
+        <div class="ttl">Ecualizador</div>
+        <div class="grow"></div>
+        <div class="sw on"></div>
+      </div>
+      <div class="body">
+        <div class="card" style="padding:16px 14px">
+          <div class="curvebox">
+            <svg viewBox="0 0 292 110" width="100%" height="110" style="display:block">
+              <defs><linearGradient id="eqfill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#00CEC9" stop-opacity=".35"/>
+                <stop offset="1" stop-color="#00CEC9" stop-opacity="0"/>
+              </linearGradient></defs>
+              <line x1="0" y1="14" x2="292" y2="14" stroke="rgba(255,255,255,.07)"/>
+              <line x1="0" y1="55" x2="292" y2="55" stroke="rgba(255,255,255,.14)" stroke-dasharray="4 5"/>
+              <line x1="0" y1="96" x2="292" y2="96" stroke="rgba(255,255,255,.07)"/>
+              <path d="M0,29.5 L29.2,29.5 C58.4,29.5 58.4,38 87.6,38 C116.8,38 116.8,55 146,55 C175.2,55 175.2,55 204.4,55 C233.6,55 233.6,55 262.8,55 L292,55 L292,110 L0,110 Z" fill="url(#eqfill)"/>
+              <path d="M0,29.5 L29.2,29.5 C58.4,29.5 58.4,38 87.6,38 C116.8,38 116.8,55 146,55 C175.2,55 175.2,55 204.4,55 C233.6,55 233.6,55 262.8,55 L292,55" fill="none" stroke="#00CEC9" stroke-width="3" stroke-linecap="round"/>
+              <circle cx="29.2" cy="29.5" r="4.5" fill="#00CEC9" stroke="#16213E" stroke-width="2"/>
+              <circle cx="87.6" cy="38" r="4.5" fill="#00CEC9" stroke="#16213E" stroke-width="2"/>
+              <circle cx="146" cy="55" r="4.5" fill="#00CEC9" stroke="#16213E" stroke-width="2"/>
+              <circle cx="204.4" cy="55" r="4.5" fill="#00CEC9" stroke="#16213E" stroke-width="2"/>
+              <circle cx="262.8" cy="55" r="4.5" fill="#00CEC9" stroke="#16213E" stroke-width="2"/>
+            </svg>
+            <span class="ax" style="top:8px">+12</span>
+            <span class="ax" style="top:49px">0 dB</span>
+            <span class="ax" style="top:90px">−12</span>
+          </div>
+          <div class="dv" style="margin:14px 0 0"></div>
+          <div class="frow">
+            <div class="fcol"><div class="db hot">+6 dB</div>
+              <div class="fader"><div class="vtrk"></div><div class="vact" style="top:25%"></div><div class="ctr"></div><div class="thb" style="top:calc(25% - 9px)"></div></div>
+              <div class="hz">60 Hz</div></div>
+            <div class="fcol"><div class="db hot">+4 dB</div>
+              <div class="fader"><div class="vtrk"></div><div class="vact" style="top:33.3%"></div><div class="ctr"></div><div class="thb" style="top:calc(33.3% - 9px)"></div></div>
+              <div class="hz">230 Hz</div></div>
+            <div class="fcol"><div class="db">0 dB</div>
+              <div class="fader"><div class="vtrk"></div><div class="vact" style="top:50%"></div><div class="ctr"></div><div class="thb" style="top:calc(50% - 9px)"></div></div>
+              <div class="hz">910 Hz</div></div>
+            <div class="fcol"><div class="db">0 dB</div>
+              <div class="fader"><div class="vtrk"></div><div class="vact" style="top:50%"></div><div class="ctr"></div><div class="thb" style="top:calc(50% - 9px)"></div></div>
+              <div class="hz">3.6 kHz</div></div>
+            <div class="fcol"><div class="db">0 dB</div>
+              <div class="fader"><div class="vtrk"></div><div class="vact" style="top:50%"></div><div class="ctr"></div><div class="thb" style="top:calc(50% - 9px)"></div></div>
+              <div class="hz">14 kHz</div></div>
+          </div>
+          <div class="dv" style="margin:14px 0 0"></div>
+          <div style="font-size:13px;font-weight:600;color:var(--text2);letter-spacing:.4px;margin-top:14px">PREAJUSTES</div>
+          <div class="chipsw fade-card">
+            <div class="chips">
+              <span class="chip">Plano</span>
+              <span class="chip sel">Más graves</span>
+              <span class="chip">Graves profundos</span>
+              <span class="chip">Más agudos</span>
+              <span class="chip">Voz</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+          <div class="strength">
+            <svg class="i" viewBox="0 0 24 24" style="color:var(--accent)"><use href="#i-speaker"/></svg>
+            <div class="nm">Refuerzo de graves</div><div class="pc hot">40%</div>
+          </div>
+          <div class="slider"><div class="strk"></div><div class="sact" style="width:40%"></div><div class="sthb" style="left:40%"></div></div>
+          <div class="strength" style="margin-top:14px">
+            <svg class="i" viewBox="0 0 24 24" style="color:var(--accent)"><use href="#i-surround"/></svg>
+            <div class="nm">Sonido envolvente</div><div class="pc">0%</div>
+          </div>
+          <div class="slider"><div class="strk"></div><div class="sact" style="width:0"></div><div class="sthb" style="left:0"></div></div>
+        </div>
+
+        <div class="note">Algunos teléfonos no tienen todos los efectos; el envolvente suele notarse solo con audífonos.</div>
+        <div style="display:flex;justify-content:flex-end;margin-top:14px">
+          <span class="btn-out"><svg class="i i18" viewBox="0 0 24 24"><use href="#i-refresh"/></svg>Restablecer</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─────────── VARIANTE B ─────────── -->
+  <div class="col">
+    <span class="tag">Variante B</span>
+    <h3>Bandas en lista</h3>
+    <ul class="desc">
+      <li><b>Curva como pieza principal</b> (con puntos por banda y ejes +12/0/−12) y, debajo, cada banda como <b>fila con deslizador horizontal</b>: etiqueta, control y valor.</li>
+      <li>Más <b>preciso</b> que los faders rotados y más fácil de operar con una mano.</li>
+      <li>Preajustes en fila deslizable; efectos y nota al pie, igual que hoy.</li>
+    </ul>
+    <div class="phone">
+      <div class="appb">
+        <div class="ibtn"><svg class="i" viewBox="0 0 24 24"><use href="#i-back"/></svg></div>
+        <div class="ttl">Ecualizador</div>
+        <div class="grow"></div>
+        <div class="sw on"></div>
+      </div>
+      <div class="body">
+        <div class="card">
+          <div class="curvebox">
+            <svg viewBox="0 0 292 130" width="100%" height="130" style="display:block">
+              <defs><linearGradient id="eqfill2" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#00CEC9" stop-opacity=".32"/>
+                <stop offset="1" stop-color="#00CEC9" stop-opacity="0"/>
+              </linearGradient></defs>
+              <line x1="0" y1="16" x2="292" y2="16" stroke="rgba(255,255,255,.07)"/>
+              <line x1="0" y1="65" x2="292" y2="65" stroke="rgba(255,255,255,.14)" stroke-dasharray="4 5"/>
+              <line x1="0" y1="114" x2="292" y2="114" stroke="rgba(255,255,255,.07)"/>
+              <path d="M0,34.5 L29.2,34.5 C58.4,34.5 58.4,44.7 87.6,44.7 C116.8,44.7 116.8,65 146,65 C175.2,65 175.2,65 204.4,65 C233.6,65 233.6,65 262.8,65 L292,65 L292,130 L0,130 Z" fill="url(#eqfill2)"/>
+              <path d="M0,34.5 L29.2,34.5 C58.4,34.5 58.4,44.7 87.6,44.7 C116.8,44.7 116.8,65 146,65 C175.2,65 175.2,65 204.4,65 C233.6,65 233.6,65 262.8,65 L292,65" fill="none" stroke="#00CEC9" stroke-width="3" stroke-linecap="round"/>
+              <circle cx="29.2" cy="34.5" r="5" fill="#00CEC9" stroke="#16213E" stroke-width="2"/>
+              <circle cx="87.6" cy="44.7" r="5" fill="#00CEC9" stroke="#16213E" stroke-width="2"/>
+              <circle cx="146" cy="65" r="5" fill="#00CEC9" stroke="#16213E" stroke-width="2"/>
+              <circle cx="204.4" cy="65" r="5" fill="#00CEC9" stroke="#16213E" stroke-width="2"/>
+              <circle cx="262.8" cy="65" r="5" fill="#00CEC9" stroke="#16213E" stroke-width="2"/>
+            </svg>
+            <span class="ax" style="top:9px">+12</span>
+            <span class="ax" style="top:59px">0 dB</span>
+            <span class="ax" style="top:108px">−12</span>
+          </div>
+          <div style="display:flex;margin-top:8px">
+            <div style="flex:1;text-align:center;font-size:11px;color:var(--text2)">60</div>
+            <div style="flex:1;text-align:center;font-size:11px;color:var(--text2)">230</div>
+            <div style="flex:1;text-align:center;font-size:11px;color:var(--text2)">910</div>
+            <div style="flex:1;text-align:center;font-size:11px;color:var(--text2)">3.6k</div>
+            <div style="flex:1;text-align:center;font-size:11px;color:var(--text2)">14k</div>
+          </div>
+        </div>
+
+        <div style="font-size:13px;font-weight:600;color:var(--text2);letter-spacing:.4px;margin:18px 0 0">PREAJUSTES</div>
+        <div class="chipsw fade-bg">
+          <div class="chips">
+            <span class="chip">Plano</span>
+            <span class="chip sel">Más graves</span>
+            <span class="chip">Graves profundos</span>
+            <span class="chip">Más agudos</span>
+            <span class="chip">Voz</span>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:18px;padding:4px 0">
+          <div class="brow">
+            <div class="bhz">60 Hz</div>
+            <div class="slider"><div class="strk"></div><div class="sact" style="width:75%"></div><div class="sthb" style="left:75%"></div></div>
+            <div class="bdb">+6 dB</div>
+          </div>
+          <div class="dv i80"></div>
+          <div class="brow">
+            <div class="bhz">230 Hz</div>
+            <div class="slider"><div class="strk"></div><div class="sact" style="width:66.7%"></div><div class="sthb" style="left:66.7%"></div></div>
+            <div class="bdb">+4 dB</div>
+          </div>
+          <div class="dv i80"></div>
+          <div class="brow">
+            <div class="bhz">910 Hz</div>
+            <div class="slider"><div class="strk"></div><div class="sact" style="width:50%"></div><div class="sthb" style="left:50%"></div></div>
+            <div class="bdb z">0 dB</div>
+          </div>
+          <div class="dv i80"></div>
+          <div class="brow">
+            <div class="bhz">3.6 kHz</div>
+            <div class="slider"><div class="strk"></div><div class="sact" style="width:50%"></div><div class="sthb" style="left:50%"></div></div>
+            <div class="bdb z">0 dB</div>
+          </div>
+          <div class="dv i80"></div>
+          <div class="brow">
+            <div class="bhz">14 kHz</div>
+            <div class="slider"><div class="strk"></div><div class="sact" style="width:50%"></div><div class="sthb" style="left:50%"></div></div>
+            <div class="bdb z">0 dB</div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+          <div class="strength">
+            <svg class="i" viewBox="0 0 24 24" style="color:var(--accent)"><use href="#i-speaker"/></svg>
+            <div class="nm">Refuerzo de graves</div><div class="pc hot">40%</div>
+          </div>
+          <div class="slider"><div class="strk"></div><div class="sact" style="width:40%"></div><div class="sthb" style="left:40%"></div></div>
+          <div class="strength" style="margin-top:14px">
+            <svg class="i" viewBox="0 0 24 24" style="color:var(--accent)"><use href="#i-surround"/></svg>
+            <div class="nm">Sonido envolvente</div><div class="pc">0%</div>
+          </div>
+          <div class="slider"><div class="strk"></div><div class="sact" style="width:0"></div><div class="sthb" style="left:0"></div></div>
+        </div>
+
+        <div class="note">Algunos teléfonos no tienen todos los efectos; el envolvente suele notarse solo con audífonos.</div>
+        <div style="display:flex;justify-content:flex-end;margin-top:14px">
+          <span class="btn-out"><svg class="i i18" viewBox="0 0 24 24"><use href="#i-refresh"/></svg>Restablecer</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<p class="legend"><b>Notas:</b> las 15 bandas de preajuste se muestran recortadas en fila (deslizable); en la referencia van envueltas en un <code>Wrap</code> de 4–5 filas. Los valores de ejemplo corresponden al preajuste “Más graves” ([6, 4, 0, 0, 0]). El interruptor de encendido sigue arriba a la derecha en las tres versiones.</p>
+
+</div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4.5V10h-5.5"/></symbol>
+<symbol id="i-speaker" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="3"/><circle cx="12" cy="14.5" r="3.5"/><circle cx="12" cy="7.5" r="1.4"/></symbol>
+<symbol id="i-surround" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M6.7 6.7a7.5 7.5 0 0 0 0 10.6M17.3 6.7a7.5 7.5 0 0 1 0 10.6"/><path d="M3.9 3.9a11.5 11.5 0 0 0 0 16.2M20.1 3.9a11.5 11.5 0 0 1 0 16.2"/></symbol>
+</defs></svg>
+
+</body>
+</html>

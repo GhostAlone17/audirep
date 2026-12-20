@@ -1,6 +1,5 @@
 import 'package:audi_rep/core/providers/theme_provider.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
-import 'package:audi_rep/core/widgets/choice_button.dart';
 import 'package:audi_rep/features/settings/playback_settings_section.dart';
 import 'package:audi_rep/features/visualizer/visualizer_settings.dart';
 import 'package:audi_rep/features/visualizer/wave_style_picker.dart';
@@ -9,7 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
-/// Pantalla de ajustes con diseño moderno.
+/// Pantalla de ajustes: secciones por contexto (Variante A). Cada opción es
+/// la misma de siempre; solo cambia cómo se agrupa.
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
@@ -66,32 +66,73 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 children: [
                   _ThemeModePicker(),
                   Divider(height: 1, indent: 16, endIndent: 16),
-                  _PalettePicker(),
+                  _PaletteStrip(),
                 ],
               ),
             ),
             const SizedBox(height: 24),
 
             // ── Reproducción ──
-            // Los interruptores van juntos y el temporizador (que abre una
-            // hoja, no conmuta) queda separado al final de la misma tarjeta.
+            // Los interruptores van juntos; el temporizador vive en su propia
+            // sección (abre una hoja, no conmuta un valor).
             _SectionTitle('Reproducción'),
             const SizedBox(height: 12),
             const _SettingsCard(
-              child: Column(
-                children: [
-                  PlaybackSettingsSection(),
-                  Divider(height: 1, indent: 16, endIndent: 16),
-                  _SleepTimerTile(),
-                ],
+              child: PlaybackSettingsSection(),
+            ),
+            const SizedBox(height: 24),
+
+            // ── Visualizador ──
+            // Estilo de ondas y pantalla completa, cada uno en su tarjeta.
+            _SectionTitle('Visualizador'),
+            const SizedBox(height: 12),
+            const _SettingsCard(
+              child: Padding(
+                padding: EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _CardHeader(
+                      title: 'Estilo de ondas',
+                      subtitle: 'Cómo se dibujan las ondas al reproducir',
+                    ),
+                    SizedBox(height: 14),
+                    WaveStylePicker(grid3: true),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            const _SettingsCard(
+              child: Padding(
+                padding: EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _CardHeader(
+                      title: 'Pantalla completa',
+                      subtitle: 'Se aplica al entrar en pantalla completa',
+                    ),
+                    SizedBox(height: 12),
+                    _OrientationSegment(),
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 24),
 
-            // ── Reproductor ──
-            _SectionTitle('Reproductor'),
+            // ── Temporizador de sueño ──
+            _SectionTitle('Temporizador de sueño'),
             const SizedBox(height: 12),
-            const _SettingsCard(child: _WaveSettings()),
+            const _SettingsCard(
+              child: Column(
+                children: [
+                  _SleepTimerStatusTile(),
+                  Divider(height: 1, indent: 16, endIndent: 16),
+                  _SleepTimerDurationTile(),
+                ],
+              ),
+            ),
             const SizedBox(height: 24),
 
             // ── Acerca de ──
@@ -186,6 +227,41 @@ class _SectionTitle extends StatelessWidget {
   }
 }
 
+/// Cabecera de tarjeta: título con su subtítulo, alineados al mismo eje que
+/// el resto del contenido (padding 16).
+class _CardHeader extends StatelessWidget {
+  final String title;
+  final String subtitle;
+
+  const _CardHeader({required this.title, required this.subtitle});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: TextStyle(
+            color: AppTheme.textPrimary,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          subtitle,
+          style: TextStyle(
+            color: AppTheme.textSecondary,
+            fontSize: 13,
+            height: 1.4,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _SettingsCard extends StatelessWidget {
   final Widget child;
   const _SettingsCard({required this.child});
@@ -232,7 +308,7 @@ class _SettingsTile extends StatelessWidget {
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: iconColor.withOpacity(0.15),
+                color: iconColor.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(icon, color: iconColor, size: 22),
@@ -269,22 +345,326 @@ class _SettingsTile extends StatelessWidget {
   }
 }
 
-/// Interruptor que abre la hoja del temporizador de sueño. Va en la tarjeta
-/// de Reproducción, separado de los interruptores porque no conmuta un
-/// valor: lanza una acción.
-class _SleepTimerTile extends ConsumerWidget {
-  const _SleepTimerTile();
+// ────────────────────────── Control segmentado ──────────────────────────
+
+/// Opción de un [_WideSegment].
+class _SegmentOption<T> {
+  final String label;
+  final IconData? icon;
+  final T value;
+
+  const _SegmentOption(this.label, this.icon, this.value);
+}
+
+/// Segmentado de ancho completo con tercios iguales: tres botones en un mismo
+/// grupo con borde exterior, el elegido resaltado en el color de la paleta.
+class _WideSegment<T> extends StatelessWidget {
+  final List<_SegmentOption<T>> options;
+  final T value;
+  final ValueChanged<T> onChanged;
+
+  const _WideSegment({
+    required this.options,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTheme.cardDarkHover.withValues(alpha: 0.5),
+        border: Border.all(color: AppTheme.cardDarkHover, width: 1.5),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        children: [
+          for (final option in options)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: option.value == value,
+                child: InkWell(
+                  onTap: () => onChanged(option.value),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 150),
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                    color: option.value == value
+                        ? AppTheme.primary
+                        : Colors.transparent,
+                    child: Center(
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 2,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          if (option.icon != null)
+                            Icon(
+                              option.icon,
+                              size: 16,
+                              color: option.value == value
+                                  ? Colors.white
+                                  : AppTheme.textSecondary,
+                            ),
+                          Text(
+                            option.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: option.value == value
+                                  ? Colors.white
+                                  : AppTheme.textPrimary,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// ────────────────────────── Apariencia ──────────────────────────
+
+/// Opciones del modo claro/oscuro.
+class _ThemeOption {
+  const _ThemeOption(this.label, this.icon, this.mode);
+
+  final String label;
+  final IconData icon;
+  final ThemeMode mode;
+
+  static const List<_ThemeOption> list = [
+    _ThemeOption('Claro', Icons.light_mode_rounded, ThemeMode.light),
+    _ThemeOption('Oscuro', Icons.dark_mode_rounded, ThemeMode.dark),
+    _ThemeOption('Sistema', Icons.brightness_auto_rounded, ThemeMode.system),
+  ];
+}
+
+/// Selector de modo: segmentado de ancho completo (claro, oscuro o el que
+/// diga el sistema).
+class _ThemeModePicker extends ConsumerWidget {
+  const _ThemeModePicker();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mode = ref.watch(themeModeProvider);
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 16, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Modo',
+            style: TextStyle(
+              color: AppTheme.textPrimary,
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 10),
+          _WideSegment<ThemeMode>(
+            value: mode,
+            options: [
+              for (final option in _ThemeOption.list)
+                _SegmentOption(option.label, option.icon, option.mode),
+            ],
+            onChanged: (mode) =>
+                ref.read(themeModeProvider.notifier).select(mode),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Selector de tema: una tira horizontal de círculos que se desliza (12
+/// paletas), con el nombre de la elegida en la fila del título.
+class _PaletteStrip extends ConsumerWidget {
+  const _PaletteStrip();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = ref.watch(paletteProvider);
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 16, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                'Color',
+                style: TextStyle(
+                  color: AppTheme.textPrimary,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                current.name,
+                style: TextStyle(
+                  color: AppTheme.primaryLight,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 48,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              child: Row(
+                children: [
+                  for (final palette in AppPalette.all) ...[
+                    Semantics(
+                      button: true,
+                      selected: palette.id == current.id,
+                      label: 'Color ${palette.name}',
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(24),
+                        onTap: () => ref
+                            .read(paletteProvider.notifier)
+                            .select(palette),
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [palette.primary, palette.accent],
+                            ),
+                            border: Border.all(
+                              color: palette.id == current.id
+                                  ? Colors.white
+                                  : Colors.transparent,
+                              width: 3,
+                            ),
+                          ),
+                          child: palette.id == current.id
+                              ? const Icon(Icons.check_rounded,
+                                  size: 18, color: Colors.white)
+                              : null,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            '${AppPalette.all.length} paletas · desliza para ver todas',
+            style: TextStyle(
+              color: AppTheme.textSecondary,
+              fontSize: 12,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ────────────────────────── Visualizador ──────────────────────────
+
+/// Segmentado de la orientación de pantalla completa (Automático, Vertical,
+/// Horizontal). Se aplica en vivo si el reproductor está en pantalla completa.
+class _OrientationSegment extends ConsumerWidget {
+  const _OrientationSegment();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lock = ref.watch(orientationLockProvider);
+
+    return _WideSegment<OrientationLock>(
+      value: lock,
+      options: [
+        for (final option in OrientationLock.values)
+          _SegmentOption(option.label, null, option),
+      ],
+      onChanged: (option) =>
+          ref.read(orientationLockProvider.notifier).select(option),
+    );
+  }
+}
+
+// ────────────────────────── Temporizador de sueño ──────────────────────────
+
+/// Estado del temporizador con los minutos a la vista.
+class _SleepTimerStatusTile extends ConsumerWidget {
+  const _SleepTimerStatusTile();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sleepTimer = ref.watch(sleepTimerProvider);
+    final active = sleepTimer.isActive;
+    // Se redondea hacia arriba, igual que en la hoja: recién puesto quedan
+    // 4:59 de 5 y debe leer "5 min".
+    final minutes = (sleepTimer.remaining.inSeconds / 60).ceil();
+
     return _SettingsTile(
       icon: Icons.timer_rounded,
       iconColor: AppTheme.accent,
-      title: 'Temporizador de sueño',
-      subtitle: sleepTimer.isActive
-          ? 'Se detendrá en ${sleepTimer.remaining.inMinutes} min'
+      title: active ? 'Temporizador activo' : 'Temporizador de sueño',
+      subtitle: active
+          ? 'La música se detendrá en $minutes min'
           : 'Apagado',
+      trailing: active
+          ? Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppTheme.primary.withValues(alpha: 0.18),
+                border: Border.all(color: AppTheme.primary),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                '$minutes min',
+                style: TextStyle(
+                  color: AppTheme.primaryLight,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            )
+          : null,
+    );
+  }
+}
+
+/// Abre la hoja con las duraciones (5 a 90 min).
+class _SleepTimerDurationTile extends ConsumerWidget {
+  const _SleepTimerDurationTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Se observa para que el subtítulo refleje el cambio al volver de la hoja.
+    ref.watch(sleepTimerProvider);
+
+    return _SettingsTile(
+      icon: Icons.schedule_rounded,
+      iconColor: AppTheme.textSecondary,
+      title: 'Cambiar duración',
+      subtitle: '5, 10, 15, 20, 30, 45, 60 o 90 min',
       trailing: Icon(
         Icons.chevron_right_rounded,
         color: AppTheme.textSecondary,
@@ -293,6 +673,8 @@ class _SleepTimerTile extends ConsumerWidget {
     );
   }
 }
+
+// ────────────────────────── Resto ──────────────────────────
 
 /// Versión leída del propio paquete (pubspec.yaml / versionCode de Android),
 /// así no hay que mantener el número a mano en dos sitios.
@@ -372,7 +754,7 @@ class _SleepTimerSheetState extends ConsumerState<_SleepTimerSheet> {
                   width: 40,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: AppTheme.textSecondary.withOpacity(0.3),
+                    color: AppTheme.textSecondary.withValues(alpha: 0.3),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -458,140 +840,6 @@ class _SleepTimerSheetState extends ConsumerState<_SleepTimerSheet> {
   }
 }
 
-/// Opciones del modo claro/oscuro.
-class _ThemeOption {
-  const _ThemeOption(this.label, this.icon, this.mode);
-
-  final String label;
-  final IconData icon;
-  final ThemeMode mode;
-
-  static const List<_ThemeOption> list = [
-    _ThemeOption('Claro', Icons.light_mode_rounded, ThemeMode.light),
-    _ThemeOption('Oscuro', Icons.dark_mode_rounded, ThemeMode.dark),
-    _ThemeOption('Sistema', Icons.brightness_auto_rounded, ThemeMode.system),
-  ];
-}
-
-/// Selector de modo: claro, oscuro o el que diga el sistema.
-class _ThemeModePicker extends ConsumerWidget {
-  const _ThemeModePicker();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final mode = ref.watch(themeModeProvider);
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, 16, 16, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Modo',
-            style: TextStyle(
-              color: AppTheme.textPrimary,
-              fontSize: 15,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            'Claro, oscuro o el que diga el sistema',
-            style: TextStyle(
-              color: AppTheme.textSecondary,
-              fontSize: 12,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final option in _ThemeOption.list)
-                ChoiceButton(
-                  icon: option.icon,
-                  label: option.label,
-                  selected: option.mode == mode,
-                  onTap: () => ref
-                      .read(themeModeProvider.notifier)
-                      .select(option.mode),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Selector de tema: un círculo por paleta.
-class _PalettePicker extends ConsumerWidget {
-  const _PalettePicker();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final current = ref.watch(paletteProvider);
-
-    return Padding(
-      padding: EdgeInsets.all(16),
-      child: Wrap(
-        spacing: 12,
-        runSpacing: 12,
-        children: [
-          for (final palette in AppPalette.all)
-            Semantics(
-              button: true,
-              selected: palette.id == current.id,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () =>
-                    ref.read(paletteProvider.notifier).select(palette),
-                child: SizedBox(
-                  width: 72,
-                  child: Column(
-                    children: [
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [palette.primary, palette.accent],
-                          ),
-                          border: Border.all(
-                            color: palette.id == current.id
-                                ? Colors.white
-                                : Colors.transparent,
-                            width: 3,
-                          ),
-                        ),
-                        child: palette.id == current.id
-                            ? const Icon(Icons.check_rounded,
-                                color: Colors.white)
-                            : null,
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        palette.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: AppTheme.textSecondary,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 /// Hoja del temporizador de sueño (también se abre desde el reproductor).
 void showSleepTimerSheet(BuildContext context) {
   showModalBottomSheet<void>(
@@ -603,49 +851,4 @@ void showSleepTimerSheet(BuildContext context) {
     backgroundColor: Colors.transparent,
     builder: (context) => _SleepTimerSheet(),
   );
-}
-
-/// Estilo de onda y orientación de la pantalla completa.
-class _WaveSettings extends ConsumerWidget {
-  const _WaveSettings();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final lock = ref.watch(orientationLockProvider);
-    return Padding(
-      padding: EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Estilo de ondas',
-            style: TextStyle(color: AppTheme.textPrimary, fontSize: 15),
-          ),
-          const SizedBox(height: 12),
-          const WaveStylePicker(),
-          const SizedBox(height: 20),
-          Text(
-            'Pantalla completa',
-            style: TextStyle(color: AppTheme.textPrimary, fontSize: 15),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final option in OrientationLock.values)
-                ChoiceButton(
-                  icon: option.icon,
-                  label: option.label,
-                  selected: option == lock,
-                  onTap: () => ref
-                      .read(orientationLockProvider.notifier)
-                      .select(option),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
 }
