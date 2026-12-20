@@ -40,10 +40,20 @@ class RadialStyle extends VisualizerStyle {
 
     final center = size.center(Offset.zero);
     final side = size.shortestSide;
-    final inner = side * innerFactor;
-    final reach = side * 0.19;
+    // La punta del rayo debe caber dentro del lienzo. Antes era
+    // 0.5*side + 9: los rayos se salían siempre 9 px del lado corto (y el
+    // strokeCap redondo añadía más), así que en vertical, donde el lienzo es
+    // estrecho y alto, el círculo se recortaba a los lados. Ahora la punta
+    // toca como máximo el borde con margen: el círculo llena exactamente el
+    // lado menor en las dos orientaciones, sin cortarse.
     // El espectro se refleja para que el círculo no tenga un "corte".
     final total = data.length * 2;
+    final stroke = max(3.0, side * innerFactor * 2 * pi / total * 0.55);
+    final tip = side / 2 - stroke / 2 - 3;
+    if (tip <= 8) return;
+    // inner deja sitio para el rayo mínimo (5 px) antes de la punta.
+    final inner = min(tip * 0.62, tip - 10);
+    final reach = max(1.0, tip - inner - 9);
     final spin = _clock.elapsedMicroseconds / 1e6 * 0.12;
 
     final paint = Paint()

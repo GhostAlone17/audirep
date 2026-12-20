@@ -19,7 +19,7 @@ const List<String> visualizerStyleNames = [
   'Túnel de pulsos',
   'Bloques retro',
   'Onda clásica',
-  'Ráfagas',
+  'Espectro neón',
   'Picos',
   'Montaña',
   'VU clásico',
@@ -41,7 +41,7 @@ const Map<String, IconData> visualizerStyleIcons = {
   'Túnel de pulsos': Icons.track_changes_rounded,
   'Bloques retro': Icons.dashboard_rounded,
   'Onda clásica': Icons.space_bar_rounded,
-  'Ráfagas': Icons.flare_rounded,
+  'Espectro neón': Icons.electric_bolt_rounded,
   'Picos': Icons.trending_up_rounded,
   'Montaña': Icons.terrain_rounded,
   'VU clásico': Icons.speed_rounded,
@@ -68,7 +68,7 @@ const Map<String, List<String>> visualizerStyleGroups = {
     'Túnel de pulsos',
     'Bloques retro',
     'Onda clásica',
-    'Ráfagas',
+    'Espectro neón',
     'Picos',
     'Montaña',
     'VU clásico',
@@ -95,6 +95,7 @@ class VisualizerStyleNotifier extends StateNotifier<String> {
   Future<void> _load() async {
     var saved = await _prefs.getString(_styleKey);
     if (saved == 'Partículas') saved = 'Líquido'; // se sustituyó
+    if (saved == 'Ráfagas') saved = 'Espectro neón'; // se sustituyó
     if (!mounted || _touched || saved == null) return;
     if (visualizerStyleNames.contains(saved)) state = saved;
   }

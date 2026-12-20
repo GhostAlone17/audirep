@@ -1,11 +1,11 @@
 import 'package:audi_rep/features/visualizer/styles/aurora_style.dart';
 import 'package:audi_rep/features/visualizer/styles/bars_style.dart';
 import 'package:audi_rep/features/visualizer/styles/blocks_style.dart';
-import 'package:audi_rep/features/visualizer/styles/burst_style.dart';
 import 'package:audi_rep/features/visualizer/styles/fireflies_style.dart';
 import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
 import 'package:audi_rep/features/visualizer/styles/mirror_style.dart';
 import 'package:audi_rep/features/visualizer/styles/mountain_style.dart';
+import 'package:audi_rep/features/visualizer/styles/neon_spectrum_style.dart';
 import 'package:audi_rep/features/visualizer/styles/orb_style.dart';
 import 'package:audi_rep/features/visualizer/styles/oscilloscope_style.dart';
 import 'package:audi_rep/features/visualizer/styles/peak_style.dart';
@@ -29,7 +29,7 @@ void main() {
     expect(TunnelStyle().name, 'Túnel de pulsos');
     expect(BlocksStyle().name, 'Bloques retro');
     expect(WaveformStyle().name, 'Onda clásica');
-    expect(BurstStyle().name, 'Ráfagas');
+    expect(NeonSpectrumStyle().name, 'Espectro neón');
     expect(PeakStyle().name, 'Picos');
     expect(MountainStyle().name, 'Montaña');
     expect(VuStyle().name, 'VU clásico');
@@ -89,7 +89,7 @@ void main() {
     final styles = <String, dynamic>{
       'Bloques retro': BlocksStyle(),
       'Onda clásica': WaveformStyle(),
-      'Ráfagas': BurstStyle(),
+      'Espectro neón': NeonSpectrumStyle(),
       'Picos': PeakStyle(),
       'Montaña': MountainStyle(),
       'VU clásico': VuStyle(),
@@ -123,7 +123,7 @@ void main() {
       TunnelStyle(),
       BlocksStyle(),
       WaveformStyle(),
-      BurstStyle(),
+      NeonSpectrumStyle(),
       PeakStyle(),
       MountainStyle(),
       VuStyle(),
@@ -164,7 +164,7 @@ void main() {
       TunnelStyle(),
       BlocksStyle(),
       WaveformStyle(),
-      BurstStyle(),
+      NeonSpectrumStyle(),
       PeakStyle(),
       MountainStyle(),
       VuStyle(),

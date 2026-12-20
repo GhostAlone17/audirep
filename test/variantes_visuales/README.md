@@ -89,6 +89,11 @@ Las tres primeras son las que **marcaste en tu imagen**; las tres últimas, prop
 
 La hoja del selector muestra cómo quedaría **Clásicos (13)** + **Para descanso (5)** con la agrupación.
 
+> **Sustitución posterior:** **Ráfagas** se retiró del selector y en su lugar
+> entró **Espectro neón**, variante neón de Bloques retro (barras cuantizadas
+> en bloques con halo de resplandor, `neon_spectrum_style.dart`). Quien tenga
+> «Ráfagas» guardado migra automáticamente al nuevo estilo.
+
 ---
 
 ## Widgets de pantalla de inicio (`widgets/inicio_widgets.html`)

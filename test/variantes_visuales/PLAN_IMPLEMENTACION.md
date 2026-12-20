@@ -74,6 +74,11 @@ Elegido por el usuario:
 
 Iconos: todos son `Icons.*_rounded` estándar de Material; si alguno no existiera, `flutter analyze` lo señala al compilar el mapa (se sustituye en el acto).
 
+> **Actualización posterior:** la fila 8 (`burst_style.dart` / Ráfagas) se
+> sustituyó por `neon_spectrum_style.dart` / **Espectro neón** (bloques
+> cuantizados con halo neón, petición posterior); `burst_style.dart` se
+> eliminó y el icono pasó a `Icons.electric_bolt_rounded`.
+
 ### Registro (3 puntos obligatorios)
 
 1. **`visualizer_settings.dart`**: ampliar `visualizerStyleNames` a **17** en este orden → 6 actuales + 6 clásicas + 5 descanso (los de descanso al final, para que el grupo «Para descanso» sean los últimos 5). Añadir los 11 en `visualizerStyleIcons`.
