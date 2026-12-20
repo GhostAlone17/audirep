@@ -281,20 +281,31 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
           if (style is RadialStyle) {
             final side = constraints.biggest.shortestSide;
             final art = side * RadialStyle.innerFactor * 2 - 16;
-            return Stack(
-              alignment: Alignment.center,
-              children: [
-                Positioned.fill(child: visualizer),
-                if (art > 0)
-                  ClipOval(
-                    child: AlbumArtWidget(
-                      key: ValueKey(audioId),
-                      audioId: audioId,
-                      size: art,
-                      radius: art / 2,
+            // La columna del reproductor entrega anchura suelta: sin un tamaño
+            // explícito el Stack se encoge al de la carátula (su único hijo con
+            // tamaño) y todo el círculo queda pintado DETRÁS de la carátula
+            // (en pantalla completa los constraints son ajustados por el
+            // Stack.expand, por eso allí sí se ve). Se fuerza el área a llenar
+            // el hueco disponible, igual que en pantalla completa.
+            return SizedBox(
+              width: constraints.maxWidth.isFinite ? constraints.maxWidth : null,
+              height:
+                  constraints.maxHeight.isFinite ? constraints.maxHeight : null,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Positioned.fill(child: visualizer),
+                  if (art > 0)
+                    ClipOval(
+                      child: AlbumArtWidget(
+                        key: ValueKey(audioId),
+                        audioId: audioId,
+                        size: art,
+                        radius: art / 2,
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             );
           }
           final artWidget = AspectRatio(
