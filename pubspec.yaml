@@ -49,6 +49,7 @@ dependencies:
   # Utilidades
   uuid: ^4.3.3
   intl: ^0.19.0
+  home_widget: ^0.11.0
 
 dev_dependencies:
   flutter_test:

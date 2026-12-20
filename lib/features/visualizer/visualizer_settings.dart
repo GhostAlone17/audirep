@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audi_rep/core/preferences/app_preferences.dart';
+import 'package:audi_rep/features/widget/widget_bridge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -103,6 +104,8 @@ class VisualizerStyleNotifier extends StateNotifier<String> {
     _touched = true;
     state = name;
     unawaited(_prefs.setString(_styleKey, name));
+    // El widget de onda (W2) muestra el estilo elegido.
+    WidgetBridge.instance.setStyle(name);
   }
 }
 

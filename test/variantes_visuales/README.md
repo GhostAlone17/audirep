@@ -91,6 +91,48 @@ La hoja del selector muestra cómo quedaría **Clásicos (13)** + **Para descans
 
 ---
 
+## Widgets de pantalla de inicio (`widgets/inicio_widgets.html`)
+
+Boceto (2026-12-20) con las 4 piezas pedidas, tema oscuro de la app y datos
+reales (cola de reproducción con su origen, carátula, estado):
+
+| Widget | Tamaño | Contenido |
+|--------|--------|-----------|
+| **W1 · Siguientes** | 4×2 | Canción actual + controles + 3 de la cola en orden (biblioteca/búsqueda/sección) |
+| **W2 · Onda** | 4×2 | Canción + onda viva **con el estilo elegido en Ajustes → Onda** (los 18 se mapean a 3 familias nativas: barras · línea · agujas) |
+| **W3 · Compacto** | 4×1 | Carátula + título + progreso + ⏮ ▶ ⏭ |
+| **W4 · Atajos** | 2×2 | Aleatorio · Favoritos · Continuar · Cola |
+
+**Estado de implementación:**
+- **Fase 1 (hecha):** puente `lib/features/widget/widget_bridge.dart`
+  (`home_widget`) + provider nativo `AudiRepWidgetProvider` con W3 y W1,
+  controles por MediaButton (funcionan con la app en segundo plano), estado
+  vacío y cola respetando el orden real de reproducción. Tests en
+  `test/home_widgets_test.dart`.
+- **Fase 2 (pendiente):** W2 con la onda del estilo elegido + push de FFT.
+- **Fase 3 (pendiente):** W4 atajos, refresco al arrancar y docs de prueba
+  manual en dispositivo.
+
+### Cómo probar la Fase 1 en el dispositivo
+
+1. Instalar: `flutter build apk --debug` y `flutter install`, o `flutter run`.
+2. Añadir el widget: mantener pulsado el fondo → **Widgets** → **AudiRep**.
+   - Pantalla pequeña o 4×1 → se muestra el **W3 compacto** (carátula, título,
+     progreso y ⏮ ▶ ⏭).
+   - Espacio 4×2 o mayor → se muestra el **W1** con la sección
+     **A CONTINUACIÓN · n** bajo la canción actual.
+3. Reproducir una canción desde la app (biblioteca, búsqueda o una sección):
+   el widget se actualiza solo con título, artista, carátula y cola.
+4. Controles: ⏮ ▶/⏸ ⏭ funcionan **con la app cerrada** (van por MediaButton).
+5. Cambiar de canción o avanzar en la cola → las 3 filas del W1 cambian
+   respetando el orden real (si el aleatorio está activo, el orden barajado).
+6. Estado vacío: al parar/borrar la reproducción el widget muestra
+   «Nada en reproducción»; al tocarlo se abre la app.
+7. Progreso del W3: se mueve mientras suena, actualizándose como máximo cada
+   15 s (en pausa no gasta batería con redibujados).
+
+---
+
 ## Decisiones tomadas
 
 | Pantalla | Elección |

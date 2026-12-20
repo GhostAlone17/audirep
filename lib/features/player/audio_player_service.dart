@@ -8,6 +8,7 @@ import 'package:audi_rep/features/library/custom_covers.dart';
 import 'package:audi_rep/features/player/audio_handler.dart';
 import 'package:audi_rep/features/player/audio_player_state.dart';
 import 'package:audi_rep/features/player/play_queue.dart';
+import 'package:audi_rep/features/widget/widget_bridge.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -79,6 +80,9 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState>
   /// Canciones de la cola actual y posición de la que suena.
   List<Song> get queueSongs => _queue.songs;
   int get queueIndex => _queue.currentIndex;
+
+  /// Próximas canciones en orden de reproducción (para el widget de inicio).
+  List<Song> upcomingSongs(int count) => _queue.upcoming(count);
 
   AudioPlayer _createPlayer() {
     // Normal: just_audio pide el foco de audio y pausa solo ante llamadas,
@@ -528,8 +532,20 @@ final audioPlayerServiceProvider =
     );
     final removeListener =
         service.addListener(handler.publish, fireImmediately: false);
+    // Widgets de pantalla de inicio: reciben canción, carátula y cola.
+    final bridge = WidgetBridge.instance;
+    bridge.attachHandler(handler);
+    final removeWidgetListener = service.addListener(
+      (s) => bridge.sync(
+        s,
+        service.upcomingSongs(WidgetBridge.upcomingCount),
+      ),
+      fireImmediately: false,
+    );
     ref.onDispose(() {
       removeListener();
+      removeWidgetListener();
+      bridge.detach();
       handler.detach();
     });
   }

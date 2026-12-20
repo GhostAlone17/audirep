@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>AudiRep · Widgets de pantalla de inicio</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0A0A0A;--surface:#1A1A2E;--card:#16213E;--card2:#1A2744;--card3:#24314F;
+  --primary:#0984E3;--plight:#74B9FF;--accent:#00CEC9;
+  --text:#EAEAEA;--text2:#B2B2B2;--line:rgba(255,255,255,.08);
+}
+body{background:#131318;color:var(--text);font-family:"Segoe UI",Roboto,-apple-system,Helvetica,Arial,sans-serif;padding:36px 26px 72px}
+.page{max-width:1180px;margin:0 auto}
+h1{font-size:26px;font-weight:800;letter-spacing:-.6px}
+.lead{color:#9aa2b1;font-size:14px;line-height:1.65;max-width:960px;margin-top:10px}
+.lead b{color:#d6dae2;font-weight:600}
+h2{font-size:19px;font-weight:700;margin:46px 0 4px}
+.h2sub{color:#9aa2b1;font-size:13px;max-width:960px}
+.row{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start;margin-top:18px}
+.cap{font-size:12.5px;color:#9aa2b1;margin-top:8px;max-width:330px}
+.cap b{color:#d6dae2;font-weight:600}
+.badge{font-size:9.5px;font-weight:800;padding:3px 8px;border-radius:999px;background:rgba(255,255,255,.07);color:#9aa2b1;border:1px solid rgba(255,255,255,.12);text-transform:uppercase;letter-spacing:.4px}
+.badge.mv{color:#74B9FF;background:rgba(9,132,227,.12);border-color:rgba(116,185,255,.3)}
+.badge.ok{color:#00CEC9;background:rgba(0,206,201,.1);border-color:rgba(0,206,201,.3)}
+table{border-collapse:collapse;width:100%;max-width:960px;margin-top:14px;font-size:13px}
+th,td{border:1px solid var(--line);padding:9px 12px;text-align:left;vertical-align:top}
+th{background:#1a1a22;color:#d6dae2;font-weight:700;font-size:12px;letter-spacing:.3px}
+td{color:#9aa2b1;background:#15151b}
+td b{color:#d6dae2}
+code{background:#1a1a22;border:1px solid var(--line);border-radius:5px;padding:1px 6px;font-size:12px;color:#74B9FF}
+
+/* ─────────── widgets ─────────── */
+.wg{background:linear-gradient(180deg,#14141C 0%,#0F0F16 100%);border:1px solid rgba(255,255,255,.1);border-radius:22px;box-shadow:0 14px 34px rgba(0,0,0,.45);overflow:hidden;position:relative}
+.wg .src{position:absolute;top:8px;right:10px;font-size:8.5px;font-weight:800;letter-spacing:.4px;color:#8fa3c0;background:rgba(9,132,227,.16);border:1px solid rgba(116,185,255,.28);padding:2px 7px;border-radius:999px}
+.art{border-radius:8px;background:linear-gradient(135deg,#0984E3,#00CEC9);display:flex;align-items:center;justify-content:center;flex:none;overflow:hidden}
+.art svg{width:60%;height:60%;opacity:.85}
+.ttl{font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.art2{font-size:11px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctl{display:flex;align-items:center;gap:10px;flex:none}
+.ctl .b{width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center}
+.ctl .b.p{background:var(--primary);box-shadow:0 4px 12px rgba(9,132,227,.5)}
+.ctl svg{width:13px;height:13px;fill:#EAEAEA}
+.ctl .b.p svg{width:14px;height:14px}
+
+/* W1 · Reproduciendo + siguientes */
+.w-now{width:340px;min-height:170px;padding:12px 14px;display:flex;flex-direction:column;gap:9px}
+.w-now .cur{display:flex;gap:11px;align-items:center}
+.w-now .art{width:52px;height:52px}
+.w-now .meta{min-width:0;flex:1}
+.w-now .ttl{font-size:14px}
+.w-now .hr{height:1px;background:var(--line)}
+.w-now .next-h{display:flex;justify-content:space-between;align-items:center;font-size:9.5px;font-weight:800;letter-spacing:.7px;color:#7f8ba1;text-transform:uppercase}
+.w-now .next-h span{color:#5b6474;font-weight:700;letter-spacing:.3px;text-transform:none}
+.w-now .q{display:flex;flex-direction:column;gap:7px}
+.w-now .qi{display:flex;gap:9px;align-items:center;min-width:0}
+.w-now .qi .art{width:26px;height:26px;border-radius:6px}
+.w-now .qi .n{font-size:9px;font-weight:800;color:#5b6474;width:10px;flex:none;text-align:center}
+.w-now .qi .meta{min-width:0;flex:1}
+.w-now .qi .ttl{font-size:12px;font-weight:600}
+.w-now .qi .art2{font-size:10px}
+
+/* W2 · Reproduciendo + onda */
+.w-wave{width:340px;height:170px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.w-wave .cur{display:flex;gap:11px;align-items:center}
+.w-wave .art{width:52px;height:52px}
+.w-wave .meta{min-width:0;flex:1}
+.w-wave .ttl{font-size:14px}
+.wavebox{flex:1;border-radius:12px;background:radial-gradient(120% 130% at 50% 120%,rgba(9,132,227,.2),transparent 70%),#0B0B12;border:1px solid var(--line);display:flex;align-items:flex-end;justify-content:center;gap:3px;padding:9px 12px 8px;position:relative;overflow:hidden}
+.wavebox .chip{position:absolute;top:7px;left:9px;font-size:8.5px;font-weight:800;letter-spacing:.5px;color:#00CEC9;background:rgba(0,206,201,.12);border:1px solid rgba(0,206,201,.3);padding:2px 7px;border-radius:999px}
+.wavebox .pct{position:absolute;top:7px;right:9px;font-size:9px;font-weight:700;color:#5b6474}
+.bars{display:flex;align-items:flex-end;gap:3px;height:100%;padding-top:14px}
+.bars i{width:5px;border-radius:3px;background:linear-gradient(to top,#00CEC9,#74B9FF);animation:wv .9s ease-in-out infinite alternate;transform-origin:bottom}
+@keyframes wv{from{transform:scaleY(.18)}to{transform:scaleY(1)}}
+
+/* variantes de estilo en W2 */
+.wavescroll{position:absolute;left:0;top:50%;height:64px;width:200%;transform:translateY(-50%);animation:wsx 3.6s linear infinite}
+@keyframes wsx{from{transform:translate(0,-50%)}to{transform:translate(-50%,-50%)}}
+.mini-vu{display:flex;gap:26px;align-items:flex-end;justify-content:center;height:100%;padding-top:18px}
+.mini-vu .m{display:flex;flex-direction:column;align-items:center;gap:4px}
+.mini-vu .g{position:relative;width:96px;height:48px;border:2.5px solid rgba(255,255,255,.25);border-bottom:none;border-radius:96px 96px 0 0;
+  background:radial-gradient(120% 110% at 50% 105%,rgba(9,132,227,.3),transparent 72%)}
+.mini-vu .g::before{content:"";position:absolute;left:50%;bottom:-5px;width:9px;height:9px;margin-left:-4.5px;border-radius:50%;background:#EAEAEA;z-index:2}
+.mini-vu .n{position:absolute;left:50%;bottom:0;width:3px;height:38px;margin-left:-1.5px;border-radius:2px;background:linear-gradient(to top,#00CEC9,#74B9FF);
+  transform-origin:bottom center;transform:rotate(-50deg);animation:vun var(--d,.6s) cubic-bezier(.34,1.35,.5,1) infinite alternate;animation-delay:var(--dl,0s)}
+.mini-vu .m:nth-child(2) .n{--d:.72s;--dl:-.3s}
+.mini-vu .lbl{font-size:9px;font-weight:800;color:#B2B2B2;letter-spacing:1.4px}
+@keyframes vun{from{transform:rotate(-50deg)}to{transform:rotate(47deg)}}
+
+/* W3 · Compacto 4×1 */
+.w-slim{width:340px;height:74px;padding:10px 12px;display:flex;gap:11px;align-items:center}
+.w-slim .art{width:46px;height:46px}
+.w-slim .meta{min-width:0;flex:1}
+.w-slim .ttl{font-size:13.5px}
+.w-slim .prog{height:3px;border-radius:3px;background:rgba(255,255,255,.1);margin-top:7px;overflow:hidden}
+.w-slim .prog i{display:block;height:100%;width:42%;background:linear-gradient(90deg,#00CEC9,#74B9FF);border-radius:3px}
+
+/* W4 · Atajos 2×2 */
+.w-tiles{width:170px;height:170px;padding:11px;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:8px}
+.tile{border-radius:14px;background:var(--card2);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:10.5px;font-weight:700;color:#d6dae2;text-align:center}
+.tile svg{width:19px;height:19px;fill:none;stroke:#74B9FF;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tile.a{background:linear-gradient(160deg,rgba(9,132,227,.35),rgba(0,206,201,.14));border-color:rgba(116,185,255,.3)}
+.tile.a svg{stroke:#EAEAEA}
+
+/* estado vacío */
+.w-empty{width:340px;height:96px;padding:14px;display:flex;gap:12px;align-items:center}
+.w-empty .ph{width:48px;height:48px;border-radius:10px;background:#1A1A22;border:1px dashed rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;flex:none}
+.w-empty .ph svg{width:22px;height:22px;fill:none;stroke:#5b6474;stroke-width:1.8}
+.w-empty .ttl{font-size:13.5px}
+.w-empty .art2{font-size:11px;margin-top:3px}
+
+/* pantalla de inicio simulada */
+.phone{width:374px;border-radius:34px;background:linear-gradient(180deg,#0B1220,#07070C);border:1px solid #26262f;box-shadow:0 30px 70px rgba(0,0,0,.6);padding:14px 16px 18px;position:relative}
+.phone .status{display:flex;justify-content:space-between;font-size:10.5px;font-weight:700;color:#c7cedb;padding:2px 6px 12px}
+.phone .icons{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 10px;margin-top:16px}
+.phone .ic{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:9px;color:#8b93a5}
+.phone .ic .sq{width:44px;height:44px;border-radius:13px;background:#171722;border:1px solid rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center}
+.phone .ic .sq svg{width:20px;height:20px;fill:none;stroke:#6b7280;stroke-width:1.7}
+.phone .dock{margin-top:16px;background:rgba(255,255,255,.05);border-radius:22px;padding:10px;display:flex;justify-content:space-around;align-items:center}
+.phone .dock .sq{width:44px;height:44px;border-radius:13px;background:#171722;border:1px solid rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center}
+.phone .dock .sq svg{width:20px;height:20px;fill:none;stroke:#6b7280;stroke-width:1.7}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Widgets de pantalla de inicio <span class="badge mv">boceto</span> <span class="badge">android</span> <span class="badge ok">fase 1</span></h1>
+  <p class="lead">
+    Cuatro piezas para la pantalla de inicio, con el <b>tema oscuro de AudiRep</b> y datos reales que la app
+    ya produce: la <b>cola de reproducción</b> (que respeta el orden desde el que lanzaste la canción —
+    biblioteca, búsqueda o la sección en la que estabas), la carátula en caché y el estado del reproductor.
+    Actualizaciones por <b>MediaSession</b>: el widget muestra lo que suena aunque la app esté cerrada, y los
+    controles mandan sin arrancar Flutter.
+  </p>
+
+  <h2>En la pantalla de inicio</h2>
+  <p class="h2sub">Composición realista: widget «Reproduciendo + siguientes» arriba, atajos abajo. El widget de onda iría en otra pantalla o debajo.</p>
+  <div class="row">
+    <div class="phone">
+      <div class="status"><span>9:41</span><span>▮▮▮ ⌁ 87%</span></div>
+
+      <div class="wg w-now">
+        <span class="src">Biblioteca · por álbum</span>
+        <div class="cur">
+          <div class="art"><svg viewBox="0 0 24 24"><path fill="#fff" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3z"/></svg></div>
+          <div class="meta">
+            <div class="ttl">Midnight City</div>
+            <div class="art2">M83 · Hurry Up, We're Dreaming</div>
+          </div>
+          <div class="ctl">
+            <div class="b"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6L18 18V6z"/></svg></div>
+            <div class="b p"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div>
+            <div class="b"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></div>
+          </div>
+        </div>
+        <div class="hr"></div>
+        <div class="next-h">A continuación <span>de la cola · 14</span></div>
+        <div class="q">
+          <div class="qi">
+            <span class="n">1</span>
+            <div class="art"><svg viewBox="0 0 24 24"><path fill="#fff" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3z"/></svg></div>
+            <div class="meta"><div class="ttl">Wait</div><div class="art2">M83</div></div>
+          </div>
+          <div class="qi">
+            <span class="n">2</span>
+            <div class="art" style="background:linear-gradient(135deg,#A55EEA,#FD79A8)"><svg viewBox="0 0 24 24"><path fill="#fff" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3z"/></svg></div>
+            <div class="meta"><div class="ttl">Reunion</div><div class="art2">C. Tangana</div></div>
+          </div>
+          <div class="qi">
+            <span class="n">3</span>
+            <div class="art" style="background:linear-gradient(135deg,#E17055,#FDCB6E)"><svg viewBox="0 0 24 24"><path fill="#fff" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3z"/></svg></div>
+            <div class="meta"><div class="ttl">The Less I Know The Better</div><div class="art2">Tame Impala</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="icons">
+        <div class="ic"><div class="sq"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></div>Biblioteca</div>
+        <div class="ic"><div class="sq"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></div>Buscar</div>
+        <div class="ic"><div class="sq"><svg viewBox="0 0 24 24"><path d="M12 21s-7-4.6-9.5-9A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 9.5 6c-2.5 4.4-9.5 9-9.5 9z"/></svg></div>Favoritos</div>
+        <div class="ic"><div class="sq"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></div>Listas</div>
+      </div>
+
+      <div class="wg w-tiles" style="margin-top:16px">
+        <div class="tile a"><svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>Aleatorio</div>
+        <div class="tile"><svg viewBox="0 0 24 24"><path d="M12 21s-7-4.6-9.5-9A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 9.5 6c-2.5 4.4-9.5 9-9.5 9z"/></svg>Favoritos</div>
+        <div class="tile"><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 1 2 5"/><path d="M5 8v4h4"/></svg>Continuar</div>
+        <div class="tile"><svg viewBox="0 0 24 24"><path d="M4 6h11M4 12h11M4 18h7"/><path d="M18 10v8M15 15l3 3 3-3"/></svg>Cola</div>
+      </div>
+
+      <div class="dock">
+        <div class="sq"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></div>
+        <div class="sq"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></div>
+        <div class="sq"><svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3z"/></svg></div>
+        <div class="sq"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="wg w-slim">
+        <span class="src">4×1</span>
+        <div class="art"><svg viewBox="0 0 24 24"><path fill="#fff" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3z"/></svg></div>
+        <div class="meta">
+          <div class="ttl">Midnight City</div>
+          <div class="art2">M83</div>
+          <div class="prog"><i></i></div>
+        </div>
+        <div class="ctl">
+          <div class="b"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6L18 18V6z"/></svg></div>
+          <div class="b p"><svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm10 0v14l-7-7z"/></svg></div>
+          <div class="b"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></div>
+        </div>
+      </div>
+      <div class="cap"><b>W3 · Compacto (4×1)</b>: lo mínimo útil — carátula, título, progreso y transportes. Ideal para la pantalla principal.</div>
+
+      <div class="wg w-empty" style="margin-top:22px">
+        <div class="ph"><svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3z"/></svg></div>
+        <div>
+          <div class="ttl">Nada en reproducción</div>
+          <div class="art2">Toca para abrir AudiRep</div>
+        </div>
+      </div>
+      <div class="cap"><b>Estado vacío</b>: al tocarlo abre la biblioteca. Después de reiniciar el móvil, el widget muestra este estado hasta que vuelva a sonar algo.</div>
+    </div>
+  </div>
+
+  <h2>W1 · Reproduciendo + siguientes <span class="badge">4×2</span></h2>
+  <p class="h2sub">Tu primera idea. Arriba la canción actual con controles; debajo, la cola tal y como se montó al reproducir (el mismo orden de biblioteca, búsqueda o sección).</p>
+  <div class="row">
+    <div>
+      <div class="wg w-now">
+        <span class="src">Biblioteca · por álbum</span>
+        <div class="cur">
+          <div class="art"><svg viewBox="0 0 24 24"><path fill="#fff" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3z"/></svg></div>
+          <div class="meta">
+            <div class="ttl">Midnight City</div>
+            <div class="art2">M83 · Hurry Up, We're Dreaming</div>
+          </div>
+          <div class="ctl">
+            <div class="b"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6L18 18V6z"/></svg></div>
+            <div class="b p"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div>
+            <div class="b"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></div>
+          </div>
+        </div>
+        <div class="hr"></div>
+        <div class="next-h">A continuación <span>de la cola · 14</span></div>
+        <div class="q">
+          <div class="qi">
+            <span class="n">1</span>
+            <div class="art"><svg viewBox="0 0 24 24"><path fill="#fff" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3z"/></svg></div>
+            <div class="meta"><div class="ttl">Wait</div><div class="art2">M83</div></div>
+          </div>
+          <div class="qi">
+            <span class="n">2</span>
+            <div class="art" style="background:linear-gradient(135deg,#A55EEA,#FD79A8)"><svg viewBox="0 0 24 24"><path fill="#fff" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3z"/></svg></div>
+            <div class="meta"><div class="ttl">Reunion</div><div class="art2">C. Tangana</div></div>
+          </div>
+          <div class="qi">
+            <span class="n">3</span>
+            <div class="art" style="background:linear-gradient(135deg,#E17055,#FDCB6E)"><svg viewBox="0 0 24 24"><path fill="#fff" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3z"/></svg></div>
+            <div class="meta"><div class="ttl">The Less I Know The Better</div><div class="art2">Tame Impala</div></div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><b>La etiqueta azul</b> indica de dónde salió la cola. Tocar la canción actual → reanuda; tocar una siguiente → salta a ella y reordena la cola (como en la app).</div>
+    </div>
+    <div>
+      <div class="wg w-now" style="width:300px">
+        <span class="src">Buscar · “midnight”</span>
+        <div class="cur">
+          <div class="art" style="background:linear-gradient(135deg,#E17055,#FDCB6E)"><svg viewBox="0 0 24 24"><path fill="#fff" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3z"/></svg></div>
+          <div class="meta">
+            <div class="ttl">The Less I Know The Better</div>
+            <div class="art2">Tame Impala</div>
+          </div>
+          <div class="ctl">
+            <div class="b p"><svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm10 0v14l-7-7z"/></svg></div>
+            <div class="b"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></div>
+          </div>
+        </div>
+        <div class="hr"></div>
+        <div class="next-h">A continuación <span>de la cola · 3</span></div>
+        <div class="q">
+          <div class="qi">
+            <span class="n">1</span>
+            <div class="art" style="background:linear-gradient(135deg,#0984E3,#00CEC9)"><svg viewBox="0 0 24 24"><path fill="#fff" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3z"/></svg></div>
+            <div class="meta"><div class="ttl">Let It Happen</div><div class="art2">Tame Impala</div></div>
+          </div>
+          <div class="qi">
+            <span class="n">2</span>
+            <div class="art" style="background:linear-gradient(135deg,#6C5CE7,#A29BFE)"><svg viewBox="0 0 24 24"><path fill="#fff" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3z"/></svg></div>
+            <div class="meta"><div class="ttl">Feels Like We Only Go Backwards</div><div class="art2">Tame Impala</div></div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><b>Versión compacta (4×2 sin lista larga)</b>: si la cola tiene pocas canciones, el widget se autoajusta y muestra solo 2.</div>
+    </div>
+  </div>
+
+  <h2>W2 · Reproduciendo + onda <span class="badge">4×2</span></h2>
+  <p class="h2sub">Tu segunda idea: la canción con una mini onda viva. La onda usa el <b>mismo estilo que el visualizador de la app</b> (aquí «Barras», pero vale cualquiera de los 18) y se actualiza mientras suena.</p>
+  <div class="row">
+    <div>
+      <div class="wg w-wave">
+        <span class="src">Biblioteca · por álbum</span>
+        <div class="cur">
+          <div class="art"><svg viewBox="0 0 24 24"><path fill="#fff" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3z"/></svg></div>
+          <div class="meta">
+            <div class="ttl">Midnight City</div>
+            <div class="art2">M83 · Hurry Up, We're Dreaming</div>
+          </div>
+          <div class="ctl">
+            <div class="b"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6L18 18V6z"/></svg></div>
+            <div class="b p"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div>
+            <div class="b"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></div>
+          </div>
+        </div>
+        <div class="wavebox">
+          <span class="chip">⚡ Barras</span>
+          <span class="pct">1:47 / 4:03</span>
+          <div class="bars">
+            <i style="animation-delay:-.1s"></i><i style="animation-delay:-.35s"></i>
+            <i style="animation-delay:-.6s"></i><i style="animation-delay:-.2s"></i>
+            <i style="animation-delay:-.75s"></i><i style="animation-delay:-.45s"></i>
+            <i style="animation-delay:-.05s"></i><i style="animation-delay:-.55s"></i>
+            <i style="animation-delay:-.3s"></i><i style="animation-delay:-.68s"></i>
+            <i style="animation-delay:-.15s"></i><i style="animation-delay:-.5s"></i>
+            <i style="animation-delay:-.4s"></i><i style="animation-delay:-.72s"></i>
+            <i style="animation-delay:-.25s"></i><i style="animation-delay:-.58s"></i>
+            <i style="animation-delay:-.08s"></i><i style="animation-delay:-.48s"></i>
+            <i style="animation-delay:-.65s"></i><i style="animation-delay:-.33s"></i>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><b>La onda reacciona al audio real</b> mientras la app está en primer plano; en segundo plano sigue un patrón suave (Android limita lo que un widget puede animar sin gastar batería).</div>
+    </div>
+    <div>
+      <div class="wg w-wave" style="width:300px;height:150px">
+        <span class="src">4×2 · pausado</span>
+        <div class="cur">
+          <div class="art" style="background:linear-gradient(135deg,#A55EEA,#FD79A8)"><svg viewBox="0 0 24 24"><path fill="#fff" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3z"/></svg></div>
+          <div class="meta">
+            <div class="ttl">Reunion</div>
+            <div class="art2">C. Tangana · El Madrileño</div>
+          </div>
+          <div class="ctl">
+            <div class="b"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6L18 18V6z"/></svg></div>
+            <div class="b p"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div>
+            <div class="b"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></div>
+          </div>
+        </div>
+        <div class="wavebox" style="align-items:center;justify-content:center">
+          <span class="chip">⏸ Pausado</span>
+          <span style="font-size:11px;color:#5b6474;font-weight:700;letter-spacing:1px">2:31 / 3:24</span>
+        </div>
+      </div>
+      <div class="cap"><b>Estado pausado</b>: la onda se congela (sin animación = sin gasto) y el centro muestra el progreso congelado.</div>
+    </div>
+  </div>
+
+  <h2>W2 · con el estilo que tengas seleccionado <span class="badge">4×2</span></h2>
+  <p class="h2sub">El chip y la onda usan <b>el mismo estilo de Ajustes → Onda</b> (está persistido, así que el widget lo sabe aunque se cierre la app). Aquí tres ejemplos con estilos reales de los 18:</p>
+  <div class="row">
+    <div>
+      <div class="wg w-wave" style="width:300px;height:150px">
+        <span class="src">estilo: Barras</span>
+        <div class="cur">
+          <div class="art" style="width:44px;height:44px"><svg viewBox="0 0 24 24"><path fill="#fff" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3z"/></svg></div>
+          <div class="meta"><div class="ttl">Midnight City</div><div class="art2">M83</div></div>
+        </div>
+        <div class="wavebox">
+          <span class="chip">⚡ Barras</span>
+          <div class="bars">
+            <i style="animation-delay:-.1s"></i><i style="animation-delay:-.35s"></i>
+            <i style="animation-delay:-.6s"></i><i style="animation-delay:-.2s"></i>
+            <i style="animation-delay:-.75s"></i><i style="animation-delay:-.45s"></i>
+            <i style="animation-delay:-.05s"></i><i style="animation-delay:-.55s"></i>
+            <i style="animation-delay:-.3s"></i><i style="animation-delay:-.68s"></i>
+            <i style="animation-delay:-.15s"></i><i style="animation-delay:-.5s"></i>
+            <i style="animation-delay:-.4s"></i><i style="animation-delay:-.72s"></i>
+            <i style="animation-delay:-.25s"></i><i style="animation-delay:-.58s"></i>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><b>Barras</b>: las barritas con el degradado de siempre.</div>
+    </div>
+    <div>
+      <div class="wg w-wave" style="width:300px;height:150px">
+        <span class="src">estilo: Líquido</span>
+        <div class="cur">
+          <div class="art" style="width:44px;height:44px;background:linear-gradient(135deg,#A55EEA,#FD79A8)"><svg viewBox="0 0 24 24"><path fill="#fff" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3z"/></svg></div>
+          <div class="meta"><div class="ttl">Reunion</div><div class="art2">C. Tangana</div></div>
+        </div>
+        <div class="wavebox" style="padding:0">
+          <span class="chip">🌊 Líquido</span>
+          <svg class="wavescroll" viewBox="0 0 400 64" preserveAspectRatio="none">
+            <path d="M0 32 Q25 8 50 32 T100 32 T150 32 T200 32 T250 32 T300 32 T350 32 T400 32" fill="none" stroke="#00CEC9" stroke-width="4" stroke-linecap="round" opacity=".9"/>
+            <path d="M0 32 Q25 56 50 32 T100 32 T150 32 T200 32 T250 32 T300 32 T350 32 T400 32" fill="none" stroke="#74B9FF" stroke-width="4" stroke-linecap="round" opacity=".55"/>
+          </svg>
+        </div>
+      </div>
+      <div class="cap"><b>Líquido</b>: la onda desplazándose, dos capas a distinta fase.</div>
+    </div>
+    <div>
+      <div class="wg w-wave" style="width:300px;height:164px">
+        <span class="src">estilo: VU clásico</span>
+        <div class="cur">
+          <div class="art" style="width:44px;height:44px;background:linear-gradient(135deg,#E17055,#FDCB6E)"><svg viewBox="0 0 24 24"><path fill="#fff" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3z"/></svg></div>
+          <div class="meta"><div class="ttl">The Less I Know The Better</div><div class="art2">Tame Impala</div></div>
+        </div>
+        <div class="wavebox" style="padding:0;overflow:hidden">
+          <span class="chip">🎙 VU clásico</span>
+          <div class="mini-vu">
+            <div class="m"><div class="g"><span class="n"></span></div><span class="lbl">L</span></div>
+            <div class="m"><div class="g"><span class="n"></span></div><span class="lbl">R</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="cap"><b>VU clásico</b>: en vez de barras, dos agujas bailando (con «Tablero clásico», las cuatro).</div>
+    </div>
+  </div>
+  <p class="h2sub" style="margin-top:10px">Los 18 estilos se agrupan en <b>tres familias de render nativo</b> —barras, onda y agujas— para que el widget no pese ni gaste batería; el chip siempre muestra el nombre real del estilo elegido.</p>
+
+  <h2>W4 · Atajos <span class="badge">2×2</span></h2>
+  <p class="h2sub">Accesos rápidos a las funciones principales, como pediste. Cada azulejo abre directamente su parte de la app.</p>
+  <div class="row">
+    <div>
+      <div class="wg w-tiles">
+        <div class="tile a"><svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>Aleatorio</div>
+        <div class="tile"><svg viewBox="0 0 24 24"><path d="M12 21s-7-4.6-9.5-9A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 9.5 6c-2.5 4.4-9.5 9-9.5 9z"/></svg>Favoritos</div>
+        <div class="tile"><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 1 2 5"/><path d="M5 8v4h4"/></svg>Continuar</div>
+        <div class="tile"><svg viewBox="0 0 24 24"><path d="M4 6h11M4 12h11M4 18h7"/><path d="M18 10v8M15 15l3 3 3-3"/></svg>Cola</div>
+      </div>
+      <div class="cap"><b>Aleatorio</b> reproduce la biblioteca mezclada al instante; <b>Continuar</b> retoma la última sesión; <b>Cola</b> abre la hoja de reproducción.</div>
+    </div>
+    <div style="max-width:520px">
+      <table>
+        <tr><th>Widget</th><th>Tamaño</th><th>Contenido</th><th>Tocar</th></tr>
+        <tr><td><b>W1 · Siguientes</b></td><td>4×2</td><td>Canción actual + 3 de la cola + origen</td><td>Actual → reanuda · Siguiente → salta</td></tr>
+        <tr><td><b>W2 · Onda</b></td><td>4×2</td><td>Canción + onda viva (estilo de la app)</td><td>Abre el visualizador</td></tr>
+        <tr><td><b>W3 · Compacto</b></td><td>4×1</td><td>Carátula + título + progreso + transportes</td><td>Abre la app</td></tr>
+        <tr><td><b>W4 · Atajos</b></td><td>2×2</td><td>Aleatorio · Favoritos · Continuar · Cola</td><td>Directo a la función</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <h2>Cómo funcionará por dentro</h2>
+  <p class="h2sub">Sin sorpresas: casi todo lo necesario ya existe en la app.</p>
+  <div class="row">
+    <div style="max-width:960px">
+      <table>
+        <tr><th>Pieza</th><th>Cómo</th></tr>
+        <tr><td><b>Datos del widget</b></td><td>Un servicio en Flutter escucha <code>audio_player_service</code> y, al cambiar de pista, escribe título/artista/carátula/estado hacia el lado nativo (<code>home_widget</code> + <code>AppWidgetProvider</code> en Kotlin).</td></tr>
+        <tr><td><b>Controles</b></td><td>Vía <b>MediaSession</b> (<code>audio_service</code> ya la crea): funcionan con la app cerrada y sin arrancar Flutter.</td></tr>
+        <tr><td><b>Cola siguiente</b></td><td>Se serializa desde <code>play_queue.dart</code> — exactamente el mismo orden en que se montó (biblioteca, búsqueda, sección).</td></tr>
+        <tr><td><b>Carátulas</b></td><td>Bitmap de la MediaSession guardado en caché a fichero; el widget lo lee con <code>RemoteViews</code>.</td></tr>
+        <tr><td><b>Estilo de onda (W2)</b></td><td>Lee la preferencia persistida <code>visualizerStyleProvider</code> (Ajustes → Onda) y la emite al widget; los 18 estilos se mapean a 3 familias de render nativo (barras · onda · agujas) y el chip muestra el nombre real.</td></tr>
+        <tr><td><b>Animación de la onda</b></td><td>En primer plano, frames empujados desde Flutter; en segundo plano, patrón suave por temporizador (Android penaliza las animaciones continuas en widgets).</td></tr>
+        <tr><td><b>Estado vacío</b></td><td>Al arrancar el móvil o si no hay nada sonando → «Nada en reproducción», toque = abrir la biblioteca.</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+</body>
+</html>

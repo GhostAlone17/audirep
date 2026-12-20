@@ -129,6 +129,26 @@ class PlayQueue {
     return next();
   }
 
+  /// Próximas [count] canciones en el orden en que van a sonar (respeta el
+  /// aleatorio y, con "repetir todo", la vuelta de la lista). Las usa el
+  /// widget de pantalla de inicio para la sección "A continuación".
+  List<Song> upcoming(int count) {
+    if (isEmpty || count <= 0) return const [];
+    final out = <Song>[];
+    var pos = _position + 1;
+    while (out.length < count && pos < _order.length) {
+      out.add(_songs[_order[pos]]);
+      pos++;
+    }
+    if (out.length < count && repeat == RepeatSetting.all) {
+      for (var i = 0; i < _order.length && out.length < count; i++) {
+        if (i == _position) continue; // la que suena no se lista dos veces
+        out.add(_songs[_order[i]]);
+      }
+    }
+    return out;
+  }
+
   /// Nueva vuelta de la lista (repetir todo).
   void _wrap() {
     if (_shuffle && _songs.length > 1) {

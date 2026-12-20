@@ -3,7 +3,10 @@
 Errores, fallas y malas prácticas encontrados durante el desarrollo, con su
 causa raíz y cómo evitarlos. Documentado para no recaer.
 
-Última actualización: 2026-12-13 (commit 531bc67)
+Última actualización: 2026-12-20 (fase 1 de widgets de pantalla de inicio)
+
+> El procedimiento ejecutable paso a paso (comandos, tamaño esperado, triage
+> de fallos) está en [VERIFICACION_POST_BUILD.md](VERIFICACION_POST_BUILD.md).
 
 ---
 
@@ -397,6 +400,12 @@ referencie deja de ser constante y el analizador la marca como error
 - **Lección:** en esta máquina, para leer la versión de un APK usar
   `apkanalyzer.bat` + `JAVA_HOME`; no asumir que `aapt` "no encontró el
   APK" cuando en realidad es el binario el que no imprime.
+- **Actualización 2026-12-20:** la causa raíz de ese silencio estaba en que
+  el binario estaba **alterado** (ver §11.1): `aapt`, `aapt2` y `zipalign`
+  devolvían exit 0 con cero salida. Tras reinstalar `build-tools;35.0.0` y
+  `36.0.0` con el SDK manager, `aapt2 version` SÍ imprime
+  (`Android Asset Packaging Tool 2.19/2.20`). El consejo de `apkanalyzer.bat`
+  sigue siendo válido.
 
 ### 5.12 En PowerShell, `$var_...` se lee como la variable `var_`
 
@@ -429,6 +438,9 @@ referencie deja de ser constante y el analizador la marca como error
 ---
 
 ## 6. Checklist antes de dar un APK por bueno
+
+> Versión con comandos y resultados esperados en
+> [VERIFICACION_POST_BUILD.md](VERIFICACION_POST_BUILD.md) §1–§4.
 
 1. `flutter analyze` → 0 errores
 2. `flutter test` → todos pasan
@@ -674,3 +686,126 @@ referencie deja de ser constante y el analizador la marca como error
   despejar la barra del sistema él mismo (o quedar por encima de otro que
   lo haga); comprobar el caso "widget único" y el caso "apilado con
   navegación", porque el arreglo de uno estropea el otro.
+
+---
+
+## 11. Tanda 11: widgets de pantalla de inicio y binarios del SDK/NDK alterados (2026-12-20)
+
+Contexto: fase 1 de widgets (puente `lib/features/widget/widget_bridge.dart`,
+provider Kotlin `AudiRepWidgetProvider`, layouts `widget_w1/w3/empty`,
+drawables `wg_*`, tests `test/home_widgets_test.dart`). El código era correcto
+desde el primer `flutter analyze`/`flutter test` en verde; **el build estaba
+roto por el entorno**, y el tiempo de diagnóstico se llevó la mayor parte de
+la sesión. Todo lo de esta sección sirve para no repetirlo.
+
+### 11.1 El build moría en CMake: `reply was not a directory` → el `cmake` del SDK no ejecutaba
+
+- **Síntoma:** `:app:configureCMakeDebug[arm64-v8a] > ...\build\.cxx\...\
+  .cmake\api\v1\reply was not a directory` y
+  `There was an error parsing CMake File API result. Please open a bug...`.
+  Gradle decía `Successfully started process ...cmake.exe` y
+  `Received process result: 0`, pero la carpeta `reply` jamás aparecía
+  (solo `query/`), sin `CMakeCache.txt` ni `CMakeConfigureLog.yaml`.
+- **Causa raíz:** el `cmake.exe` del SDK **arrancaba y salía 0 sin hacer
+  nada**: `cmake -E sleep 5` tardaba **11 ms** (debe ser ~5000), `cmake -E
+  touch f` no creaba nada y `--version` no imprimía. La cabecera PE no era
+  la de un binario normal: subsistema **2 (GUI)**, `dllChar = 0x0000` (sin
+  ASLR/NX), secciones `CODE/DATA/BSS/.idata/.tls/.rdata/.reloc/.rsrc` que
+  describen solo 41 KB de un fichero de 9,8 MB.
+- **Alcance (¡no era solo cmake!):** `adb`, `aapt`, `aapt2`, `zipalign`,
+  `aidl`, `dexdump`... también devolvían exit 0 con **cero salida**. Por eso
+  §5.11 (`aapt` no imprime) estaba documentado como "peculiaridad": era este
+  mismo problema. Fecha de alteración distinta por paquete (adb 25/07,
+  build-tools 10/07 y 07/10, cmake 14/12), es decir, algo recurrente, no un
+  fallo puntual de descarga.
+- **Solución (la única fiable):** reinstalar el paquete con el SDK manager,
+  **desinstalando primero**:
+  `sdkmanager --uninstall "cmake;3.22.1"` + `--install "cmake;3.22.1"`.
+  ⚠️ Con `--install` solo, si el paquete está marcado como instalado **no
+  descarga nada** (primera intento: mismo hash, mismo fallo, salida vacía).
+  Tras la descarga fresca: hash distinto, PE normal (subsystem 3,
+  `dllChar 0x8160`, `.text/.rdata/...`) y `sleep 3` → 3066 ms.
+- **Error de enfoque que no repetir:** el primer diagnóstico se fue por el
+  File API de Gradle/AGP y por el código de los widgets (que no se había
+  tocado en nada nativo). Regla: si Gradle reporta que un proceso "terminó
+  bien" pero sus outputs no existen, **ejecuta ese binario a mano con una
+  prueba observable** (`-E sleep N`, `-E touch`, `--version`) antes de mirar
+  Gradle, el código o el File API.
+- **Lección:** todo esto era PREVIO a los widgets: un build roto por el
+  entorno se diagnostica con pruebas de ejecución del toolchain, no con
+  `--info` de Gradle (que solo repite que cmake "va bien").
+
+### 11.2 `stripDebugDebugSymbols` fallaba: `llvm-strip` del NDK también alterado
+
+- **Síntoma (idéntico a §1.2 y §5.10):** `Failed to create MD5 hash for
+  file '...\libflutter.so.temp-stream-322c6d' as it does not exist` /
+  `Cannot access output property 'outputDir'`.
+- **Cómo distinguirlo de la carrera Gradle/AGP de §1.2:** probar el binario.
+  `llvm-strip --version` → **cero salida**; `llvm-strip --strip-debug` sobre
+  un `.txt` → exit **0** y sin mensaje de error (el real aborta con
+  "not recognized as a valid object file"). Un binario muerto da el error de
+  forma **determinista**; la carrera es intermitente y desaparece al
+  reintentar (§5.10).
+- **Inventario:** **24 de 46** `.exe` de
+  `Sdk\ndk\28.2.13676358\toolchains\llvm\prebuilt\windows-x86_64\bin` con la
+  misma cabecera alterada (`llvm-strip`, `llvm-objcopy`, `llvm-readobj`,
+  `llvm-symbolizer`, `llvm-profdata`, `clang-format`, `yasm`...), mientras
+  `clang`, `ld.lld`, `llvm-nm` y `llvm-ar` estaban sanos.
+- **Workaround intermedio (útil solo para validar código):**
+  `gradlew :app:assembleDebug -x :app:stripDebugDebugSymbols` → build
+  completo en verde y APK instalable para pruebas. ⚠️ Ese APK NO se
+  publica (sin strip) — solo sirve para comprobar Kotlin/recursos.
+- **Solución:** `sdkmanager --uninstall "ndk;28.2.13676358"` +
+  `--install` (~1,8 GB). Verificado: **46/46 exes sanos**,
+  `llvm-strip --version` → `LLVM version 19.0.1`, y
+  `flutter build apk --debug` completo en verde.
+- **Intento fallido que NO repetir:** "reparar" el binario con otro alterado
+  (pasar `llvm-strip` por un binario envuelto reescribía la cabecera a
+  estructura normal, pero el resultado moría con `0xC0000135` — DLL
+  inexistente). **Solo la descarga fresca produce binarios fiables.**
+- **Lección:** el texto de error de Gradle (§1.2/§5.10) es ambiguo: manda
+  probar `llvm-strip --version` ANTES de aplicar cualquier workaround de
+  strip. Y ante la duda, inventariar toda la carpeta (subsystem 2 +
+  `dllChar 0x0000` + secciones `CODE/DATA/BSS` = alterado) en vez de
+  reinstalar un solo fichero.
+
+### 11.3 `Unresolved reference 'R'` en el provider Kotlin del widget
+
+- El provider está en `com.example.audi_rep.widget` y usa `R.layout.*` sin
+  importar el `R` de la raíz → ~40 errores (los `Cannot infer type for type
+  parameter`/`componentN ambiguous` son efecto dominó, no errores reales).
+- **Fix:** `import com.example.audi_rep.R`.
+- **Lección:** en Kotlin fuera del paquete raíz que toque recursos, el import
+  de `R` es obligatorio; y al leer logs, filtrar el mensaje que va en la
+  línea SIGUIENTE a cada `e: file:///...` antes de creer que hay 40 fallos
+  distintos.
+
+### 11.4 Tres trampas nuevas de PowerShell (suma a §5.1 y §5.12)
+
+- **`"$var: texto"` rompe el PARSE completo del script**
+  (`InvalidVariableReferenceWithDrive`) → **no se ejecuta NI LA PRIMERA
+  línea**: parece que "la herramienta no hizo nada" cuando en realidad no se
+  lanzó. Pasó dos veces seguidas (script de build-tools y otro de prueba) y
+  la primera vez llevó a concluir erróneamente que `sdkmanager` no reinstaló
+  nada. Corrección: `"${var}: texto"`. Siempre comprobar el `exit` de cada
+  paso antes de interpretar la salida.
+- **Comparar hashes con algoritmos distintos** (`-Algorithm MD5` contra el
+  SHA256 por defecto) → falso "el fichero cambió", que hizo creer que
+  `llvm-strip` había modificado `git.exe`. Mismo algoritmo en ambas lecturas
+  (o comparación byte a byte).
+- **Lección:** un script con error de sintaxis no ejecuta nada; validar la
+  ejecución del script, no solo su salida, antes de sacar conclusiones sobre
+  una herramienta.
+
+### 11.5 El APK debug pesa 185 MB (no es una regresión de los widgets)
+
+- Desglose medido del `app-debug.apk`: `.so` de 3 ABIs **122 MB (66 %)**,
+  `kernel_blob.bin` **24 MB (13 %, JIT solo debug)**,
+  `VkLayer_khronos_validation.so` 14,5 MB (capa de depuración), dex 8 MB.
+  Los 13 ficheros de los widgets nuevos suman **5,6 KB**.
+- Referencia: `--release` **65,9 MB**; `--release --split-per-abi`
+  **25,1 / 27,4 / 28,8 MB** (armeabi-v7a / arm64-v8a / x86_64).
+- **Lección:** ante "¿por qué pesa tanto?", hacer el desglose por entradas
+  del ZIP antes de sospechar del código; un APK debug se compara con otro
+  debug, nunca con release. Ver
+  [VERIFICACION_POST_BUILD.md](VERIFICACION_POST_BUILD.md) §3.

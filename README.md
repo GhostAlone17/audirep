@@ -127,9 +127,14 @@ Incluye:
 - **Permisos en tiempo de ejecución**: ya implementado con diálogos claros.
 - **Publicación Play Store**: íconos, capturas, política de privacidad.
 
-## Decisiones técnicas
+## Documentación
 
-Ver `DECISIONES.md` para documentación de por qué cada paquete y enfoque.
+| Documento | Qué contiene |
+|---|---|
+| `DECISIONES.md` | Por qué cada paquete y enfoque técnico. |
+| `docs/LECCIONES_ERRORES.md` | Errores con causa raíz y lección aprendida, para no recaer (incluye los fallos de entorno del SDK/NDK). |
+| `docs/VERIFICACION_POST_BUILD.md` | **Pasos después del build**: pipeline (analyze → test → APK → inspección → dispositivo → archivar), comandos exactos, tamaño esperado y triage de fallos. |
+| `test/variantes_visuales/README.md` | Bocetos, decisiones de UI y fases (incluye los widgets de pantalla de inicio y cómo probarlos). |
 
 ## Licencia
 
