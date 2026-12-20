@@ -159,6 +159,14 @@ class _StyleTile extends StatelessWidget {
 
 /// Hoja inferior para cambiar de onda sin salir del reproductor.
 void showWaveStyleSheet(BuildContext context) {
+  // Padding del contenido de la hoja; se reutiliza para medir el ancho útil.
+  const pad = EdgeInsets.fromLTRB(20, 20, 20, 24);
+  // En horizontal la hoja es mucho más ancha que en vertical y las fichas
+  // cuadradas del selector salen gigantes: se limita el contenido al ancho
+  // que tendría en vertical (lado corto - padding) para que midan igual en
+  // las dos orientaciones.
+  final maxContentWidth =
+      MediaQuery.sizeOf(context).shortestSide - pad.horizontal;
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -174,22 +182,27 @@ void showWaveStyleSheet(BuildContext context) {
           maxHeight: MediaQuery.sizeOf(context).height * 0.85,
         ),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Estilo de ondas',
-                style: TextStyle(
-                  color: AppTheme.textPrimary,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                ),
+          padding: pad,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxContentWidth),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Estilo de ondas',
+                    style: TextStyle(
+                      color: AppTheme.textPrimary,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  WaveStylePicker(onSelected: () => Navigator.of(sheet).pop()),
+                ],
               ),
-              const SizedBox(height: 16),
-              WaveStylePicker(onSelected: () => Navigator.of(sheet).pop()),
-            ],
+            ),
           ),
         ),
       ),
