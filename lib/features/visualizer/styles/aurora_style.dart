@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:audi_rep/features/visualizer/pulse.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/features/visualizer/visualizer_style.dart';
 import 'package:flutter/material.dart';
@@ -10,7 +11,12 @@ class AuroraStyle extends VisualizerStyle {
   @override
   String get name => 'Aurora';
 
-  final Stopwatch _clock = Stopwatch()..start();
+  /// Al activarse sincroniza el contador de golpes (evita el fantasma).
+  @override
+  void onActivated() => _pulse.syncBeats();
+
+  final Pulse _pulse = Pulse();
+  double _time = 0;
 
   /// Número de cintas de luz.
   static const int ribbonCount = 7;
@@ -40,7 +46,9 @@ class AuroraStyle extends VisualizerStyle {
   void paint(Canvas canvas, Size size, List<double> data) {
     if (data.isEmpty || size.isEmpty) return;
 
-    final time = _clock.elapsedMicroseconds / 1e6;
+    _pulse.update(data);
+    _time += _pulse.dt * (0.6 + _pulse.level * 0.8 + _pulse.kick * 2);
+    final time = _time;
     final bass = _bass(data);
 
     // Estrellas: parpadeo lento y brillo extra con los graves.
@@ -66,7 +74,7 @@ class AuroraStyle extends VisualizerStyle {
     for (var i = 0; i < ribbonCount; i++) {
       final x0 = size.width * (i + 0.5) / ribbonCount;
       final phase = time * (0.32 + 0.09 * (i % 3)) + i * 1.9;
-      final amp = ampBase * (0.7 + 0.45 * ((i * 5) % 3));
+      final amp = ampBase * (1 + _pulse.kick * 0.9) * (0.7 + 0.45 * ((i * 5) % 3));
       final wavelength = max(24.0, size.height * 0.5);
 
       final path = Path();

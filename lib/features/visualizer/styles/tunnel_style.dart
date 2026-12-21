@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:audi_rep/features/visualizer/pulse.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/features/visualizer/visualizer_style.dart';
 import 'package:flutter/material.dart';
@@ -11,12 +12,17 @@ class TunnelStyle extends VisualizerStyle {
   @override
   String get name => 'Túnel de pulsos';
 
+  /// Al activarse sincroniza el contador de golpes (evita el fantasma).
+  @override
+  void onActivated() => _pulse.syncBeats();
+
   /// Si es null se usa el color del tema.
   final Color? color;
 
   TunnelStyle({this.color});
 
-  final Stopwatch _clock = Stopwatch()..start();
+  final Pulse _pulse = Pulse();
+  double _time = 0;
 
   /// Número de anillos en vuelo a la vez.
   static const int ringCount = 7;
@@ -38,7 +44,9 @@ class TunnelStyle extends VisualizerStyle {
 
     final center = size.center(Offset.zero);
     final maxRadius = size.shortestSide / 2;
-    final time = _clock.elapsedMicroseconds / 1e6;
+    _pulse.update(data);
+    _time += _pulse.dt * (0.4 + _pulse.level * 1.2 + _pulse.kick * 4);
+    final time = _time;
     final bass = bassEnergy(data);
 
     for (var r = 0; r < ringCount; r++) {
@@ -46,7 +54,7 @@ class TunnelStyle extends VisualizerStyle {
       final phase = (time * 0.32 + r / ringCount) % 1.0;
       final band = (r * data.length / ringCount).floor().clamp(0, data.length - 1);
       final energy = data[band].clamp(0.0, 1.0);
-      final radius = maxRadius * (0.12 + 0.88 * phase);
+      final radius = maxRadius * (0.12 + 0.88 * phase) * (1 + _pulse.kick * 0.08);
       // Se desvanece conforme se aleja y envejece.
       final alpha = (1 - phase) * (0.2 + 0.8 * energy);
       final stroke = 1.5 + 7 * energy * (1 - phase);
@@ -61,7 +69,7 @@ class TunnelStyle extends VisualizerStyle {
     }
 
     // Núcleo que respira con los graves.
-    final coreRadius = 6 + 16 * bass;
+    final coreRadius = 6 + 16 * bass + 8 * _pulse.kick;
     canvas.drawCircle(
       center,
       coreRadius,

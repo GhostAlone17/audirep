@@ -102,6 +102,19 @@ La hoja del selector muestra cómo quedaría **Clásicos (13)** + **Para descans
 > Ajustes muestra ahora una fila compacta que abre la hoja. «Espectro neón»
 > y «Ráfagas» guardados migran a «Horizonte neón». VU clásico y Tablero
 > clásico se reescribieron con física de resortes (`Spring`).
+>
+> **Actualización ritmo (2026-12-21, `audirep-ritmo-completo.patch` con
+> alcance acotado):** nuevo `rhythm_processor.dart` — detector de golpes por
+> flujo espectral con umbral adaptativo y reescalado por banda. El procesador
+> corre **siempre** en `LiveVisualizer` (alimenta el contador global `beats`
+> que leen todos los estilos con `Pulse`), pero el **dato procesado solo
+> llega a los 9 estilos `enhancedRhythm`** (los 7 nuevos + VU + Tablero);
+> los 15 restantes reciben el dato crudo de siempre (cero regresión). Los 8
+> estilos de descanso/clásicos con `Pulse` (Aurora, Luciérnagas, Líquido,
+> Montaña, Orbe, Seda, Marea, Túnel) usan el golpe solo para velocidad de
+> animación y boost sobre su dato crudo. `onActivated()`/`syncBeats()`
+> evitan el golpe fantasma al cambiar de estilo. Tests en
+> `rhythm_processor_test.dart`.
 
 ---
 

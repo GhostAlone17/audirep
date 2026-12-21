@@ -17,6 +17,13 @@ Paint _fill(Color c) => Paint()..color = c;
 abstract class _PulseStyle extends VisualizerStyle {
   final Pulse pulse = Pulse();
 
+  /// Recibe el dato con el ritmo ya procesado (rango estirado + golpe).
+  @override
+  bool get enhancedRhythm => true;
+
+  @override
+  void onActivated() => pulse.syncBeats();
+
   @override
   void paint(Canvas canvas, Size size, List<double> data) {
     if (data.isEmpty || size.isEmpty) return;
@@ -84,7 +91,7 @@ class HighwayStyle extends _PulseStyle {
     canvas.drawLine(Offset(w / 2, y), Offset(w, h), road);
     for (var i = 0; i < _z.length; i++) {
       final old = _z[i];
-      final z = (old + pulse.dt * (0.12 + pulse.level * 0.9)) % 1;
+      final z = (old + pulse.dt * (0.1 + pulse.level * 0.6 + pulse.kick * 1.4)) % 1;
       _z[i] = z;
       if (z < old) continue;
       final side = i.isEven ? 1 : -1;
@@ -115,7 +122,8 @@ class StringsStyle extends _PulseStyle {
     for (var i = 0; i < 6; i++) {
       final e = LiquidStyle.energy(data, i / 6, (i + 1) / 6);
       var a = _amp[i] * exp(-pulse.dt * 3);
-      if (e > 0.45 && e > a) a = e;
+      // Cada golpe pulsa todas las cuerdas, sin umbral fijo.
+      if (pulse.beat) a = max(a, 0.4 + 0.6 * e);
       _amp[i] = a;
       final y = h * (i + 1) / 7;
       final swing = sin(_time * (30 + i * 7)) * a * h * 0.08;
@@ -137,12 +145,14 @@ class GridStyle extends _PulseStyle {
   String get name => 'Rejilla elástica';
 
   List<double> _waves = [];
+  double _time = 0;
 
   @override
   bool get isAnimating => _waves.isNotEmpty;
 
   @override
   void draw(Canvas canvas, double w, double h, List<double> data) {
+    _time += pulse.dt;
     _waves = [
       for (final t in _waves)
         if (t + pulse.dt < 1.4) t + pulse.dt,
@@ -153,7 +163,7 @@ class GridStyle extends _PulseStyle {
         final x = i / 18 * w, y = j / 8 * h;
         final dx = x - w / 2, dy = y - h / 2;
         final d = max(1.0, sqrt(dx * dx + dy * dy));
-        var m = 0.0;
+        var m = pulse.bass * max(0.0, sin(d / 28 - _time * 9)) * 0.7;
         for (final t in _waves) {
           final k = (d - t * w * 0.55) / 25;
           m += exp(-k * k) * (1 - t / 1.4);
@@ -180,13 +190,13 @@ class SpeakerStyle extends _PulseStyle {
 
   @override
   void draw(Canvas canvas, double w, double h, List<double> data) {
-    if (pulse.beat) _cone.velocity += 7;
+    if (pulse.beat) _cone.velocity += 4;
     _rings = [
       for (final t in _rings)
         if (t + pulse.dt < 1) t + pulse.dt,
       if (pulse.beat) 0,
     ];
-    final v = _cone.step(pulse.bass * 0.5, pulse.dt);
+    final v = _cone.step(pulse.bass, pulse.dt);
     final c = Offset(w / 2, h / 2);
     final r = min(w, h) * 0.3;
     for (final t in _rings) {
@@ -194,8 +204,8 @@ class SpeakerStyle extends _PulseStyle {
           _stroke(AppTheme.accent.withValues(alpha: 1 - t), 3));
     }
     canvas.drawCircle(c, r * 1.2, _fill(const Color(0xFF1B222D)));
-    canvas.drawCircle(c, r * (0.85 + v * 0.3), _fill(AppTheme.primary));
-    canvas.drawCircle(c, r * (0.3 + v * 0.3), _fill(const Color(0xFFDCEEFF)));
+    canvas.drawCircle(c, r * (0.7 + v * 0.45), _fill(AppTheme.primary));
+    canvas.drawCircle(c, r * (0.25 + v * 0.4), _fill(const Color(0xFFDCEEFF)));
   }
 }
 
@@ -246,11 +256,11 @@ class LightningStyle extends _PulseStyle {
         final noise = sin(x * 17 + _time * (2 + j)) +
             0.6 * sin(x * 41 - _time * (3 + j)) +
             0.4 * sin(x * 89 + _time * 5);
-        final amp = h * (0.03 + zones[j] * 0.2 + pulse.kick * 0.04);
+        final amp = h * (0.02 + zones[j] * 0.11 + pulse.kick * 0.02);
         path.lineTo(
             pad + x * (w - pad * 2), h / 2 + noise * sin(x * pi) * amp);
       }
-      final width = 1.5 + zones[j] * 2 + pulse.kick * 3;
+      final width = 1.2 + zones[j] * 1.2 + pulse.kick * 1.2;
       canvas.drawPath(
           path, _stroke(colors[j].withValues(alpha: 0.22), width * 3.5));
       canvas.drawPath(path, _stroke(colors[j], width));

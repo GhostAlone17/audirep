@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:audi_rep/features/visualizer/rhythm_processor.dart';
 import 'package:audi_rep/features/visualizer/spectrum_smoother.dart';
 import 'package:audi_rep/features/visualizer/visualizer_painter.dart';
 import 'package:audi_rep/features/visualizer/visualizer_style.dart';
@@ -26,6 +27,7 @@ class LiveVisualizer extends StatefulWidget {
 class _LiveVisualizerState extends State<LiveVisualizer>
     with SingleTickerProviderStateMixin {
   final SpectrumSmoother _smoother = SpectrumSmoother();
+  final RhythmProcessor _rhythm = RhythmProcessor();
   final ValueNotifier<int> _frame = ValueNotifier<int>(0);
   late final Ticker _ticker;
   StreamSubscription<List<double>>? _subscription;
@@ -38,16 +40,27 @@ class _LiveVisualizerState extends State<LiveVisualizer>
     _subscription = widget.stream.listen(
       (data) {
         if (!widget.isPlaying) return;
-        _smoother.setTarget(data);
+        // El procesador corre SIEMPRE: alimenta el contador de golpes que
+        // leen todos los estilos con Pulse. El dato estirado solo se usa si
+        // el estilo lo pide (enhancedRhythm), para no tocar el dibujo de
+        // los clásicos.
+        final processed = _rhythm.process(data);
+        _smoother.setTarget(widget.style.enhancedRhythm ? processed : data);
         _wake();
       },
       onError: (_) {}, // sin permiso o sin plugin: se queda en reposo
     );
+    widget.style.onActivated();
   }
 
   @override
   void didUpdateWidget(LiveVisualizer oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.style != oldWidget.style) {
+      // Al cambiar de estilo se sincroniza su contador de golpes para no
+      // arrancar con un golpe fantasma.
+      widget.style.onActivated();
+    }
     if (!widget.isPlaying && oldWidget.isPlaying) {
       _smoother.rest();
       _wake();

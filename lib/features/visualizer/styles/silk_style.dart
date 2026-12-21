@@ -1,3 +1,4 @@
+import 'package:audi_rep/features/visualizer/pulse.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/features/visualizer/visualizer_style.dart';
 import 'package:flutter/material.dart';
@@ -8,7 +9,12 @@ class SilkStyle extends VisualizerStyle {
   @override
   String get name => 'Seda';
 
-  final Stopwatch _clock = Stopwatch()..start();
+  /// Al activarse sincroniza el contador de golpes (evita el fantasma).
+  @override
+  void onActivated() => _pulse.syncBeats();
+
+  final Pulse _pulse = Pulse();
+  double _time = 0;
 
   /// Número de destellos que recorren la cinta.
   static const int sparkCount = 3;
@@ -17,9 +23,12 @@ class SilkStyle extends VisualizerStyle {
   void paint(Canvas canvas, Size size, List<double> data) {
     if (data.length < 2 || size.isEmpty) return;
 
-    final time = _clock.elapsedMicroseconds / 1e6;
+    _pulse.update(data);
+    _time += _pulse.dt * (0.6 + _pulse.level * 0.8 + _pulse.kick * 2);
+    final time = _time;
     final centerY = size.height / 2;
     final amplitude = size.height * 0.4;
+
     final step = size.width / (data.length - 1);
 
     // Cinta: espectro con media móvil (3 vecinos) para que fluya suave y con
@@ -36,7 +45,7 @@ class SilkStyle extends VisualizerStyle {
       }
       final v = sum / n;
       final sign = i.isEven ? 1 : -1;
-      points.add(Offset(i * step, centerY - sign * v * amplitude));
+      points.add(Offset(i * step, centerY - sign * v * amplitude * (0.8 + 0.3 * _pulse.kick)));
     }
 
     final path = Path()..moveTo(points.first.dx, points.first.dy);

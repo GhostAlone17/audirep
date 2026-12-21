@@ -24,12 +24,19 @@ class VuClusterStyle extends VisualizerStyle {
   final List<Spring> _needles = [
     Spring(24, 0.5),
     Spring(30, 0.4),
-    Spring(9, 0.8),
+    Spring(18, 0.6),
     Spring(34, 0.45),
   ];
 
   @override
   bool get isAnimating => _needles.any((n) => n.moving);
+
+  /// Los medidores bailan con el dato procesado (rango estirado + golpe).
+  @override
+  bool get enhancedRhythm => true;
+
+  @override
+  void onActivated() => _pulse.syncBeats();
 
   /// Inicio del barrido del tablero: 150° en coordenadas de lienzo (esquina
   /// inferior izquierda), de donde gira 240° pasando por arriba.
@@ -53,6 +60,7 @@ class VuClusterStyle extends VisualizerStyle {
     _pulse.update(data);
     if (_pulse.beat) {
       _needles[1].velocity += 5;
+      _needles[2].velocity += 2;
     }
     final goals = [
       _pulse.mid * 1.2,

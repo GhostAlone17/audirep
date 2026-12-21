@@ -86,6 +86,17 @@ Iconos: todos son `Icons.*_rounded` estándar de Material; si alguno no existier
 > grupos renombrados a «Reactivas»/«Descanso» y `WaveStyleRow` en Ajustes.
 > Iconos nuevos: `add_road`, `horizontal_rule`, `grid_4x4`, `speaker`,
 > `all_inclusive`, `flash_on` (Horizonte neón hereda `electric_bolt`).
+>
+> **Actualización ritmo (2026-12-21):** `rhythm_processor.dart` añade
+> detección de golpes por flujo espectral + reescalado de amplitud, aplicado
+> con **alcance acotado**: dato procesado solo en los 9 estilos con
+> `enhancedRhythm => true` (Horizonte neón, Autopista, Cuerdas, Rejilla
+> elástica, Altavoz, Hélice, Rayos, VU clásico, Tablero clásico); el resto
+> sigue con el dato crudo. `VisualizerStyle.onActivated()` +
+> `Pulse.syncBeats()` sincronizan el contador al activar un estilo (evita
+> el golpe fantasma al cambiar). Líquido, Montaña, Túnel, Aurora,
+> Luciérnagas, Orbe, Seda y Marea ganan velocidad de animación y boost al
+> ritmo sobre su propio dato. Tests: `rhythm_processor_test.dart`.
 
 ### Registro (3 puntos obligatorios)
 

@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:audi_rep/features/visualizer/pulse.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/features/visualizer/visualizer_style.dart';
 import 'package:flutter/material.dart';
@@ -10,7 +11,12 @@ class LiquidStyle extends VisualizerStyle {
   @override
   String get name => 'Líquido';
 
-  final Stopwatch _clock = Stopwatch()..start();
+  /// Al activarse sincroniza el contador de golpes (evita el fantasma).
+  @override
+  void onActivated() => _pulse.syncBeats();
+
+  final Pulse _pulse = Pulse();
+  double _time = 0;
 
   /// Media de una zona del espectro, con [from] y [to] entre 0 y 1.
   static double energy(List<double> data, double from, double to) {
@@ -28,7 +34,9 @@ class LiquidStyle extends VisualizerStyle {
   void paint(Canvas canvas, Size size, List<double> data) {
     if (data.isEmpty || size.isEmpty) return;
 
-    final time = _clock.elapsedMicroseconds / 1e6;
+    _pulse.update(data);
+    _time += _pulse.dt * (0.4 + _pulse.level * 1.2 + _pulse.kick * 4);
+    final time = _time;
     final levels = [
       energy(data, 0, 0.25),
       energy(data, 0.25, 0.625),
@@ -40,7 +48,7 @@ class LiquidStyle extends VisualizerStyle {
       final level = levels[layer];
       // Altura del agua y tamaño del oleaje.
       final base = size.height * (0.86 - 0.55 * level - 0.07 * layer);
-      final amplitude = size.height * (0.012 + 0.10 * level);
+      final amplitude = size.height * (0.012 + 0.10 * level) * (1 + _pulse.kick * 0.7);
       final waves = 1.0 + layer * 0.6;
       final phase = time * (1.1 + layer * 0.55) + layer * 2.0;
 

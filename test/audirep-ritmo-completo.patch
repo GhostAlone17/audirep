@@ -1,0 +1,590 @@
+diff --git a/lib/features/visualizer/live_visualizer.dart b/lib/features/visualizer/live_visualizer.dart
+index 6462ea6..0fdb5df 100644
+--- a/lib/features/visualizer/live_visualizer.dart
++++ b/lib/features/visualizer/live_visualizer.dart
+@@ -1,5 +1,6 @@
+ import 'dart:async';
+ 
++import 'package:audi_rep/features/visualizer/rhythm_processor.dart';
+ import 'package:audi_rep/features/visualizer/spectrum_smoother.dart';
+ import 'package:audi_rep/features/visualizer/visualizer_painter.dart';
+ import 'package:audi_rep/features/visualizer/visualizer_style.dart';
+@@ -26,6 +27,7 @@ class LiveVisualizer extends StatefulWidget {
+ class _LiveVisualizerState extends State<LiveVisualizer>
+     with SingleTickerProviderStateMixin {
+   final SpectrumSmoother _smoother = SpectrumSmoother();
++  final RhythmProcessor _rhythm = RhythmProcessor();
+   final ValueNotifier<int> _frame = ValueNotifier<int>(0);
+   late final Ticker _ticker;
+   StreamSubscription<List<double>>? _subscription;
+@@ -38,7 +40,7 @@ class _LiveVisualizerState extends State<LiveVisualizer>
+     _subscription = widget.stream.listen(
+       (data) {
+         if (!widget.isPlaying) return;
+-        _smoother.setTarget(data);
++        _smoother.setTarget(_rhythm.process(data));
+         _wake();
+       },
+       onError: (_) {}, // sin permiso o sin plugin: se queda en reposo
+diff --git a/lib/features/visualizer/pulse.dart b/lib/features/visualizer/pulse.dart
+index 8b22c7c..47fc920 100644
+--- a/lib/features/visualizer/pulse.dart
++++ b/lib/features/visualizer/pulse.dart
+@@ -1,12 +1,13 @@
+ import 'dart:math';
+ 
++import 'package:audi_rep/features/visualizer/rhythm_processor.dart';
+ import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
+ 
+ /// Lectura musical del espectro: rango autoajustado, zonas y golpes.
+ class Pulse {
+   final Stopwatch _clock = Stopwatch()..start();
+   int _lastUs = 0;
+-  double _hi = 0.5, _lo = 0.2, _avgBass = 0, _prevBass = 0, _cool = 0;
++  int _seen = RhythmProcessor.beats;
+ 
+   double dt = 0, level = 0, bass = 0, mid = 0, high = 0;
+ 
+@@ -18,22 +19,14 @@ class Pulse {
+     final now = _clock.elapsedMicroseconds;
+     dt = ((now - _lastUs) / 1e6).clamp(0.0, 0.05);
+     _lastUs = now;
+-    final e = LiquidStyle.energy(data, 0, 1);
++    // Las bandas ya llegan con el rango estirado por RhythmProcessor.
++    level = LiquidStyle.energy(data, 0, 1);
+     bass = LiquidStyle.energy(data, 0, 0.25);
+     mid = LiquidStyle.energy(data, 0.25, 0.68);
+     high = LiquidStyle.energy(data, 0.68, 1);
+-
+-    _hi = max(e, _hi - dt * 0.06);
+-    _lo = min(e, _lo + dt * 0.04);
+-    final ranged = (e - _lo) / max(0.15, _hi - _lo);
+-    level = (0.65 * ranged + 0.35 * e).clamp(0.0, 1.0);
+-
+-    _cool -= dt;
+-    beat = _cool <= 0 && bass > _prevBass && bass - _avgBass > 0.1;
+-    if (beat) _cool = 0.22;
++    beat = RhythmProcessor.beats != _seen;
++    _seen = RhythmProcessor.beats;
+     kick = beat ? 1 : max(0.0, kick - dt * 3.5);
+-    _prevBass = bass;
+-    _avgBass += (bass - _avgBass) * (dt * 4).clamp(0.0, 1.0);
+   }
+ }
+ 
+diff --git a/lib/features/visualizer/rhythm_processor.dart b/lib/features/visualizer/rhythm_processor.dart
+new file mode 100644
+index 0000000..27e2445
+--- /dev/null
++++ b/lib/features/visualizer/rhythm_processor.dart
+@@ -0,0 +1,66 @@
++import 'dart:math';
++
++/// Convierte cada captura del espectro en una señal con pulso: estira el rango
++/// de cada banda y detecta golpes comparando con lo ocurrido hace un momento.
++class RhythmProcessor {
++  /// Contador global de golpes; cada estilo compara con el último que vio.
++  static int beats = 0;
++
++  final List<double> _floor = [], _ceil = [], _prev = [], _flux = [];
++  double _punch = 0;
++  int _since = 0;
++
++  List<double> process(List<double> raw) {
++    if (raw.isEmpty) return raw;
++    if (_prev.length != raw.length) {
++      _floor
++        ..clear()
++        ..addAll(raw);
++      _ceil
++        ..clear()
++        ..addAll(raw);
++      _prev
++        ..clear()
++        ..addAll(raw);
++    }
++
++    // Cuánto subió la energía desde la captura anterior (graves pesan doble).
++    var flux = 0.0;
++    for (var i = 0; i < raw.length; i++) {
++      final rise = max(0.0, raw[i] - _prev[i]);
++      flux += i < raw.length ~/ 4 ? rise * 2 : rise;
++      _prev[i] = raw[i];
++    }
++    flux /= raw.length;
++
++    var mean = 0.0, variance = 0.0;
++    for (final f in _flux) {
++      mean += f / _flux.length;
++    }
++    for (final f in _flux) {
++      variance += (f - mean) * (f - mean) / _flux.length;
++    }
++    _since++;
++    final onset = _since >= 4 &&
++        flux > 0.012 &&
++        flux > mean + 1.2 * sqrt(variance);
++    _flux.add(flux);
++    if (_flux.length > 30) _flux.removeAt(0);
++    if (onset) {
++      beats++;
++      _since = 0;
++    }
++    _punch = onset ? 1 : _punch * 0.6;
++
++    return List<double>.generate(raw.length, (i) {
++      final x = raw[i].clamp(0.0, 1.0);
++      _ceil[i] = max(x, _ceil[i] - 0.012);
++      _floor[i] = min(x, _floor[i] + 0.012);
++      final ranged = (x - _floor[i]) / max(0.12, _ceil[i] - _floor[i]);
++      // En silencio no se amplifica el ruido.
++      final gate = (x * 8).clamp(0.0, 1.0);
++      final mixed = (0.25 * x + 0.75 * ranged) * gate;
++      return (mixed * (0.7 + 0.45 * _punch)).clamp(0.0, 1.0);
++    });
++  }
++}
+diff --git a/lib/features/visualizer/styles/aurora_style.dart b/lib/features/visualizer/styles/aurora_style.dart
+index 029205c..003dd76 100644
+--- a/lib/features/visualizer/styles/aurora_style.dart
++++ b/lib/features/visualizer/styles/aurora_style.dart
+@@ -1,5 +1,6 @@
+ import 'dart:math';
+ 
++import 'package:audi_rep/features/visualizer/pulse.dart';
+ import 'package:audi_rep/core/theme/app_theme.dart';
+ import 'package:audi_rep/features/visualizer/visualizer_style.dart';
+ import 'package:flutter/material.dart';
+@@ -10,7 +11,8 @@ class AuroraStyle extends VisualizerStyle {
+   @override
+   String get name => 'Aurora';
+ 
+-  final Stopwatch _clock = Stopwatch()..start();
++  final Pulse _pulse = Pulse();
++  double _time = 0;
+ 
+   /// Número de cintas de luz.
+   static const int ribbonCount = 7;
+@@ -40,7 +42,9 @@ class AuroraStyle extends VisualizerStyle {
+   void paint(Canvas canvas, Size size, List<double> data) {
+     if (data.isEmpty || size.isEmpty) return;
+ 
+-    final time = _clock.elapsedMicroseconds / 1e6;
++    _pulse.update(data);
++    _time += _pulse.dt * (0.6 + _pulse.level * 0.8 + _pulse.kick * 2);
++    final time = _time;
+     final bass = _bass(data);
+ 
+     // Estrellas: parpadeo lento y brillo extra con los graves.
+@@ -66,7 +70,7 @@ class AuroraStyle extends VisualizerStyle {
+     for (var i = 0; i < ribbonCount; i++) {
+       final x0 = size.width * (i + 0.5) / ribbonCount;
+       final phase = time * (0.32 + 0.09 * (i % 3)) + i * 1.9;
+-      final amp = ampBase * (0.7 + 0.45 * ((i * 5) % 3));
++      final amp = ampBase * (1 + _pulse.kick * 0.9) * (0.7 + 0.45 * ((i * 5) % 3));
+       final wavelength = max(24.0, size.height * 0.5);
+ 
+       final path = Path();
+diff --git a/lib/features/visualizer/styles/fireflies_style.dart b/lib/features/visualizer/styles/fireflies_style.dart
+index af18040..90c71b3 100644
+--- a/lib/features/visualizer/styles/fireflies_style.dart
++++ b/lib/features/visualizer/styles/fireflies_style.dart
+@@ -1,5 +1,6 @@
+ import 'dart:math';
+ 
++import 'package:audi_rep/features/visualizer/pulse.dart';
+ import 'package:audi_rep/core/theme/app_theme.dart';
+ import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
+ import 'package:audi_rep/features/visualizer/visualizer_style.dart';
+@@ -11,7 +12,8 @@ class FirefliesStyle extends VisualizerStyle {
+   @override
+   String get name => 'Luciérnagas';
+ 
+-  final Stopwatch _clock = Stopwatch()..start();
++  final Pulse _pulse = Pulse();
++  double _time = 0;
+ 
+   /// Número de luciérnagas.
+   static const int count = 16;
+@@ -30,18 +32,21 @@ class FirefliesStyle extends VisualizerStyle {
+   void paint(Canvas canvas, Size size, List<double> data) {
+     if (data.isEmpty || size.isEmpty) return;
+ 
+-    final time = _clock.elapsedMicroseconds / 1e6;
++    _pulse.update(data);
++    _time += _pulse.dt * (0.6 + _pulse.level * 0.8 + _pulse.kick * 2);
++    final time = _time;
+     final global = LiquidStyle.energy(data, 0, 1);
+ 
+     for (var i = 0; i < count; i++) {
+       final p = _spots[i];
+       // Flotación suave alrededor de su posición de reposo.
+       final x = p.dx * size.width + sin(time * 0.25 + i) * size.width * 0.012;
+-      final y = p.dy * size.height + cos(time * 0.2 + i * 1.3) * size.height * 0.03;
++      final y = p.dy * size.height + cos(time * 0.2 + i * 1.3) * size.height * 0.03 -
++          _pulse.kick * size.height * 0.04;
+       final local = data[i % data.length].clamp(0.0, 1.0);
+       final blink = 0.5 + 0.5 * sin(time * 1.1 + i * 2.3);
+       final alpha = (0.10 + 0.62 * blink) * (0.45 + 0.55 * max(local, global * 0.5));
+-      final radius = 1.6 + 2.6 * local;
++      final radius = (1.6 + 2.6 * local) * (1 + _pulse.kick * 0.5);
+       final color = i.isEven ? AppTheme.accent : AppTheme.primaryLight;
+ 
+       // Halo (sin blur: un círculo grande y tenue por debajo).
+diff --git a/lib/features/visualizer/styles/liquid_style.dart b/lib/features/visualizer/styles/liquid_style.dart
+index 4d07d63..d0edb91 100644
+--- a/lib/features/visualizer/styles/liquid_style.dart
++++ b/lib/features/visualizer/styles/liquid_style.dart
+@@ -1,5 +1,6 @@
+ import 'dart:math';
+ 
++import 'package:audi_rep/features/visualizer/pulse.dart';
+ import 'package:audi_rep/core/theme/app_theme.dart';
+ import 'package:audi_rep/features/visualizer/visualizer_style.dart';
+ import 'package:flutter/material.dart';
+@@ -10,7 +11,8 @@ class LiquidStyle extends VisualizerStyle {
+   @override
+   String get name => 'Líquido';
+ 
+-  final Stopwatch _clock = Stopwatch()..start();
++  final Pulse _pulse = Pulse();
++  double _time = 0;
+ 
+   /// Media de una zona del espectro, con [from] y [to] entre 0 y 1.
+   static double energy(List<double> data, double from, double to) {
+@@ -28,7 +30,9 @@ class LiquidStyle extends VisualizerStyle {
+   void paint(Canvas canvas, Size size, List<double> data) {
+     if (data.isEmpty || size.isEmpty) return;
+ 
+-    final time = _clock.elapsedMicroseconds / 1e6;
++    _pulse.update(data);
++    _time += _pulse.dt * (0.4 + _pulse.level * 1.2 + _pulse.kick * 4);
++    final time = _time;
+     final levels = [
+       energy(data, 0, 0.25),
+       energy(data, 0.25, 0.625),
+@@ -40,7 +44,7 @@ class LiquidStyle extends VisualizerStyle {
+       final level = levels[layer];
+       // Altura del agua y tamaño del oleaje.
+       final base = size.height * (0.86 - 0.55 * level - 0.07 * layer);
+-      final amplitude = size.height * (0.012 + 0.10 * level);
++      final amplitude = size.height * (0.012 + 0.10 * level) * (1 + _pulse.kick * 0.7);
+       final waves = 1.0 + layer * 0.6;
+       final phase = time * (1.1 + layer * 0.55) + layer * 2.0;
+ 
+diff --git a/lib/features/visualizer/styles/mountain_style.dart b/lib/features/visualizer/styles/mountain_style.dart
+index 932cfd6..6197491 100644
+--- a/lib/features/visualizer/styles/mountain_style.dart
++++ b/lib/features/visualizer/styles/mountain_style.dart
+@@ -1,3 +1,4 @@
++import 'package:audi_rep/features/visualizer/pulse.dart';
+ import 'package:audi_rep/core/theme/app_theme.dart';
+ import 'package:audi_rep/features/visualizer/visualizer_style.dart';
+ import 'package:flutter/material.dart';
+@@ -13,6 +14,7 @@ class MountainStyle extends VisualizerStyle {
+ 
+   MountainStyle({this.color});
+ 
++  final Pulse _pulse = Pulse();
+   final Stopwatch _clock = Stopwatch()..start();
+   int _lastUs = 0;
+   List<double> _smooth = List.filled(0, 0);
+@@ -39,7 +41,8 @@ class MountainStyle extends VisualizerStyle {
+     final dt = ((now - _lastUs) / 1e6).clamp(0.0, 0.1);
+     _lastUs = now;
+     if (_smooth.length != data.length) _smooth = List.filled(data.length, 0);
+-    final alpha = (dt * 8).clamp(0.0, 1.0);
++    final alpha = (dt * 24).clamp(0.0, 1.0);
++    _pulse.update(data);
+     for (var i = 0; i < data.length; i++) {
+       _smooth[i] += (data[i].clamp(0.0, 1.0) - _smooth[i]) * alpha;
+     }
+@@ -50,7 +53,8 @@ class MountainStyle extends VisualizerStyle {
+     final step = size.width / (_smooth.length - 1).clamp(1, 1 << 30);
+ 
+     Offset point(int i) {
+-      final v = smoothedAt(_smooth, i.clamp(0, _smooth.length - 1));
++      final v = smoothedAt(_smooth, i.clamp(0, _smooth.length - 1)) *
++          (0.8 + 0.2 * _pulse.kick);
+       return Offset(
+         (i * step).clamp(0.0, size.width),
+         size.height - pad - v * usable * 0.92,
+diff --git a/lib/features/visualizer/styles/orb_style.dart b/lib/features/visualizer/styles/orb_style.dart
+index 92ae0b4..307e4b6 100644
+--- a/lib/features/visualizer/styles/orb_style.dart
++++ b/lib/features/visualizer/styles/orb_style.dart
+@@ -1,5 +1,6 @@
+ import 'dart:math';
+ 
++import 'package:audi_rep/features/visualizer/pulse.dart';
+ import 'package:audi_rep/core/theme/app_theme.dart';
+ import 'package:audi_rep/features/visualizer/visualizer_style.dart';
+ import 'package:flutter/material.dart';
+@@ -10,7 +11,8 @@ class OrbStyle extends VisualizerStyle {
+   @override
+   String get name => 'Orbe';
+ 
+-  final Stopwatch _clock = Stopwatch()..start();
++  final Pulse _pulse = Pulse();
++  double _time = 0;
+ 
+   /// Número de anillos en vuelo.
+   static const int ringCount = 2;
+@@ -30,13 +32,15 @@ class OrbStyle extends VisualizerStyle {
+   void paint(Canvas canvas, Size size, List<double> data) {
+     if (data.isEmpty || size.isEmpty) return;
+ 
+-    final time = _clock.elapsedMicroseconds / 1e6;
++    _pulse.update(data);
++    _time += _pulse.dt * (0.6 + _pulse.level * 0.8 + _pulse.kick * 2);
++    final time = _time;
+     final bass = _bass(data);
+     final center = size.center(Offset.zero);
+     final maxRadius = size.shortestSide / 2;
+ 
+     // Núcleo que respira con los graves.
+-    final coreRadius = maxRadius * (0.10 + 0.09 * bass);
++    final coreRadius = maxRadius * (0.10 + 0.09 * bass) * (1 + _pulse.kick * 0.3);
+     canvas.drawCircle(
+       center,
+       coreRadius * 3,
+diff --git a/lib/features/visualizer/styles/pulse_styles.dart b/lib/features/visualizer/styles/pulse_styles.dart
+index e94f488..2df7295 100644
+--- a/lib/features/visualizer/styles/pulse_styles.dart
++++ b/lib/features/visualizer/styles/pulse_styles.dart
+@@ -84,7 +84,7 @@ class HighwayStyle extends _PulseStyle {
+     canvas.drawLine(Offset(w / 2, y), Offset(w, h), road);
+     for (var i = 0; i < _z.length; i++) {
+       final old = _z[i];
+-      final z = (old + pulse.dt * (0.12 + pulse.level * 0.9)) % 1;
++      final z = (old + pulse.dt * (0.1 + pulse.level * 0.6 + pulse.kick * 1.4)) % 1;
+       _z[i] = z;
+       if (z < old) continue;
+       final side = i.isEven ? 1 : -1;
+@@ -115,7 +115,8 @@ class StringsStyle extends _PulseStyle {
+     for (var i = 0; i < 6; i++) {
+       final e = LiquidStyle.energy(data, i / 6, (i + 1) / 6);
+       var a = _amp[i] * exp(-pulse.dt * 3);
+-      if (e > 0.45 && e > a) a = e;
++      // Cada golpe pulsa todas las cuerdas, sin umbral fijo.
++      if (pulse.beat) a = max(a, 0.4 + 0.6 * e);
+       _amp[i] = a;
+       final y = h * (i + 1) / 7;
+       final swing = sin(_time * (30 + i * 7)) * a * h * 0.08;
+@@ -137,12 +138,14 @@ class GridStyle extends _PulseStyle {
+   String get name => 'Rejilla elástica';
+ 
+   List<double> _waves = [];
++  double _time = 0;
+ 
+   @override
+   bool get isAnimating => _waves.isNotEmpty;
+ 
+   @override
+   void draw(Canvas canvas, double w, double h, List<double> data) {
++    _time += pulse.dt;
+     _waves = [
+       for (final t in _waves)
+         if (t + pulse.dt < 1.4) t + pulse.dt,
+@@ -153,7 +156,7 @@ class GridStyle extends _PulseStyle {
+         final x = i / 18 * w, y = j / 8 * h;
+         final dx = x - w / 2, dy = y - h / 2;
+         final d = max(1.0, sqrt(dx * dx + dy * dy));
+-        var m = 0.0;
++        var m = pulse.bass * max(0.0, sin(d / 28 - _time * 9)) * 0.7;
+         for (final t in _waves) {
+           final k = (d - t * w * 0.55) / 25;
+           m += exp(-k * k) * (1 - t / 1.4);
+@@ -180,13 +183,13 @@ class SpeakerStyle extends _PulseStyle {
+ 
+   @override
+   void draw(Canvas canvas, double w, double h, List<double> data) {
+-    if (pulse.beat) _cone.velocity += 7;
++    if (pulse.beat) _cone.velocity += 4;
+     _rings = [
+       for (final t in _rings)
+         if (t + pulse.dt < 1) t + pulse.dt,
+       if (pulse.beat) 0,
+     ];
+-    final v = _cone.step(pulse.bass * 0.5, pulse.dt);
++    final v = _cone.step(pulse.bass, pulse.dt);
+     final c = Offset(w / 2, h / 2);
+     final r = min(w, h) * 0.3;
+     for (final t in _rings) {
+@@ -194,8 +197,8 @@ class SpeakerStyle extends _PulseStyle {
+           _stroke(AppTheme.accent.withValues(alpha: 1 - t), 3));
+     }
+     canvas.drawCircle(c, r * 1.2, _fill(const Color(0xFF1B222D)));
+-    canvas.drawCircle(c, r * (0.85 + v * 0.3), _fill(AppTheme.primary));
+-    canvas.drawCircle(c, r * (0.3 + v * 0.3), _fill(const Color(0xFFDCEEFF)));
++    canvas.drawCircle(c, r * (0.7 + v * 0.45), _fill(AppTheme.primary));
++    canvas.drawCircle(c, r * (0.25 + v * 0.4), _fill(const Color(0xFFDCEEFF)));
+   }
+ }
+ 
+@@ -246,11 +249,11 @@ class LightningStyle extends _PulseStyle {
+         final noise = sin(x * 17 + _time * (2 + j)) +
+             0.6 * sin(x * 41 - _time * (3 + j)) +
+             0.4 * sin(x * 89 + _time * 5);
+-        final amp = h * (0.03 + zones[j] * 0.2 + pulse.kick * 0.04);
++        final amp = h * (0.02 + zones[j] * 0.11 + pulse.kick * 0.02);
+         path.lineTo(
+             pad + x * (w - pad * 2), h / 2 + noise * sin(x * pi) * amp);
+       }
+-      final width = 1.5 + zones[j] * 2 + pulse.kick * 3;
++      final width = 1.2 + zones[j] * 1.2 + pulse.kick * 1.2;
+       canvas.drawPath(
+           path, _stroke(colors[j].withValues(alpha: 0.22), width * 3.5));
+       canvas.drawPath(path, _stroke(colors[j], width));
+diff --git a/lib/features/visualizer/styles/silk_style.dart b/lib/features/visualizer/styles/silk_style.dart
+index 9a1adfb..4a985c4 100644
+--- a/lib/features/visualizer/styles/silk_style.dart
++++ b/lib/features/visualizer/styles/silk_style.dart
+@@ -1,3 +1,4 @@
++import 'package:audi_rep/features/visualizer/pulse.dart';
+ import 'package:audi_rep/core/theme/app_theme.dart';
+ import 'package:audi_rep/features/visualizer/visualizer_style.dart';
+ import 'package:flutter/material.dart';
+@@ -8,7 +9,8 @@ class SilkStyle extends VisualizerStyle {
+   @override
+   String get name => 'Seda';
+ 
+-  final Stopwatch _clock = Stopwatch()..start();
++  final Pulse _pulse = Pulse();
++  double _time = 0;
+ 
+   /// Número de destellos que recorren la cinta.
+   static const int sparkCount = 3;
+@@ -17,9 +19,12 @@ class SilkStyle extends VisualizerStyle {
+   void paint(Canvas canvas, Size size, List<double> data) {
+     if (data.length < 2 || size.isEmpty) return;
+ 
+-    final time = _clock.elapsedMicroseconds / 1e6;
++    _pulse.update(data);
++    _time += _pulse.dt * (0.6 + _pulse.level * 0.8 + _pulse.kick * 2);
++    final time = _time;
+     final centerY = size.height / 2;
+     final amplitude = size.height * 0.4;
++
+     final step = size.width / (data.length - 1);
+ 
+     // Cinta: espectro con media móvil (3 vecinos) para que fluya suave y con
+@@ -36,7 +41,7 @@ class SilkStyle extends VisualizerStyle {
+       }
+       final v = sum / n;
+       final sign = i.isEven ? 1 : -1;
+-      points.add(Offset(i * step, centerY - sign * v * amplitude));
++      points.add(Offset(i * step, centerY - sign * v * amplitude * (0.8 + 0.3 * _pulse.kick)));
+     }
+ 
+     final path = Path()..moveTo(points.first.dx, points.first.dy);
+diff --git a/lib/features/visualizer/styles/tide_style.dart b/lib/features/visualizer/styles/tide_style.dart
+index d7ad841..49ff555 100644
+--- a/lib/features/visualizer/styles/tide_style.dart
++++ b/lib/features/visualizer/styles/tide_style.dart
+@@ -1,5 +1,6 @@
+ import 'dart:math';
+ 
++import 'package:audi_rep/features/visualizer/pulse.dart';
+ import 'package:audi_rep/core/theme/app_theme.dart';
+ import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
+ import 'package:audi_rep/features/visualizer/visualizer_style.dart';
+@@ -11,13 +12,16 @@ class TideStyle extends VisualizerStyle {
+   @override
+   String get name => 'Marea';
+ 
+-  final Stopwatch _clock = Stopwatch()..start();
++  final Pulse _pulse = Pulse();
++  double _time = 0;
+ 
+   @override
+   void paint(Canvas canvas, Size size, List<double> data) {
+     if (data.isEmpty || size.isEmpty) return;
+ 
+-    final time = _clock.elapsedMicroseconds / 1e6;
++    _pulse.update(data);
++    _time += _pulse.dt * (0.6 + _pulse.level * 0.8 + _pulse.kick * 2);
++    final time = _time;
+     final levels = [
+       LiquidStyle.energy(data, 0, 0.4),
+       LiquidStyle.energy(data, 0.4, 0.7),
+@@ -31,7 +35,7 @@ class TideStyle extends VisualizerStyle {
+       // Cada ola flota a su altura; el volumen global amplifica la subida.
+       final base = size.height * (0.30 + 0.22 * layer);
+       final amplitude =
+-          size.height * (0.05 + 0.16 * level) * (0.65 + 0.6 * volume);
++          size.height * (0.05 + 0.16 * level) * (0.65 + 0.6 * volume) * (1 + _pulse.kick * 0.35);
+       final waves = 1.2 + layer * 0.5;
+       final phase = time * (0.5 + layer * 0.27) + layer * 2.1;
+ 
+diff --git a/lib/features/visualizer/styles/tunnel_style.dart b/lib/features/visualizer/styles/tunnel_style.dart
+index 904404e..a78f889 100644
+--- a/lib/features/visualizer/styles/tunnel_style.dart
++++ b/lib/features/visualizer/styles/tunnel_style.dart
+@@ -1,5 +1,6 @@
+ import 'dart:math';
+ 
++import 'package:audi_rep/features/visualizer/pulse.dart';
+ import 'package:audi_rep/core/theme/app_theme.dart';
+ import 'package:audi_rep/features/visualizer/visualizer_style.dart';
+ import 'package:flutter/material.dart';
+@@ -16,7 +17,8 @@ class TunnelStyle extends VisualizerStyle {
+ 
+   TunnelStyle({this.color});
+ 
+-  final Stopwatch _clock = Stopwatch()..start();
++  final Pulse _pulse = Pulse();
++  double _time = 0;
+ 
+   /// Número de anillos en vuelo a la vez.
+   static const int ringCount = 7;
+@@ -38,7 +40,9 @@ class TunnelStyle extends VisualizerStyle {
+ 
+     final center = size.center(Offset.zero);
+     final maxRadius = size.shortestSide / 2;
+-    final time = _clock.elapsedMicroseconds / 1e6;
++    _pulse.update(data);
++    _time += _pulse.dt * (0.4 + _pulse.level * 1.2 + _pulse.kick * 4);
++    final time = _time;
+     final bass = bassEnergy(data);
+ 
+     for (var r = 0; r < ringCount; r++) {
+@@ -46,7 +50,7 @@ class TunnelStyle extends VisualizerStyle {
+       final phase = (time * 0.32 + r / ringCount) % 1.0;
+       final band = (r * data.length / ringCount).floor().clamp(0, data.length - 1);
+       final energy = data[band].clamp(0.0, 1.0);
+-      final radius = maxRadius * (0.12 + 0.88 * phase);
++      final radius = maxRadius * (0.12 + 0.88 * phase) * (1 + _pulse.kick * 0.08);
+       // Se desvanece conforme se aleja y envejece.
+       final alpha = (1 - phase) * (0.2 + 0.8 * energy);
+       final stroke = 1.5 + 7 * energy * (1 - phase);
+@@ -61,7 +65,7 @@ class TunnelStyle extends VisualizerStyle {
+     }
+ 
+     // Núcleo que respira con los graves.
+-    final coreRadius = 6 + 16 * bass;
++    final coreRadius = 6 + 16 * bass + 8 * _pulse.kick;
+     canvas.drawCircle(
+       center,
+       coreRadius,
+diff --git a/lib/features/visualizer/styles/vu_cluster_style.dart b/lib/features/visualizer/styles/vu_cluster_style.dart
+index cea9c41..b9829ae 100644
+--- a/lib/features/visualizer/styles/vu_cluster_style.dart
++++ b/lib/features/visualizer/styles/vu_cluster_style.dart
+@@ -24,7 +24,7 @@ class VuClusterStyle extends VisualizerStyle {
+   final List<Spring> _needles = [
+     Spring(24, 0.5),
+     Spring(30, 0.4),
+-    Spring(9, 0.8),
++    Spring(18, 0.6),
+     Spring(34, 0.45),
+   ];
+ 
+@@ -53,6 +53,7 @@ class VuClusterStyle extends VisualizerStyle {
+     _pulse.update(data);
+     if (_pulse.beat) {
+       _needles[1].velocity += 5;
++      _needles[2].velocity += 2;
+     }
+     final goals = [
+       _pulse.mid * 1.2,

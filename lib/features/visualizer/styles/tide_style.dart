@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:audi_rep/features/visualizer/pulse.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
 import 'package:audi_rep/features/visualizer/visualizer_style.dart';
@@ -11,13 +12,20 @@ class TideStyle extends VisualizerStyle {
   @override
   String get name => 'Marea';
 
-  final Stopwatch _clock = Stopwatch()..start();
+  /// Al activarse sincroniza el contador de golpes (evita el fantasma).
+  @override
+  void onActivated() => _pulse.syncBeats();
+
+  final Pulse _pulse = Pulse();
+  double _time = 0;
 
   @override
   void paint(Canvas canvas, Size size, List<double> data) {
     if (data.isEmpty || size.isEmpty) return;
 
-    final time = _clock.elapsedMicroseconds / 1e6;
+    _pulse.update(data);
+    _time += _pulse.dt * (0.6 + _pulse.level * 0.8 + _pulse.kick * 2);
+    final time = _time;
     final levels = [
       LiquidStyle.energy(data, 0, 0.4),
       LiquidStyle.energy(data, 0.4, 0.7),
@@ -31,7 +39,7 @@ class TideStyle extends VisualizerStyle {
       // Cada ola flota a su altura; el volumen global amplifica la subida.
       final base = size.height * (0.30 + 0.22 * layer);
       final amplitude =
-          size.height * (0.05 + 0.16 * level) * (0.65 + 0.6 * volume);
+          size.height * (0.05 + 0.16 * level) * (0.65 + 0.6 * volume) * (1 + _pulse.kick * 0.35);
       final waves = 1.2 + layer * 0.5;
       final phase = time * (0.5 + layer * 0.27) + layer * 2.1;
 

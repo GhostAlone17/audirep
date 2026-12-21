@@ -1,3 +1,4 @@
+import 'package:audi_rep/features/visualizer/pulse.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/features/visualizer/visualizer_style.dart';
 import 'package:flutter/material.dart';
@@ -8,11 +9,16 @@ class MountainStyle extends VisualizerStyle {
   @override
   String get name => 'Montaña';
 
+  /// Al activarse sincroniza el contador de golpes (evita el fantasma).
+  @override
+  void onActivated() => _pulse.syncBeats();
+
   /// Si es null se usa el color del tema.
   final Color? color;
 
   MountainStyle({this.color});
 
+  final Pulse _pulse = Pulse();
   final Stopwatch _clock = Stopwatch()..start();
   int _lastUs = 0;
   List<double> _smooth = List.filled(0, 0);
@@ -39,7 +45,8 @@ class MountainStyle extends VisualizerStyle {
     final dt = ((now - _lastUs) / 1e6).clamp(0.0, 0.1);
     _lastUs = now;
     if (_smooth.length != data.length) _smooth = List.filled(data.length, 0);
-    final alpha = (dt * 8).clamp(0.0, 1.0);
+    final alpha = (dt * 24).clamp(0.0, 1.0);
+    _pulse.update(data);
     for (var i = 0; i < data.length; i++) {
       _smooth[i] += (data[i].clamp(0.0, 1.0) - _smooth[i]) * alpha;
     }
@@ -50,7 +57,8 @@ class MountainStyle extends VisualizerStyle {
     final step = size.width / (_smooth.length - 1).clamp(1, 1 << 30);
 
     Offset point(int i) {
-      final v = smoothedAt(_smooth, i.clamp(0, _smooth.length - 1));
+      final v = smoothedAt(_smooth, i.clamp(0, _smooth.length - 1)) *
+          (0.8 + 0.2 * _pulse.kick);
       return Offset(
         (i * step).clamp(0.0, size.width),
         size.height - pad - v * usable * 0.92,

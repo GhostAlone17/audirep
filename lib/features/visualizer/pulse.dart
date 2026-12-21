@@ -1,12 +1,13 @@
 import 'dart:math';
 
+import 'package:audi_rep/features/visualizer/rhythm_processor.dart';
 import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
 
 /// Lectura musical del espectro: rango autoajustado, zonas y golpes.
 class Pulse {
   final Stopwatch _clock = Stopwatch()..start();
   int _lastUs = 0;
-  double _hi = 0.5, _lo = 0.2, _avgBass = 0, _prevBass = 0, _cool = 0;
+  int _seen = RhythmProcessor.beats;
 
   double dt = 0, level = 0, bass = 0, mid = 0, high = 0;
 
@@ -18,23 +19,20 @@ class Pulse {
     final now = _clock.elapsedMicroseconds;
     dt = ((now - _lastUs) / 1e6).clamp(0.0, 0.05);
     _lastUs = now;
-    final e = LiquidStyle.energy(data, 0, 1);
+    // Nivel por zonas del dato recibido (crudo o ya procesado, según el
+    // estilo).
+    level = LiquidStyle.energy(data, 0, 1);
     bass = LiquidStyle.energy(data, 0, 0.25);
     mid = LiquidStyle.energy(data, 0.25, 0.68);
     high = LiquidStyle.energy(data, 0.68, 1);
-
-    _hi = max(e, _hi - dt * 0.06);
-    _lo = min(e, _lo + dt * 0.04);
-    final ranged = (e - _lo) / max(0.15, _hi - _lo);
-    level = (0.65 * ranged + 0.35 * e).clamp(0.0, 1.0);
-
-    _cool -= dt;
-    beat = _cool <= 0 && bass > _prevBass && bass - _avgBass > 0.1;
-    if (beat) _cool = 0.22;
+    beat = RhythmProcessor.beats != _seen;
+    _seen = RhythmProcessor.beats;
     kick = beat ? 1 : max(0.0, kick - dt * 3.5);
-    _prevBass = bass;
-    _avgBass += (bass - _avgBass) * (dt * 4).clamp(0.0, 1.0);
   }
+
+  /// Iguala el contador visto al actual: se usa al activar el estilo para no
+  /// interpretar como golpe la diferencia acumulada mientras estaba apagado.
+  void syncBeats() => _seen = RhythmProcessor.beats;
 }
 
 /// Aguja o pieza con masa: sube con fuerza, se pasa un poco y regresa.

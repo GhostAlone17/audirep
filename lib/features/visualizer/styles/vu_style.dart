@@ -22,6 +22,13 @@ class VuStyle extends VisualizerStyle {
   @override
   bool get isAnimating => _low.moving || _top.moving;
 
+  /// Las agujas bailan con el dato procesado (rango estirado + golpe).
+  @override
+  bool get enhancedRhythm => true;
+
+  @override
+  void onActivated() => _pulse.syncBeats();
+
   /// Posición de la aguja (0 = caída a la izquierda, 0.5 = centro, 1 =
   /// derecha), limitada al barrido real de un VU (±~50°).
   static double needleT(double value) => 0.04 + 0.92 * value.clamp(0.0, 1.0);

@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:audi_rep/features/visualizer/pulse.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/features/visualizer/visualizer_style.dart';
 import 'package:flutter/material.dart';
@@ -10,7 +11,12 @@ class OrbStyle extends VisualizerStyle {
   @override
   String get name => 'Orbe';
 
-  final Stopwatch _clock = Stopwatch()..start();
+  /// Al activarse sincroniza el contador de golpes (evita el fantasma).
+  @override
+  void onActivated() => _pulse.syncBeats();
+
+  final Pulse _pulse = Pulse();
+  double _time = 0;
 
   /// Número de anillos en vuelo.
   static const int ringCount = 2;
@@ -30,13 +36,15 @@ class OrbStyle extends VisualizerStyle {
   void paint(Canvas canvas, Size size, List<double> data) {
     if (data.isEmpty || size.isEmpty) return;
 
-    final time = _clock.elapsedMicroseconds / 1e6;
+    _pulse.update(data);
+    _time += _pulse.dt * (0.6 + _pulse.level * 0.8 + _pulse.kick * 2);
+    final time = _time;
     final bass = _bass(data);
     final center = size.center(Offset.zero);
     final maxRadius = size.shortestSide / 2;
 
     // Núcleo que respira con los graves.
-    final coreRadius = maxRadius * (0.10 + 0.09 * bass);
+    final coreRadius = maxRadius * (0.10 + 0.09 * bass) * (1 + _pulse.kick * 0.3);
     canvas.drawCircle(
       center,
       coreRadius * 3,
