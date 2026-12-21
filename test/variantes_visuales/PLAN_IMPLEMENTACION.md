@@ -97,6 +97,16 @@ Iconos: todos son `Icons.*_rounded` estándar de Material; si alguno no existier
 > el golpe fantasma al cambiar). Líquido, Montaña, Túnel, Aurora,
 > Luciérnagas, Orbe, Seda y Marea ganan velocidad de animación y boost al
 > ritmo sobre su propio dato. Tests: `rhythm_processor_test.dart`.
+>
+> **Actualización ritmo analizado (2026-12-21):** `BeatAnalyzer.kt` +
+> `BeatDecoder.kt` analizan la canción completa fuera del hilo de UI (5
+> bandas de flujo espectral, tríos ms/carril/fuerza) y `beat_chart.dart`
+> sincroniza los golpes graves con la posición de reproducción
+> (`RhythmProcessor.external`, fallback al detector en vivo). Nuevos estilos
+> **Mástil neón** y **Órbita de notas** (`highway_notes_styles.dart`, base
+> `HighwayNotesStyle` con `enhancedRhythm` y notas que llegan al botón con
+> `lead = 1,3 s`); iconos `queue_music_rounded` y `donut_large_rounded`.
+> Total: 26 estilos (Reactivas 21 / Descanso 5). Tests: `beat_chart_test.dart`.
 
 ### Registro (3 puntos obligatorios)
 

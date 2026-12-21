@@ -1,6 +1,5 @@
-import 'dart:typed_data';
-
 import 'package:audi_rep/core/native/audio_native_bridge.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:on_audio_query/on_audio_query.dart'
     show ArtworkFormat, ArtworkType, OnAudioQuery;
@@ -22,13 +21,53 @@ class AlbumArtService {
   final AudioNativeBridge _native = AudioNativeBridge();
   final Map<String, Future<Uint8List?>> _cache = {};
 
+  /// Imágenes ya cargadas, para pintarlas en el primer fotograma.
+  final Map<String, Uint8List> _ready = {};
+
+  /// Bytes ya disponibles sin esperar: el tamaño pedido o, si aún no está, el
+  /// más grande que haya de la misma canción. null si no hay ninguno.
+  Uint8List? peek(int audioId, int pixels) {
+    final exact = _ready['$audioId-$pixels'];
+    if (exact != null) return exact;
+    Uint8List? best;
+    var bestPixels = 0;
+    for (final entry in _ready.entries) {
+      final size = int.parse(entry.key.substring(entry.key.lastIndexOf('-') + 1));
+      if (entry.key == '$audioId-$size' && size > bestPixels) {
+        best = entry.value;
+        bestPixels = size;
+      }
+    }
+    return best;
+  }
+
+  /// Solo para pruebas: deja una imagen como ya cargada.
+  @visibleForTesting
+  void prime(int audioId, int pixels, Uint8List bytes) {
+    final key = '$audioId-$pixels';
+    _cache[key] = Future.value(bytes);
+    _ready[key] = bytes;
+  }
+
   /// [pixels] es el lado de la imagen pedida.
   Future<Uint8List?> artwork(int audioId, int pixels) {
     final key = '$audioId-$pixels';
     final cached = _cache.remove(key);
     final future = cached ?? _load(audioId, pixels);
     _cache[key] = future; // al final = usada más recientemente
-    if (_cache.length > _maxEntries) _cache.remove(_cache.keys.first);
+    if (cached == null) {
+      future.then((bytes) {
+        // Solo si la entrada sigue vigente (no se expulsó ni se limpió).
+        if (bytes != null && identical(_cache[key], future)) {
+          _ready[key] = bytes;
+        }
+      });
+    }
+    if (_cache.length > _maxEntries) {
+      final oldest = _cache.keys.first;
+      _cache.remove(oldest);
+      _ready.remove(oldest);
+    }
     return future;
   }
 
@@ -57,7 +96,10 @@ class AlbumArtService {
     }
   }
 
-  void clearCache() => _cache.clear();
+  void clearCache() {
+    _cache.clear();
+    _ready.clear();
+  }
 
   /// Reduce una imagen a como mucho [maxSide] píxeles de lado; si ya cabe se
   /// devuelve sin recomprimir. Lo usa la notificación: una carátula propia

@@ -15,11 +15,13 @@ import 'package:audi_rep/features/player/play_queue.dart';
 import 'package:audi_rep/features/player/widgets/queue_sheet.dart';
 import 'package:audi_rep/features/playlists/playlist_picker_sheet.dart';
 import 'package:audi_rep/features/settings/settings_screen.dart';
+import 'package:audi_rep/features/visualizer/beat_chart.dart';
 import 'package:audi_rep/features/visualizer/live_visualizer.dart';
 import 'package:audi_rep/features/visualizer/styles/aurora_style.dart';
 import 'package:audi_rep/features/visualizer/styles/bars_style.dart';
 import 'package:audi_rep/features/visualizer/styles/blocks_style.dart';
 import 'package:audi_rep/features/visualizer/styles/fireflies_style.dart';
+import 'package:audi_rep/features/visualizer/styles/highway_notes_styles.dart';
 import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
 import 'package:audi_rep/features/visualizer/styles/mirror_style.dart';
 import 'package:audi_rep/features/visualizer/styles/mountain_style.dart';
@@ -77,6 +79,8 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
       VuStyle(),
       VuClusterStyle(),
       HighwayStyle(),
+      NeonFretStyle(),
+      OrbitStyle(),
       StringsStyle(),
       GridStyle(),
       SpeakerStyle(),
@@ -98,6 +102,7 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
     super.initState();
     _player = ref.read(audioPlayerServiceProvider.notifier);
     unawaited(_keepScreenOn(true));
+    BeatSync.position = () => _player.livePosition.inMilliseconds;
     // El Visualizer de Android requiere RECORD_AUDIO. Sin permiso la pantalla
     // sigue funcionando (barras en reposo), solo que sin datos de audio.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -112,6 +117,7 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
   void dispose() {
     _hideTimer?.cancel();
     unawaited(_keepScreenOn(false));
+    BeatSync.clear();
     unawaited(_player.stopVisualizer());
     // El resto de la app vuelve a su comportamiento normal.
     SystemChrome.setPreferredOrientations(const []);
@@ -210,6 +216,7 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
       audioPlayerServiceProvider.select((s) => s.currentSong),
     );
     final song = currentSong ?? widget.song;
+    unawaited(BeatSync.follow(song.id, song.data));
     final style =
         _styles[ref.watch(visualizerStyleProvider)] ?? _styles.values.first;
 

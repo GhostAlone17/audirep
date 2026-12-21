@@ -50,6 +50,8 @@ class AudioPlugin(
     private var eventSink: EventChannel.EventSink? = null
     private var audioSessionId: Int = 0
     private val worker = Executors.newFixedThreadPool(2)
+    // Aparte: analizar una canción tarda y no debe frenar las carátulas.
+    private val beatWorker = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private var noisyReceiver: BroadcastReceiver? = null
 
@@ -81,6 +83,13 @@ class AudioPlugin(
                 "getFileDuration" -> {
                     val id = call.argument<Number>("id")!!.toLong()
                     inBackground(result) { fileDuration(id) }
+                }
+                "analyzeBeats" -> {
+                    val path = call.argument<String>("path").orEmpty()
+                    beatWorker.execute {
+                        val beats = BeatDecoder.analyze(path)
+                        mainHandler.post { result.success(beats) }
+                    }
                 }
                 "watchBecomingNoisy" -> {
                     watchBecomingNoisy(call.argument<Boolean>("enabled") ?: false)
@@ -442,6 +451,7 @@ class AudioPlugin(
 
     fun dispose() {
         worker.shutdown()
+        beatWorker.shutdown()
         watchBecomingNoisy(false)
         stopVisualizerCapture()
         releaseEffects()

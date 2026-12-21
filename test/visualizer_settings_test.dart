@@ -2,6 +2,7 @@ import 'package:audi_rep/features/visualizer/styles/aurora_style.dart';
 import 'package:audi_rep/features/visualizer/styles/bars_style.dart';
 import 'package:audi_rep/features/visualizer/styles/blocks_style.dart';
 import 'package:audi_rep/features/visualizer/styles/fireflies_style.dart';
+import 'package:audi_rep/features/visualizer/styles/highway_notes_styles.dart';
 import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
 import 'package:audi_rep/features/visualizer/styles/mirror_style.dart';
 import 'package:audi_rep/features/visualizer/styles/mountain_style.dart';
@@ -39,6 +40,8 @@ void main() {
       HelixStyle().name,
       HorizonStyle().name,
       HighwayStyle().name,
+      NeonFretStyle().name,
+      OrbitStyle().name,
       VuStyle().name,
       VuClusterStyle().name,
       AuroraStyle().name,

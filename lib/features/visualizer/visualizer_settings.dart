@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Nombres de los estilos de onda, en el orden en que se muestran. Deben
-/// coincidir con `VisualizerStyle.name` de cada estilo. Los primeros 19 van
+/// coincidir con `VisualizerStyle.name` de cada estilo. Los primeros 21 van
 /// en el grupo "Reactivas" y los últimos 5 en "Descanso"
 /// (`visualizerStyleGroups`).
 const List<String> visualizerStyleNames = [
@@ -28,6 +28,8 @@ const List<String> visualizerStyleNames = [
   'Hélice',
   'Horizonte neón',
   'Autopista',
+  'Mástil neón',
+  'Órbita de notas',
   'VU clásico',
   'Tablero clásico',
   'Aurora',
@@ -53,6 +55,8 @@ const Map<String, IconData> visualizerStyleIcons = {
   'VU clásico': Icons.speed_rounded,
   'Tablero clásico': Icons.adjust_rounded,
   'Autopista': Icons.add_road_rounded,
+  'Mástil neón': Icons.queue_music_rounded,
+  'Órbita de notas': Icons.donut_large_rounded,
   'Cuerdas': Icons.horizontal_rule_rounded,
   'Rejilla elástica': Icons.grid_4x4_rounded,
   'Altavoz': Icons.speaker_rounded,
@@ -89,6 +93,8 @@ const Map<String, List<String>> visualizerStyleGroups = {
     'Hélice',
     'Horizonte neón',
     'Autopista',
+    'Mástil neón',
+    'Órbita de notas',
     'VU clásico',
     'Tablero clásico',
   ],

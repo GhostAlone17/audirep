@@ -6,6 +6,10 @@ class RhythmProcessor {
   /// Contador global de golpes; cada estilo compara con el último que vio.
   static int beats = 0;
 
+  /// true cuando los golpes los marca el análisis de la canción.
+  static bool external = false;
+  int _seenExternal = beats;
+
   final List<double> _floor = [], _ceil = [], _prev = [], _flux = [];
   double _punch = 0;
   int _since = 0;
@@ -41,15 +45,16 @@ class RhythmProcessor {
       variance += (f - mean) * (f - mean) / _flux.length;
     }
     _since++;
-    final onset = _since >= 4 &&
-        flux > 0.012 &&
-        flux > mean + 1.2 * sqrt(variance);
+    final onset = external
+        ? beats != _seenExternal
+        : _since >= 4 && flux > 0.012 && flux > mean + 1.2 * sqrt(variance);
     _flux.add(flux);
     if (_flux.length > 30) _flux.removeAt(0);
     if (onset) {
-      beats++;
+      if (!external) beats++;
       _since = 0;
     }
+    _seenExternal = beats;
     _punch = onset ? 1 : _punch * 0.6;
 
     return List<double>.generate(raw.length, (i) {

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:audi_rep/features/visualizer/beat_chart.dart';
 import 'package:audi_rep/features/visualizer/rhythm_processor.dart';
 import 'package:audi_rep/features/visualizer/spectrum_smoother.dart';
 import 'package:audi_rep/features/visualizer/visualizer_painter.dart';
@@ -32,6 +33,29 @@ class _LiveVisualizerState extends State<LiveVisualizer>
   late final Ticker _ticker;
   StreamSubscription<List<double>>? _subscription;
   Duration _last = Duration.zero;
+  BeatChart? _chart;
+  int _next = 0, _lastMs = 0;
+
+  /// Con la canción analizada, los golpes de graves salen de ahí, al ritmo de
+  /// la posición de reproducción y no de la captura.
+  void _followChart() {
+    final chart = BeatSync.chart;
+    RhythmProcessor.external = chart != null;
+    if (chart == null) return;
+    final ms = BeatSync.position();
+    // Canción nueva o salto: se recoloca sin disparar los golpes atrasados.
+    if (!identical(chart, _chart) || ms < _lastMs - 100 || ms > _lastMs + 1000) {
+      _chart = chart;
+      _next = chart.indexAfter(ms);
+    }
+    _lastMs = ms;
+    var hit = false;
+    while (_next < chart.notes.length && chart.notes[_next].ms <= ms) {
+      if (chart.notes[_next].lane < 2) hit = true;
+      _next++;
+    }
+    if (hit) RhythmProcessor.beats++;
+  }
 
   @override
   void initState() {
@@ -76,6 +100,7 @@ class _LiveVisualizerState extends State<LiveVisualizer>
   void _onTick(Duration elapsed) {
     final dt = (elapsed - _last).inMicroseconds / 1e6;
     _last = elapsed;
+    if (widget.isPlaying) _followChart();
     final moving = _smoother.tick(dt == 0 ? 1 / 60 : dt);
     _frame.value++;
     // En pausa y ya en reposo no hace falta seguir gastando batería.

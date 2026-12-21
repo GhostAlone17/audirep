@@ -46,6 +46,14 @@ class AudioNativeBridge {
     );
   }
 
+  /// Golpes de la canción completa: tríos [milisegundo, carril, fuerza].
+  Future<List<int>?> analyzeBeats(String path) {
+    return _methodChannel.invokeMethod<List<int>>(
+      'analyzeBeats',
+      {'path': path},
+    );
+  }
+
   /// Imagen incrustada en el archivo, sin pasar por las miniaturas del
   /// sistema; como mucho de [maxSide] píxeles. null si no trae.
   Future<Uint8List?> embeddedArtwork(int audioId, int maxSide) {

@@ -500,6 +500,9 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState>
     } catch (_) {}
   }
 
+  /// Posición al instante (el estado solo se actualiza cada 250 ms).
+  Duration get livePosition => _playerInstance?.position ?? Duration.zero;
+
   /// Stream de datos FFT listo para pintar en `CustomPainter`.
   Stream<List<double>> get visualizerStream => _native.visualizerStream;
 

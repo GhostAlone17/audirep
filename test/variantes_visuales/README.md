@@ -115,6 +115,17 @@ La hoja del selector muestra cómo quedaría **Clásicos (13)** + **Para descans
 > animación y boost sobre su dato crudo. `onActivated()`/`syncBeats()`
 > evitan el golpe fantasma al cambiar de estilo. Tests en
 > `rhythm_processor_test.dart`.
+>
+> **Actualización ritmo analizado (2026-12-21, `audirep-ritmo-analizado.patch`):**
+> análisis offline de la canción completa en Kotlin (`BeatAnalyzer.kt` +
+> `BeatDecoder.kt`: FFT 512 con Hann, flujo espectral en 5 bandas, picos por
+> percentil 98; vía canal `analyzeBeats` en hilo aparte) → `beat_chart.dart`
+> (`BeatChart`/`BeatSync`, caché de 30 canciones). Los golpes de graves pasan
+> a salir de la **posición de reproducción** (`RhythmProcessor.external`),
+> con el detector en vivo como fallback mientras no llega el análisis.
+> **2 estilos nuevos** (26 en total, Reactivas 21): **Mástil neón**
+> (`highway_notes_styles.dart`, 5 carriles con gemas que llegan al golpe) y
+> **Órbita de notas**. Tests: `beat_chart_test.dart`.
 
 ---
 

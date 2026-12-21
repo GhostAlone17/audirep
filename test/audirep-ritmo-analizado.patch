@@ -1,0 +1,1004 @@
+diff --git a/android/app/src/main/kotlin/com/example/audi_rep/AudioPlugin.kt b/android/app/src/main/kotlin/com/example/audi_rep/AudioPlugin.kt
+index c28f040..9756917 100644
+--- a/android/app/src/main/kotlin/com/example/audi_rep/AudioPlugin.kt
++++ b/android/app/src/main/kotlin/com/example/audi_rep/AudioPlugin.kt
+@@ -50,6 +50,8 @@ class AudioPlugin(
+     private var eventSink: EventChannel.EventSink? = null
+     private var audioSessionId: Int = 0
+     private val worker = Executors.newFixedThreadPool(2)
++    // Aparte: analizar una canción tarda y no debe frenar las carátulas.
++    private val beatWorker = Executors.newSingleThreadExecutor()
+     private val mainHandler = Handler(Looper.getMainLooper())
+     private var noisyReceiver: BroadcastReceiver? = null
+ 
+@@ -82,6 +84,13 @@ class AudioPlugin(
+                     val id = call.argument<Number>("id")!!.toLong()
+                     inBackground(result) { fileDuration(id) }
+                 }
++                "analyzeBeats" -> {
++                    val path = call.argument<String>("path").orEmpty()
++                    beatWorker.execute {
++                        val beats = BeatDecoder.analyze(path)
++                        mainHandler.post { result.success(beats) }
++                    }
++                }
+                 "watchBecomingNoisy" -> {
+                     watchBecomingNoisy(call.argument<Boolean>("enabled") ?: false)
+                     result.success(null)
+@@ -442,6 +451,7 @@ class AudioPlugin(
+ 
+     fun dispose() {
+         worker.shutdown()
++        beatWorker.shutdown()
+         watchBecomingNoisy(false)
+         stopVisualizerCapture()
+         releaseEffects()
+diff --git a/android/app/src/main/kotlin/com/example/audi_rep/BeatAnalyzer.kt b/android/app/src/main/kotlin/com/example/audi_rep/BeatAnalyzer.kt
+new file mode 100644
+index 0000000..1e5c34c
+--- /dev/null
++++ b/android/app/src/main/kotlin/com/example/audi_rep/BeatAnalyzer.kt
+@@ -0,0 +1,125 @@
++package com.example.audi_rep
++
++import kotlin.math.PI
++import kotlin.math.cos
++import kotlin.math.hypot
++import kotlin.math.ln
++import kotlin.math.max
++import kotlin.math.roundToInt
++import kotlin.math.sin
++
++/**
++ * Busca golpes en una canción completa, en 5 rangos de frecuencia.
++ * Recibe audio mono por trozos y no guarda la señal, solo la "novedad" de cada
++ * ventana. No depende de Android.
++ */
++class BeatAnalyzer(private val rate: Int) {
++    private val size = 512
++    private val hop = 256
++    private val window = DoubleArray(size) { 0.5 - 0.5 * cos(2 * PI * it / size) }
++    private val buffer = FloatArray(size)
++    private var filled = 0
++    private var previous: DoubleArray? = null
++    private val flux = Array(5) { ArrayList<Double>() }
++    private val edges = intArrayOf(30, 150, 400, 1200, 4000, 10800)
++
++    fun feed(sample: Float) {
++        buffer[filled++] = sample
++        if (filled < size) return
++        frame()
++        System.arraycopy(buffer, hop, buffer, 0, size - hop)
++        filled = size - hop
++    }
++
++    private fun frame() {
++        val re = DoubleArray(size) { buffer[it] * window[it] }
++        val im = DoubleArray(size)
++        fft(re, im)
++        val now = DoubleArray(size / 2) { ln(1 + hypot(re[it], im[it])) }
++        val before = previous ?: now
++        for (lane in 0 until 5) {
++            val a = max(1, (edges[lane] * size.toDouble() / rate).roundToInt())
++            val b = max(a + 1, (edges[lane + 1] * size.toDouble() / rate).roundToInt())
++                .coerceAtMost(size / 2)
++            var sum = 0.0
++            for (k in a until b) sum += max(0.0, now[k] - before[k])
++            flux[lane].add(sum / max(1, b - a))
++        }
++        previous = now
++    }
++
++    private class Hit(val ms: Int, val lane: Int, val strength: Double)
++
++    /** Tríos [milisegundo, carril, fuerza 0..1000], en orden de tiempo. */
++    fun finish(): IntArray {
++        val hits = ArrayList<Hit>()
++        val half = (0.5 * rate / hop).roundToInt()
++        for (lane in 0 until 5) {
++            val f = flux[lane].toDoubleArray()
++            if (f.size < 7) continue
++            val top = f.sortedArray()[(f.size * 0.98).toInt()]
++            var last = -1000
++            for (i in 3 until f.size - 3) {
++                val v = f[i]
++                if (v <= 0 || (i - 3..i + 3).any { f[it] > v }) continue
++                val around = f.copyOfRange(max(0, i - half), minOf(f.size, i + half))
++                around.sort()
++                val ms = ((i * hop + size * 0.75) * 1000 / rate).roundToInt()
++                if (v > around[around.size / 2] * 1.5 + top * 0.3 && v > 0.3 && ms - last > 180) {
++                    hits.add(Hit(ms, lane, if (top > 0) v / top else 1.0))
++                    last = ms
++                }
++            }
++        }
++        hits.sortBy { it.ms }
++        // Como mucho dos notas a la vez.
++        val out = ArrayList<Int>()
++        var i = 0
++        while (i < hits.size) {
++            var j = i + 1
++            while (j < hits.size && hits[j].ms - hits[i].ms < 50) j++
++            for (h in hits.subList(i, j).sortedByDescending { it.strength }.take(2)) {
++                out.add(h.ms)
++                out.add(h.lane)
++                out.add((h.strength.coerceAtMost(1.0) * 1000).toInt())
++            }
++            i = j
++        }
++        return out.toIntArray()
++    }
++
++    private fun fft(re: DoubleArray, im: DoubleArray) {
++        var j = 0
++        for (i in 1 until size) {
++            var bit = size shr 1
++            while (j and bit != 0) {
++                j = j xor bit
++                bit = bit shr 1
++            }
++            j = j xor bit
++            if (i < j) {
++                re[i] = re[j].also { re[j] = re[i] }
++                im[i] = im[j].also { im[j] = im[i] }
++            }
++        }
++        var len = 2
++        while (len <= size) {
++            for (k in 0 until len / 2) {
++                val c = cos(-2 * PI * k / len)
++                val s = sin(-2 * PI * k / len)
++                var i = k
++                while (i < size) {
++                    val m = i + len / 2
++                    val r = re[m] * c - im[m] * s
++                    val q = re[m] * s + im[m] * c
++                    re[m] = re[i] - r
++                    im[m] = im[i] - q
++                    re[i] += r
++                    im[i] += q
++                    i += len
++                }
++            }
++            len = len shl 1
++        }
++    }
++}
+diff --git a/android/app/src/main/kotlin/com/example/audi_rep/BeatDecoder.kt b/android/app/src/main/kotlin/com/example/audi_rep/BeatDecoder.kt
+new file mode 100644
+index 0000000..301b9c9
+--- /dev/null
++++ b/android/app/src/main/kotlin/com/example/audi_rep/BeatDecoder.kt
+@@ -0,0 +1,104 @@
++package com.example.audi_rep
++
++import android.media.AudioFormat
++import android.media.MediaCodec
++import android.media.MediaExtractor
++import android.media.MediaFormat
++import java.nio.ByteOrder
++import kotlin.math.max
++
++/** Decodifica el archivo de audio y se lo pasa a [BeatAnalyzer]. */
++object BeatDecoder {
++    private const val MAX_US = 15 * 60 * 1_000_000L
++
++    fun analyze(path: String): IntArray? {
++        val extractor = MediaExtractor()
++        var codec: MediaCodec? = null
++        try {
++            extractor.setDataSource(path)
++            val track = (0 until extractor.trackCount).firstOrNull {
++                extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)
++                    ?.startsWith("audio/") == true
++            } ?: return null
++            extractor.selectTrack(track)
++            val input = extractor.getTrackFormat(track)
++            val decoder = MediaCodec.createDecoderByType(input.getString(MediaFormat.KEY_MIME)!!)
++            codec = decoder
++            decoder.configure(input, null, null, 0)
++            decoder.start()
++
++            var channels = input.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
++            var rate = input.getInteger(MediaFormat.KEY_SAMPLE_RATE)
++            var isFloat = false
++            var analyzer: BeatAnalyzer? = null
++            var factor = 1
++            var sum = 0f
++            var count = 0
++            var inputDone = false
++            var idle = 0
++            val info = MediaCodec.BufferInfo()
++
++            while (true) {
++                if (!inputDone) {
++                    val i = decoder.dequeueInputBuffer(10_000)
++                    if (i >= 0) {
++                        val n = extractor.readSampleData(decoder.getInputBuffer(i)!!, 0)
++                        if (n < 0 || extractor.sampleTime > MAX_US) {
++                            decoder.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
++                            inputDone = true
++                        } else {
++                            decoder.queueInputBuffer(i, 0, n, extractor.sampleTime, 0)
++                            extractor.advance()
++                        }
++                    }
++                }
++                val out = decoder.dequeueOutputBuffer(info, 10_000)
++                if (out == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
++                    val format = decoder.outputFormat
++                    channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
++                    rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
++                    isFloat = format.containsKey(MediaFormat.KEY_PCM_ENCODING) &&
++                        format.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT
++                } else if (out >= 0) {
++                    idle = 0
++                    val active = analyzer ?: run {
++                        factor = max(1, Math.round(rate / 22050f))
++                        BeatAnalyzer(rate / factor).also { analyzer = it }
++                    }
++                    val data = decoder.getOutputBuffer(out)!!
++                    data.position(info.offset)
++                    data.limit(info.offset + info.size)
++                    data.order(ByteOrder.nativeOrder())
++                    val shorts = if (isFloat) null else data.asShortBuffer()
++                    val floats = if (isFloat) data.asFloatBuffer() else null
++                    val frames = (floats?.remaining() ?: shorts!!.remaining()) / channels
++                    for (f in 0 until frames) {
++                        var mono = 0f
++                        for (c in 0 until channels) {
++                            mono += floats?.get() ?: (shorts!!.get() / 32768f)
++                        }
++                        sum += mono / channels
++                        if (++count == factor) {
++                            active.feed(sum / factor)
++                            sum = 0f
++                            count = 0
++                        }
++                    }
++                    decoder.releaseOutputBuffer(out, false)
++                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
++                } else if (inputDone && ++idle > 200) {
++                    break // el decodificador no marcó el final
++                }
++            }
++            return analyzer?.finish()
++        } catch (_: Exception) {
++            return null // formato no soportado o archivo ilegible
++        } finally {
++            try {
++                codec?.release()
++            } catch (_: Exception) {
++            }
++            extractor.release()
++        }
++    }
++}
+diff --git a/lib/core/native/audio_native_bridge.dart b/lib/core/native/audio_native_bridge.dart
+index 79fe006..ab15bc8 100644
+--- a/lib/core/native/audio_native_bridge.dart
++++ b/lib/core/native/audio_native_bridge.dart
+@@ -46,6 +46,14 @@ class AudioNativeBridge {
+     );
+   }
+ 
++  /// Golpes de la canción completa: tríos [milisegundo, carril, fuerza].
++  Future<List<int>?> analyzeBeats(String path) {
++    return _methodChannel.invokeMethod<List<int>>(
++      'analyzeBeats',
++      {'path': path},
++    );
++  }
++
+   /// Imagen incrustada en el archivo, sin pasar por las miniaturas del
+   /// sistema; como mucho de [maxSide] píxeles. null si no trae.
+   Future<Uint8List?> embeddedArtwork(int audioId, int maxSide) {
+diff --git a/lib/features/player/audio_player_service.dart b/lib/features/player/audio_player_service.dart
+index e93dc25..90197cd 100644
+--- a/lib/features/player/audio_player_service.dart
++++ b/lib/features/player/audio_player_service.dart
+@@ -501,6 +501,9 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState>
+   }
+ 
+   /// Stream de datos FFT listo para pintar en `CustomPainter`.
++  /// Posición al instante (el estado solo se actualiza cada 250 ms).
++  Duration get livePosition => _playerInstance?.position ?? Duration.zero;
++
+   Stream<List<double>> get visualizerStream => _native.visualizerStream;
+ 
+   @override
+diff --git a/lib/features/visualizer/beat_chart.dart b/lib/features/visualizer/beat_chart.dart
+new file mode 100644
+index 0000000..831dff7
+--- /dev/null
++++ b/lib/features/visualizer/beat_chart.dart
+@@ -0,0 +1,71 @@
++import 'package:audi_rep/core/native/audio_native_bridge.dart';
++
++class BeatNote {
++  const BeatNote(this.ms, this.lane, this.strength);
++  final int ms, lane;
++  final double strength;
++}
++
++/// Golpes de una canción, ordenados por tiempo.
++class BeatChart {
++  const BeatChart(this.notes);
++
++  factory BeatChart.fromRaw(List<int> raw) => BeatChart([
++        for (var i = 0; i + 2 < raw.length; i += 3)
++          BeatNote(raw[i], raw[i + 1], raw[i + 2] / 1000),
++      ]);
++
++  final List<BeatNote> notes;
++
++  /// Índice de la primera nota posterior a [ms].
++  int indexAfter(int ms) {
++    var low = 0, high = notes.length;
++    while (low < high) {
++      final mid = (low + high) >> 1;
++      if (notes[mid].ms <= ms) {
++        low = mid + 1;
++      } else {
++        high = mid;
++      }
++    }
++    return low;
++  }
++}
++
++/// Análisis de la canción actual y su posición de reproducción.
++class BeatSync {
++  BeatSync._();
++
++  static BeatChart? chart;
++  static int Function() position = () => 0;
++
++  static final Map<String, BeatChart> _cache = {};
++  static final Set<String> _pending = {};
++  static String? _current;
++
++  /// Pide el análisis de la canción; mientras llega, [chart] es null y las
++  /// ondas siguen en vivo. Se puede llamar en cada reconstrucción.
++  static Future<void> follow(String id, String path) async {
++    if (_current == id) return;
++    _current = id;
++    chart = _cache[id];
++    if (chart != null || path.isEmpty || !_pending.add(id)) return;
++    try {
++      final raw = await AudioNativeBridge().analyzeBeats(path);
++      if (raw == null || raw.isEmpty) return;
++      final result = BeatChart.fromRaw(raw);
++      _cache[id] = result;
++      if (_cache.length > 30) _cache.remove(_cache.keys.first);
++      if (_current == id) chart = result;
++    } catch (_) {
++      // Sin plugin o archivo ilegible: se queda en vivo.
++    } finally {
++      _pending.remove(id);
++    }
++  }
++
++  static void clear() {
++    _current = null;
++    chart = null;
++  }
++}
+diff --git a/lib/features/visualizer/live_visualizer.dart b/lib/features/visualizer/live_visualizer.dart
+index 7fc7198..d3728af 100644
+--- a/lib/features/visualizer/live_visualizer.dart
++++ b/lib/features/visualizer/live_visualizer.dart
+@@ -1,5 +1,6 @@
+ import 'dart:async';
+ 
++import 'package:audi_rep/features/visualizer/beat_chart.dart';
+ import 'package:audi_rep/features/visualizer/rhythm_processor.dart';
+ import 'package:audi_rep/features/visualizer/spectrum_smoother.dart';
+ import 'package:audi_rep/features/visualizer/visualizer_painter.dart';
+@@ -32,6 +33,29 @@ class _LiveVisualizerState extends State<LiveVisualizer>
+   late final Ticker _ticker;
+   StreamSubscription<List<double>>? _subscription;
+   Duration _last = Duration.zero;
++  BeatChart? _chart;
++  int _next = 0, _lastMs = 0;
++
++  /// Con la canción analizada, los golpes de graves salen de ahí, al ritmo de
++  /// la posición de reproducción y no de la captura.
++  void _followChart() {
++    final chart = BeatSync.chart;
++    RhythmProcessor.external = chart != null;
++    if (chart == null) return;
++    final ms = BeatSync.position();
++    // Canción nueva o salto: se recoloca sin disparar los golpes atrasados.
++    if (!identical(chart, _chart) || ms < _lastMs - 100 || ms > _lastMs + 1000) {
++      _chart = chart;
++      _next = chart.indexAfter(ms);
++    }
++    _lastMs = ms;
++    var hit = false;
++    while (_next < chart.notes.length && chart.notes[_next].ms <= ms) {
++      if (chart.notes[_next].lane < 2) hit = true;
++      _next++;
++    }
++    if (hit) RhythmProcessor.beats++;
++  }
+ 
+   @override
+   void initState() {
+@@ -76,6 +100,7 @@ class _LiveVisualizerState extends State<LiveVisualizer>
+   void _onTick(Duration elapsed) {
+     final dt = (elapsed - _last).inMicroseconds / 1e6;
+     _last = elapsed;
++    if (widget.isPlaying) _followChart();
+     final moving = _smoother.tick(dt == 0 ? 1 / 60 : dt);
+     _frame.value++;
+     // En pausa y ya en reposo no hace falta seguir gastando batería.
+diff --git a/lib/features/visualizer/rhythm_processor.dart b/lib/features/visualizer/rhythm_processor.dart
+index 27e2445..7ea1f23 100644
+--- a/lib/features/visualizer/rhythm_processor.dart
++++ b/lib/features/visualizer/rhythm_processor.dart
+@@ -6,6 +6,10 @@ class RhythmProcessor {
+   /// Contador global de golpes; cada estilo compara con el último que vio.
+   static int beats = 0;
+ 
++  /// true cuando los golpes los marca el análisis de la canción.
++  static bool external = false;
++  int _seenExternal = beats;
++
+   final List<double> _floor = [], _ceil = [], _prev = [], _flux = [];
+   double _punch = 0;
+   int _since = 0;
+@@ -41,15 +45,16 @@ class RhythmProcessor {
+       variance += (f - mean) * (f - mean) / _flux.length;
+     }
+     _since++;
+-    final onset = _since >= 4 &&
+-        flux > 0.012 &&
+-        flux > mean + 1.2 * sqrt(variance);
++    final onset = external
++        ? beats != _seenExternal
++        : _since >= 4 && flux > 0.012 && flux > mean + 1.2 * sqrt(variance);
+     _flux.add(flux);
+     if (_flux.length > 30) _flux.removeAt(0);
+     if (onset) {
+-      beats++;
++      if (!external) beats++;
+       _since = 0;
+     }
++    _seenExternal = beats;
+     _punch = onset ? 1 : _punch * 0.6;
+ 
+     return List<double>.generate(raw.length, (i) {
+diff --git a/lib/features/visualizer/styles/highway_notes_styles.dart b/lib/features/visualizer/styles/highway_notes_styles.dart
+new file mode 100644
+index 0000000..df6a643
+--- /dev/null
++++ b/lib/features/visualizer/styles/highway_notes_styles.dart
+@@ -0,0 +1,323 @@
++import 'dart:math';
++
++import 'package:audi_rep/features/visualizer/beat_chart.dart';
++import 'package:audi_rep/features/visualizer/pulse.dart';
++import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
++import 'package:audi_rep/features/visualizer/visualizer_style.dart';
++import 'package:flutter/material.dart';
++
++Paint _fill(Color c) => Paint()..color = c;
++
++Paint _line(Color c, double w) => Paint()
++  ..style = PaintingStyle.stroke
++  ..strokeCap = StrokeCap.round
++  ..strokeWidth = w
++  ..color = c;
++
++/// Nota lista para dibujar. [q]: 0 en el botón, 1 en el extremo lejano.
++class NoteView {
++  const NoteView(this.lane, this.q, this.alpha, {required this.incoming});
++  final int lane;
++  final double q, alpha;
++
++  /// true si viene hacia el botón (canción analizada).
++  final bool incoming;
++}
++
++class _Note {
++  _Note(this.lane);
++  final int lane;
++  double age = 0;
++}
++
++/// Base de los mástiles de 5 carriles (graves a la izquierda).
++///
++/// Con la canción analizada ([BeatSync.chart]) las notas llegan al botón en el
++/// golpe. Mientras no lo está, nacen en el botón y se alejan.
++abstract class HighwayNotesStyle extends VisualizerStyle {
++  static const int lanes = 5;
++
++  final Pulse pulse = Pulse();
++  final List<_Note> _notes = [];
++  final List<double> _avg = List.filled(lanes, 0);
++  final List<double> _cool = List.filled(lanes, 0);
++
++  /// Energía de cada carril y destello de su botón (1 → 0).
++  final List<double> energy = List.filled(lanes, 0);
++  final List<double> flash = List.filled(lanes, 0);
++  double scroll = 0;
++  bool _seeded = false;
++  BeatChart? _chart;
++  int _ms = 0, _lastMs = 0;
++
++  /// Segundos que tarda una nota en salir del mástil.
++  double get life;
++
++  int get noteCount => _notes.length;
++
++  @override
++  bool get enhancedRhythm => true;
++
++  @override
++  bool get isAnimating => _notes.isNotEmpty || flash.any((f) => f > 0);
++
++  @override
++  void onActivated() {
++    pulse.syncBeats();
++    _notes.clear();
++    flash.fillRange(0, lanes, 0);
++    _seeded = false;
++  }
++
++  @override
++  void paint(Canvas canvas, Size size, List<double> data) {
++    if (data.isEmpty || size.isEmpty) return;
++    pulse.update(data);
++    final chart = BeatSync.chart;
++    final ms = BeatSync.position();
++    advance(data, pulse.dt, pulse.beat, chart: chart, ms: ms);
++    canvas.save();
++    canvas.clipRect(Offset.zero & size);
++    draw(canvas, size.width, size.height);
++    canvas.restore();
++  }
++
++  /// Envejece las notas y crea las nuevas. Separado de [paint] para probarlo.
++  @visibleForTesting
++  void advance(List<double> data, double dt, bool beat,
++      {BeatChart? chart, int ms = 0}) {
++    final jumped = ms < _lastMs - 100 || ms > _lastMs + 1000;
++    final from = _lastMs;
++    _lastMs = ms;
++    _chart = chart;
++    _ms = ms;
++    scroll = (scroll + dt * (0.4 + pulse.level * 1.4)) % 1;
++    for (final n in _notes) {
++      n.age += dt;
++    }
++    _notes.removeWhere((n) => n.age >= life);
++
++    var fired = false;
++    var strongest = -1;
++    var best = double.negativeInfinity;
++    for (var i = 0; i < lanes; i++) {
++      final e = LiquidStyle.energy(data, i / lanes, (i + 1) / lanes);
++      if (!_seeded) _avg[i] = e;
++      final rise = e - _avg[i];
++      _avg[i] += rise * min(1.0, dt * 6);
++      energy[i] = e;
++      _cool[i] -= dt;
++      flash[i] = max(0.0, flash[i] - dt * 5);
++      if (chart != null) continue;
++      if (e > 0.3 && rise > 0.14 && _cool[i] <= 0) {
++        _spawn(i);
++        fired = true;
++      }
++      if (e > 0.08 && rise > best) {
++        best = rise;
++        strongest = i;
++      }
++    }
++    _seeded = true;
++    if (chart != null) {
++      _notes.clear();
++      if (jumped) return;
++      for (var i = chart.indexAfter(from);
++          i < chart.notes.length && chart.notes[i].ms <= ms;
++          i++) {
++        flash[chart.notes[i].lane] = 1;
++      }
++      return;
++    }
++    // Todo golpe detectado deja al menos una nota.
++    if (beat && !fired && strongest >= 0) _spawn(strongest);
++  }
++
++  /// Segundos de anticipación con la canción analizada.
++  static const double lead = 1.3;
++
++  List<NoteView> get views {
++    final chart = _chart;
++    if (chart == null) {
++      return [
++        for (final n in _notes)
++          NoteView(n.lane, 1 - pow(1 - n.age / life, 2).toDouble(),
++              (1 - pow(n.age / life, 2).toDouble()).clamp(0.0, 1.0),
++              incoming: false),
++      ];
++    }
++    final out = <NoteView>[];
++    for (var i = chart.indexAfter(_ms); i < chart.notes.length; i++) {
++      final q = (chart.notes[i].ms - _ms) / (lead * 1000);
++      if (q >= 1) break;
++      out.add(NoteView(chart.notes[i].lane, q, min(1.0, (1 - q) * 4),
++          incoming: true));
++    }
++    return out;
++  }
++
++  void _spawn(int lane) {
++    _notes.add(_Note(lane));
++    _cool[lane] = 0.18;
++    flash[lane] = 1;
++  }
++
++  void draw(Canvas canvas, double w, double h);
++}
++
++/// Mástil moderno: perspectiva, gemas de neón y carriles que se encienden.
++class NeonFretStyle extends HighwayNotesStyle {
++  @override
++  String get name => 'Mástil neón';
++
++  @override
++  double get life => 1.1;
++
++  static const List<Color> colors = [
++    Color(0xFF39FF88),
++    Color(0xFFFF3D71),
++    Color(0xFFFFE45C),
++    Color(0xFF35C8FF),
++    Color(0xFFFF8A3D),
++  ];
++
++  @override
++  void draw(Canvas canvas, double w, double h) {
++    final strike = h * 0.82;
++    final horizon = h * 0.04;
++    final half = min(w * 0.46, h * 1.1);
++    final lane = half * 2 / HighwayNotesStyle.lanes;
++
++    // q = 0 en la línea de golpe y 1 en el horizonte; admite negativos.
++    double scale(double q) => 1 - 0.75 * q;
++    Offset at(double laneEdge, double q) => Offset(
++          w / 2 + (laneEdge - 2.5) * lane * scale(q),
++          strike - q * (strike - horizon),
++        );
++    Path strip(double from, double to, double near, double far) => Path()
++      ..moveTo(at(from, near).dx, at(from, near).dy)
++      ..lineTo(at(from, far).dx, at(from, far).dy)
++      ..lineTo(at(to, far).dx, at(to, far).dy)
++      ..lineTo(at(to, near).dx, at(to, near).dy)
++      ..close();
++
++    final bottom = -(h - strike) / (strike - horizon);
++    canvas.drawPath(strip(0, 5, bottom, 1), _fill(const Color(0xFF0A0D1C)));
++
++    for (var i = 0; i < HighwayNotesStyle.lanes; i++) {
++      final glow = energy[i] * 0.2 + flash[i] * 0.22;
++      canvas.drawPath(strip(i + 0.08, i + 0.92, 0, 1),
++          _fill(colors[i].withValues(alpha: glow.clamp(0.0, 1.0))));
++    }
++    for (var i = 0; i <= HighwayNotesStyle.lanes; i++) {
++      final edge = i == 0 || i == HighwayNotesStyle.lanes;
++      canvas.drawLine(
++          at(i.toDouble(), bottom),
++          at(i.toDouble(), 1),
++          _line(Colors.white.withValues(alpha: edge ? 0.5 : 0.14),
++              edge ? 2 : 1));
++    }
++    for (var k = 0; k < 6; k++) {
++      final q = (k + scroll) / 6;
++      canvas.drawLine(at(0, q), at(5, q),
++          _line(Colors.white.withValues(alpha: 0.22 * (1 - q)), 1));
++    }
++    canvas.drawLine(at(0, 0), at(5, 0),
++        _line(Colors.white.withValues(alpha: 0.5 + pulse.kick * 0.5),
++            2 + pulse.kick * 3));
++
++    // Botones fijos en la línea de golpe.
++    for (var i = 0; i < HighwayNotesStyle.lanes; i++) {
++      final box = Rect.fromCenter(
++          center: at(i + 0.5, 0), width: lane * 0.78, height: lane * 0.38);
++      if (flash[i] > 0) {
++        canvas.drawOval(box.inflate(lane * 0.2 * flash[i]),
++            _fill(colors[i].withValues(alpha: 0.4 * flash[i])));
++        canvas.drawOval(box, _fill(colors[i].withValues(alpha: flash[i])));
++      }
++      canvas.drawOval(box, _line(colors[i], 2.5));
++    }
++
++    for (final n in views) {
++      final q = n.q;
++      final fade = n.alpha;
++      final color = colors[n.lane].withValues(alpha: fade);
++      final center = at(n.lane + 0.5, q);
++      final size = lane * scale(q);
++      final tail = n.incoming ? min(1.0, q + 0.15) : max(0.0, q - 0.2);
++      canvas.drawLine(at(n.lane + 0.5, tail), center,
++          _line(colors[n.lane].withValues(alpha: fade * 0.45), size * 0.16));
++      Rect gem(double wide, double tall) => Rect.fromCenter(
++          center: center, width: size * wide, height: size * tall);
++      canvas.drawOval(
++          gem(1, 0.55), _fill(colors[n.lane].withValues(alpha: fade * 0.25)));
++      canvas.drawOval(gem(0.68, 0.36), _fill(color));
++      canvas.drawOval(gem(0.3, 0.14),
++          _fill(Colors.white.withValues(alpha: fade)));
++    }
++  }
++}
++
++/// Órbita: cinco sectores y notas que viajan entre el centro y el anillo.
++class OrbitStyle extends HighwayNotesStyle {
++  @override
++  String get name => 'Órbita de notas';
++
++  @override
++  double get life => 0.9;
++
++  @override
++  void draw(Canvas canvas, double w, double h) {
++    const colors = NeonFretStyle.colors;
++    const sector = pi * 2 / HighwayNotesStyle.lanes;
++    final center = Offset(w / 2, h / 2);
++    final radius = min(w, h) * 0.4;
++    double angle(int i) => -pi / 2 + i * sector;
++    void arc(double r, int i, double half, Color c, double width) =>
++        canvas.drawArc(Rect.fromCircle(center: center, radius: r),
++            angle(i) - half, half * 2, false, _line(c, width));
++
++    canvas.drawRect(
++        Rect.fromLTWH(0, 0, w, h), _fill(const Color(0xFF090B16)));
++    canvas.drawCircle(
++        center,
++        radius * (0.2 + pulse.kick * 0.07),
++        _fill(const Color(0xFF35C8FF)
++            .withValues(alpha: 0.12 + pulse.kick * 0.25)));
++    canvas.drawCircle(center, radius * 0.1,
++        _fill(Colors.white.withValues(alpha: 0.2 + pulse.kick * 0.6)));
++
++    for (var i = 0; i < HighwayNotesStyle.lanes; i++) {
++      final f = flash[i];
++      final edge = angle(i) + sector / 2;
++      canvas.drawLine(
++          center,
++          center + Offset(cos(edge), sin(edge)) * radius * 1.15,
++          _line(Colors.white.withValues(alpha: 0.1), 1));
++      if (f > 0) {
++        canvas.drawArc(
++            Rect.fromCircle(center: center, radius: radius),
++            angle(i) - sector * 0.46,
++            sector * 0.92,
++            true,
++            _fill(colors[i].withValues(alpha: f * 0.22)));
++        arc(radius * (1.08 + (1 - f) * 0.18), i, sector * 0.36,
++            colors[i].withValues(alpha: f), 2);
++      }
++      arc(radius, i, sector * 0.42,
++          colors[i].withValues(alpha: 0.45 + f * 0.55), 3 + f * radius * 0.08);
++    }
++
++    for (final n in views) {
++      final r = radius * (1 - n.q * 0.85);
++      final k = r / radius;
++      final color = colors[n.lane];
++      arc(r, n.lane, sector * 0.3, color.withValues(alpha: n.alpha * 0.28),
++          radius * 0.12 * k);
++      arc(r, n.lane, sector * 0.27, color.withValues(alpha: n.alpha),
++          radius * 0.06 * k);
++      arc(r, n.lane, sector * 0.15, Colors.white.withValues(alpha: n.alpha),
++          1.5);
++    }
++  }
++}
+diff --git a/lib/features/visualizer/visualizer_screen.dart b/lib/features/visualizer/visualizer_screen.dart
+index db9c385..24d99be 100644
+--- a/lib/features/visualizer/visualizer_screen.dart
++++ b/lib/features/visualizer/visualizer_screen.dart
+@@ -15,11 +15,13 @@ import 'package:audi_rep/features/player/play_queue.dart';
+ import 'package:audi_rep/features/player/widgets/queue_sheet.dart';
+ import 'package:audi_rep/features/playlists/playlist_picker_sheet.dart';
+ import 'package:audi_rep/features/settings/settings_screen.dart';
++import 'package:audi_rep/features/visualizer/beat_chart.dart';
+ import 'package:audi_rep/features/visualizer/live_visualizer.dart';
+ import 'package:audi_rep/features/visualizer/styles/aurora_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/bars_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/blocks_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/fireflies_style.dart';
++import 'package:audi_rep/features/visualizer/styles/highway_notes_styles.dart';
+ import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/mirror_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/mountain_style.dart';
+@@ -77,6 +79,8 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
+       VuStyle(),
+       VuClusterStyle(),
+       HighwayStyle(),
++      NeonFretStyle(),
++      OrbitStyle(),
+       StringsStyle(),
+       GridStyle(),
+       SpeakerStyle(),
+@@ -98,6 +102,7 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
+     super.initState();
+     _player = ref.read(audioPlayerServiceProvider.notifier);
+     unawaited(_keepScreenOn(true));
++    BeatSync.position = () => _player.livePosition.inMilliseconds;
+     // El Visualizer de Android requiere RECORD_AUDIO. Sin permiso la pantalla
+     // sigue funcionando (barras en reposo), solo que sin datos de audio.
+     WidgetsBinding.instance.addPostFrameCallback((_) async {
+@@ -112,6 +117,7 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
+   void dispose() {
+     _hideTimer?.cancel();
+     unawaited(_keepScreenOn(false));
++    BeatSync.clear();
+     unawaited(_player.stopVisualizer());
+     // El resto de la app vuelve a su comportamiento normal.
+     SystemChrome.setPreferredOrientations(const []);
+@@ -210,6 +216,7 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
+       audioPlayerServiceProvider.select((s) => s.currentSong),
+     );
+     final song = currentSong ?? widget.song;
++    unawaited(BeatSync.follow(song.id, song.data));
+     final style =
+         _styles[ref.watch(visualizerStyleProvider)] ?? _styles.values.first;
+ 
+diff --git a/lib/features/visualizer/visualizer_settings.dart b/lib/features/visualizer/visualizer_settings.dart
+index 1de1b1a..2ce7806 100644
+--- a/lib/features/visualizer/visualizer_settings.dart
++++ b/lib/features/visualizer/visualizer_settings.dart
+@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ 
+ /// Nombres de los estilos de onda, en el orden en que se muestran. Deben
+-/// coincidir con `VisualizerStyle.name` de cada estilo. Los primeros 19 van
++/// coincidir con `VisualizerStyle.name` de cada estilo. Los primeros 21 van
+ /// en el grupo "Reactivas" y los últimos 5 en "Descanso"
+ /// (`visualizerStyleGroups`).
+ const List<String> visualizerStyleNames = [
+@@ -28,6 +28,8 @@ const List<String> visualizerStyleNames = [
+   'Hélice',
+   'Horizonte neón',
+   'Autopista',
++  'Mástil neón',
++  'Órbita de notas',
+   'VU clásico',
+   'Tablero clásico',
+   'Aurora',
+@@ -53,6 +55,8 @@ const Map<String, IconData> visualizerStyleIcons = {
+   'VU clásico': Icons.speed_rounded,
+   'Tablero clásico': Icons.adjust_rounded,
+   'Autopista': Icons.add_road_rounded,
++  'Mástil neón': Icons.queue_music_rounded,
++  'Órbita de notas': Icons.donut_large_rounded,
+   'Cuerdas': Icons.horizontal_rule_rounded,
+   'Rejilla elástica': Icons.grid_4x4_rounded,
+   'Altavoz': Icons.speaker_rounded,
+@@ -89,6 +93,8 @@ const Map<String, List<String>> visualizerStyleGroups = {
+     'Hélice',
+     'Horizonte neón',
+     'Autopista',
++    'Mástil neón',
++    'Órbita de notas',
+     'VU clásico',
+     'Tablero clásico',
+   ],
+diff --git a/test/beat_chart_test.dart b/test/beat_chart_test.dart
+new file mode 100644
+index 0000000..0b19c5a
+--- /dev/null
++++ b/test/beat_chart_test.dart
+@@ -0,0 +1,24 @@
++import 'package:audi_rep/features/visualizer/beat_chart.dart';
++import 'package:audi_rep/features/visualizer/styles/highway_notes_styles.dart';
++import 'package:flutter_test/flutter_test.dart';
++
++void main() {
++  final chart = BeatChart.fromRaw([500, 0, 1000, 1000, 3, 500, 5000, 1, 800]);
++
++  test('indexAfter encuentra la siguiente nota', () {
++    expect(chart.indexAfter(0), 0);
++    expect(chart.indexAfter(500), 1);
++    expect(chart.indexAfter(9000), 3);
++  });
++
++  test('Con canción analizada la nota llega y enciende su botón', () {
++    final style = OrbitStyle();
++    final data = List<double>.filled(32, 0.2);
++    style.advance(data, 1 / 60, false, chart: chart, ms: 100);
++    expect(style.views.map((n) => n.lane), [0, 3]);
++    expect(style.views.every((n) => n.incoming), isTrue);
++    style.advance(data, 1 / 60, false, chart: chart, ms: 510);
++    expect(style.flash[0], 1);
++    expect(style.views.map((n) => n.lane), [3]);
++  });
++}
+diff --git a/test/visualizer_settings_test.dart b/test/visualizer_settings_test.dart
+index f6b33ef..c39cc56 100644
+--- a/test/visualizer_settings_test.dart
++++ b/test/visualizer_settings_test.dart
+@@ -2,6 +2,7 @@ import 'package:audi_rep/features/visualizer/styles/aurora_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/bars_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/blocks_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/fireflies_style.dart';
++import 'package:audi_rep/features/visualizer/styles/highway_notes_styles.dart';
+ import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/mirror_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/mountain_style.dart';
+@@ -39,6 +40,8 @@ void main() {
+       HelixStyle().name,
+       HorizonStyle().name,
+       HighwayStyle().name,
++      NeonFretStyle().name,
++      OrbitStyle().name,
+       VuStyle().name,
+       VuClusterStyle().name,
+       AuroraStyle().name,
+diff --git a/test/visualizer_styles_test.dart b/test/visualizer_styles_test.dart
+index 9014789..b1add0e 100644
+--- a/test/visualizer_styles_test.dart
++++ b/test/visualizer_styles_test.dart
+@@ -2,6 +2,7 @@ import 'package:audi_rep/features/visualizer/styles/aurora_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/bars_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/blocks_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/fireflies_style.dart';
++import 'package:audi_rep/features/visualizer/styles/highway_notes_styles.dart';
+ import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/mirror_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/mountain_style.dart';
+@@ -95,6 +96,8 @@ void main() {
+       'VU clásico': VuStyle(),
+       'Tablero clásico': VuClusterStyle(),
+       'Autopista': HighwayStyle(),
++      'Mástil neón': NeonFretStyle(),
++      'Órbita de notas': OrbitStyle(),
+       'Cuerdas': StringsStyle(),
+       'Rejilla elástica': GridStyle(),
+       'Altavoz': SpeakerStyle(),
+@@ -135,6 +138,8 @@ void main() {
+       VuStyle(),
+       VuClusterStyle(),
+       HighwayStyle(),
++      NeonFretStyle(),
++      OrbitStyle(),
+       StringsStyle(),
+       GridStyle(),
+       SpeakerStyle(),
+@@ -182,6 +187,8 @@ void main() {
+       VuStyle(),
+       VuClusterStyle(),
+       HighwayStyle(),
++      NeonFretStyle(),
++      OrbitStyle(),
+       StringsStyle(),
+       GridStyle(),
+       SpeakerStyle(),
+@@ -239,4 +246,22 @@ void main() {
+     expect(LiquidStyle.energy([5], 0, 0.25), 1);
+     expect(LiquidStyle.energy([], 0, 1), 0);
+   });
++
++  test('Los mástiles crean una nota por golpe y la retiran al salir', () {
++    for (final style in [NeonFretStyle(), OrbitStyle()]) {
++      final quiet = List<double>.filled(32, 0.2);
++      style.advance(quiet, 1 / 60, false);
++      expect(style.noteCount, 0, reason: style.name);
++      style.advance(quiet, 1 / 60, true);
++      expect(style.noteCount, 1, reason: style.name);
++      style.advance(quiet, style.life, false);
++      expect(style.noteCount, 0, reason: style.name);
++    }
++  });
++
++  test('En silencio un golpe no crea notas en los mástiles', () {
++    final style = NeonFretStyle();
++    style.advance(List<double>.filled(32, 0), 1 / 60, true);
++    expect(style.noteCount, 0);
++  });
+ }

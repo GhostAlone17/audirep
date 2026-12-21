@@ -2,6 +2,7 @@ import 'package:audi_rep/features/visualizer/styles/aurora_style.dart';
 import 'package:audi_rep/features/visualizer/styles/bars_style.dart';
 import 'package:audi_rep/features/visualizer/styles/blocks_style.dart';
 import 'package:audi_rep/features/visualizer/styles/fireflies_style.dart';
+import 'package:audi_rep/features/visualizer/styles/highway_notes_styles.dart';
 import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
 import 'package:audi_rep/features/visualizer/styles/mirror_style.dart';
 import 'package:audi_rep/features/visualizer/styles/mountain_style.dart';
@@ -95,6 +96,8 @@ void main() {
       'VU clásico': VuStyle(),
       'Tablero clásico': VuClusterStyle(),
       'Autopista': HighwayStyle(),
+      'Mástil neón': NeonFretStyle(),
+      'Órbita de notas': OrbitStyle(),
       'Cuerdas': StringsStyle(),
       'Rejilla elástica': GridStyle(),
       'Altavoz': SpeakerStyle(),
@@ -135,6 +138,8 @@ void main() {
       VuStyle(),
       VuClusterStyle(),
       HighwayStyle(),
+      NeonFretStyle(),
+      OrbitStyle(),
       StringsStyle(),
       GridStyle(),
       SpeakerStyle(),
@@ -182,6 +187,8 @@ void main() {
       VuStyle(),
       VuClusterStyle(),
       HighwayStyle(),
+      NeonFretStyle(),
+      OrbitStyle(),
       StringsStyle(),
       GridStyle(),
       SpeakerStyle(),
@@ -238,5 +245,23 @@ void main() {
     expect(LiquidStyle.energy([1, 1, 0, 0], 0.5, 1), 0);
     expect(LiquidStyle.energy([5], 0, 0.25), 1);
     expect(LiquidStyle.energy([], 0, 1), 0);
+  });
+
+  test('Los mástiles crean una nota por golpe y la retiran al salir', () {
+    for (final style in [NeonFretStyle(), OrbitStyle()]) {
+      final quiet = List<double>.filled(32, 0.2);
+      style.advance(quiet, 1 / 60, false);
+      expect(style.noteCount, 0, reason: style.name);
+      style.advance(quiet, 1 / 60, true);
+      expect(style.noteCount, 1, reason: style.name);
+      style.advance(quiet, style.life, false);
+      expect(style.noteCount, 0, reason: style.name);
+    }
+  });
+
+  test('En silencio un golpe no crea notas en los mástiles', () {
+    final style = NeonFretStyle();
+    style.advance(List<double>.filled(32, 0), 1 / 60, true);
+    expect(style.noteCount, 0);
   });
 }

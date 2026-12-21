@@ -116,6 +116,9 @@ class _AlbumArtWidgetState extends ConsumerState<AlbumArtWidget> {
       // Al reciclar filas no debe verse la carátula de la canción anterior.
       key: ValueKey(widget.audioId),
       future: _artwork,
+      // Si ya se cargó antes (p. ej. al entrar o salir de pantalla completa),
+      // se pinta desde el primer fotograma, sin pasar por el degradado.
+      initialData: AlbumArtService.instance.peek(widget.audioId, _pixels!),
       builder: (context, snapshot) {
         final bytes = snapshot.data;
         if (bytes == null) return _placeholder();

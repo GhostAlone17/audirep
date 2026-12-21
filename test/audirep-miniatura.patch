@@ -1,0 +1,139 @@
+diff --git a/lib/data/local/album_art_service.dart b/lib/data/local/album_art_service.dart
+index bb4990b..4aafcb1 100644
+--- a/lib/data/local/album_art_service.dart
++++ b/lib/data/local/album_art_service.dart
+@@ -1,6 +1,7 @@
+ import 'dart:typed_data';
+ 
+ import 'package:audi_rep/core/native/audio_native_bridge.dart';
++import 'package:flutter/foundation.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ import 'package:on_audio_query/on_audio_query.dart'
+     show ArtworkFormat, ArtworkType, OnAudioQuery;
+@@ -22,13 +23,53 @@ class AlbumArtService {
+   final AudioNativeBridge _native = AudioNativeBridge();
+   final Map<String, Future<Uint8List?>> _cache = {};
+ 
++  /// Imágenes ya cargadas, para pintarlas en el primer fotograma.
++  final Map<String, Uint8List> _ready = {};
++
++  /// Bytes ya disponibles sin esperar: el tamaño pedido o, si aún no está, el
++  /// más grande que haya de la misma canción. null si no hay ninguno.
++  Uint8List? peek(int audioId, int pixels) {
++    final exact = _ready['$audioId-$pixels'];
++    if (exact != null) return exact;
++    Uint8List? best;
++    var bestPixels = 0;
++    for (final entry in _ready.entries) {
++      final size = int.parse(entry.key.substring(entry.key.lastIndexOf('-') + 1));
++      if (entry.key == '$audioId-$size' && size > bestPixels) {
++        best = entry.value;
++        bestPixels = size;
++      }
++    }
++    return best;
++  }
++
++  /// Solo para pruebas: deja una imagen como ya cargada.
++  @visibleForTesting
++  void prime(int audioId, int pixels, Uint8List bytes) {
++    final key = '$audioId-$pixels';
++    _cache[key] = Future.value(bytes);
++    _ready[key] = bytes;
++  }
++
+   /// [pixels] es el lado de la imagen pedida.
+   Future<Uint8List?> artwork(int audioId, int pixels) {
+     final key = '$audioId-$pixels';
+     final cached = _cache.remove(key);
+     final future = cached ?? _load(audioId, pixels);
+     _cache[key] = future; // al final = usada más recientemente
+-    if (_cache.length > _maxEntries) _cache.remove(_cache.keys.first);
++    if (cached == null) {
++      future.then((bytes) {
++        // Solo si la entrada sigue vigente (no se expulsó ni se limpió).
++        if (bytes != null && identical(_cache[key], future)) {
++          _ready[key] = bytes;
++        }
++      });
++    }
++    if (_cache.length > _maxEntries) {
++      final oldest = _cache.keys.first;
++      _cache.remove(oldest);
++      _ready.remove(oldest);
++    }
+     return future;
+   }
+ 
+@@ -57,7 +98,10 @@ class AlbumArtService {
+     }
+   }
+ 
+-  void clearCache() => _cache.clear();
++  void clearCache() {
++    _cache.clear();
++    _ready.clear();
++  }
+ 
+   /// Reduce una imagen a como mucho [maxSide] píxeles de lado; si ya cabe se
+   /// devuelve sin recomprimir. Lo usa la notificación: una carátula propia
+diff --git a/lib/features/library/widgets/album_art_widget.dart b/lib/features/library/widgets/album_art_widget.dart
+index f0314ad..2fc56e1 100644
+--- a/lib/features/library/widgets/album_art_widget.dart
++++ b/lib/features/library/widgets/album_art_widget.dart
+@@ -116,6 +116,9 @@ class _AlbumArtWidgetState extends ConsumerState<AlbumArtWidget> {
+       // Al reciclar filas no debe verse la carátula de la canción anterior.
+       key: ValueKey(widget.audioId),
+       future: _artwork,
++      // Si ya se cargó antes (p. ej. al entrar o salir de pantalla completa),
++      // se pinta desde el primer fotograma, sin pasar por el degradado.
++      initialData: AlbumArtService.instance.peek(widget.audioId, _pixels!),
+       builder: (context, snapshot) {
+         final bytes = snapshot.data;
+         if (bytes == null) return _placeholder();
+diff --git a/test/album_art_cache_test.dart b/test/album_art_cache_test.dart
+new file mode 100644
+index 0000000..9766512
+--- /dev/null
++++ b/test/album_art_cache_test.dart
+@@ -0,0 +1,40 @@
++import 'dart:convert';
++
++import 'package:audi_rep/data/local/album_art_service.dart';
++import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
++import 'package:flutter/material.dart';
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++import 'package:flutter_test/flutter_test.dart';
++
++void main() {
++  final service = AlbumArtService.instance;
++  final small = base64Decode('AQ==');
++  final big = base64Decode('Ag==');
++
++  setUp(service.clearCache);
++
++  test('peek da el tamaño exacto o el mayor de la misma canción', () {
++    expect(service.peek(1, 400), isNull);
++    service.prime(1, 200, small);
++    service.prime(1, 1200, big);
++    service.prime(11, 1200, small);
++    expect(service.peek(1, 200), same(small));
++    expect(service.peek(1, 400), same(big));
++    expect(service.peek(2, 400), isNull);
++  });
++
++  testWidgets('Una carátula ya cargada se pinta en el primer fotograma',
++      (tester) async {
++    service.prime(
++        7,
++        200,
++        base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ'
++            'AAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='));
++    await tester.pumpWidget(const ProviderScope(
++      child: MaterialApp(home: AlbumArtWidget(audioId: 7, size: 50)),
++    ));
++    // Sin pump extra: antes aquí salía el degradado con la nota musical.
++    expect(find.byType(Image), findsOneWidget);
++    expect(find.byIcon(Icons.music_note_rounded), findsNothing);
++  });
++}
