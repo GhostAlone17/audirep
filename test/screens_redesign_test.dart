@@ -35,7 +35,7 @@ void main() {
 
     // Visualizador: dos tarjetas separadas (ediciones de la variante A).
     // El ListView construye de forma perezosa: hay que bajar hasta la tarjeta
-    // para que su subárbol (incluida la rejilla de 17 estilos) se monte.
+    // para que su subárbol  se monte.
     await tester.scrollUntilVisible(
       find.text('Estilo de ondas'),
       400,
@@ -48,13 +48,22 @@ void main() {
     expect(find.text('Estilo de ondas'), findsOneWidget);
     expect(find.text('Cómo se dibujan las ondas al reproducir'), findsOneWidget);
 
-    // Selector agrupado con los 17 estilos (la rejilla shrinkWrap construye
-    // todas sus tarjetas al montarse).
-    expect(find.text('CLÁSICOS'), findsOneWidget);
+    // Fila compacta que abre la hoja con los dos grupos.
+    final row = find.text(visualizerStyleNames.first);
+    expect(row, findsOneWidget);
+    await tester.ensureVisible(row);
+    await tester.pump();
+    await tester.tap(row);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('REACTIVAS'), findsOneWidget);
+    expect(find.text('DESCANSO'), findsOneWidget);
     for (final name in visualizerStyleNames) {
       expect(find.text(name), findsWidgets, reason: name);
     }
-    expect(find.text('PARA DESCANSO'), findsOneWidget);
+    Navigator.of(tester.element(find.text('DESCANSO'))).pop();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
 
     // Segunda tarjeta: orientación de pantalla completa.
     await tester.scrollUntilVisible(

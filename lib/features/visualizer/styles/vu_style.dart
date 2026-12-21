@@ -1,7 +1,7 @@
 import 'dart:math';
 
 import 'package:audi_rep/core/theme/app_theme.dart';
-import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
+import 'package:audi_rep/features/visualizer/pulse.dart';
 import 'package:audi_rep/features/visualizer/visualizer_style.dart';
 import 'package:flutter/material.dart';
 
@@ -15,33 +15,33 @@ class VuStyle extends VisualizerStyle {
   @override
   String get name => 'VU clásico';
 
-  final Stopwatch _clock = Stopwatch()..start();
-  int _lastUs = 0;
-  double _left = 0;
-  double _right = 0;
+  final Pulse _pulse = Pulse();
+  final Spring _low = Spring(28, 0.45);
+  final Spring _top = Spring(22, 0.55);
+
+  @override
+  bool get isAnimating => _low.moving || _top.moving;
 
   /// Posición de la aguja (0 = caída a la izquierda, 0.5 = centro, 1 =
   /// derecha), limitada al barrido real de un VU (±~50°).
-  static double needleT(double value) => 0.22 + 0.56 * value.clamp(0.0, 1.0);
+  static double needleT(double value) => 0.04 + 0.92 * value.clamp(0.0, 1.0);
 
-  /// Ángulo de la aguja en radianes desde la vertical hacia arriba:
-  /// −52° a la izquierda (tope) … +47° a la derecha (tope).
-  static double needleAngle(double t) =>
-      (-52 + (t - 0.22) * (99 / 0.56)) * pi / 180;
+  /// Ángulo en radianes desde la vertical: de −52° a +52°.
+  static double needleAngle(double t) => (-52 + t * 104) * pi / 180;
 
   @override
   void paint(Canvas canvas, Size size, List<double> data) {
     if (data.isEmpty || size.isEmpty) return;
 
-    // Inercias: L rápida, R tardía.
-    final now = _clock.elapsedMicroseconds;
-    final dt = ((now - _lastUs) / 1e6).clamp(0.0, 0.1);
-    _lastUs = now;
-    final overall = LiquidStyle.energy(data, 0, 1);
-    _left += (overall - _left) * (dt * 9).clamp(0.0, 1.0);
-    _right += (overall - _right) * (dt * 4.5).clamp(0.0, 1.0);
-    final targets = [_left, _right];
-    const labels = ['L', 'R'];
+    _pulse.update(data);
+    if (_pulse.beat) {
+      _low.velocity += 3;
+    }
+    final targets = [
+      _low.step(_pulse.level * 0.6 + _pulse.bass * 0.3, _pulse.dt),
+      _top.step(_pulse.high * 0.8 + _pulse.level * 0.3, _pulse.dt),
+    ];
+    const labels = ['GRAVES', 'AGUDOS'];
 
     // Etiquetas: una sola escala para las dos esferas.
     final font = (size.height * 0.16).clamp(6.5, 11.0);

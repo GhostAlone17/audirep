@@ -97,7 +97,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       subtitle: 'Cómo se dibujan las ondas al reproducir',
                     ),
                     SizedBox(height: 14),
-                    WaveStylePicker(),
+                    WaveStyleRow(),
                   ],
                 ),
               ),

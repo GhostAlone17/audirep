@@ -1,7 +1,7 @@
 import 'dart:math';
 
 import 'package:audi_rep/core/theme/app_theme.dart';
-import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
+import 'package:audi_rep/features/visualizer/pulse.dart';
 import 'package:audi_rep/features/visualizer/styles/vu_style.dart';
 import 'package:audi_rep/features/visualizer/visualizer_style.dart';
 import 'package:flutter/material.dart';
@@ -19,12 +19,17 @@ class VuClusterStyle extends VisualizerStyle {
   @override
   String get name => 'Tablero clásico';
 
-  final Stopwatch _clock = Stopwatch()..start();
-  int _lastUs = 0;
-  double _left = 0;
-  double _right = 0;
-  double _bass = 0;
-  double _treble = 0;
+  final Pulse _pulse = Pulse();
+  // Medios, RPM (golpes), intensidad (pesada) y agudos.
+  final List<Spring> _needles = [
+    Spring(24, 0.5),
+    Spring(30, 0.4),
+    Spring(9, 0.8),
+    Spring(34, 0.45),
+  ];
+
+  @override
+  bool get isAnimating => _needles.any((n) => n.moving);
 
   /// Inicio del barrido del tablero: 150° en coordenadas de lienzo (esquina
   /// inferior izquierda), de donde gira 240° pasando por arriba.
@@ -45,19 +50,20 @@ class VuClusterStyle extends VisualizerStyle {
   void paint(Canvas canvas, Size size, List<double> data) {
     if (data.isEmpty || size.isEmpty) return;
 
-    // Inercias: L rápida, R tardía, graves pesados, agudos rápidos.
-    final now = _clock.elapsedMicroseconds;
-    final dt = ((now - _lastUs) / 1e6).clamp(0.0, 0.1);
-    _lastUs = now;
-    final overall = LiquidStyle.energy(data, 0, 1);
-    final bass = LiquidStyle.energy(data, 0, 0.30);
-    final treble = LiquidStyle.energy(data, 0.68, 1);
-    _left += (overall - _left) * (dt * 9).clamp(0.0, 1.0);
-    _right += (overall - _right) * (dt * 4.5).clamp(0.0, 1.0);
-    _bass += (bass - _bass) * (dt * 6).clamp(0.0, 1.0);
-    _treble += (treble - _treble) * (dt * 14).clamp(0.0, 1.0);
-    final targets = [_bass, _left, _right, _treble];
-    const labels = ['GRAVES', 'L', 'R', 'AGUDOS'];
+    _pulse.update(data);
+    if (_pulse.beat) {
+      _needles[1].velocity += 5;
+    }
+    final goals = [
+      _pulse.mid * 1.2,
+      _pulse.bass * 0.9,
+      _pulse.level * 0.9,
+      _pulse.high * 1.4,
+    ];
+    final targets = [
+      for (var i = 0; i < 4; i++) _needles[i].step(goals[i], _pulse.dt),
+    ];
+    const labels = ['MEDIOS', 'RPM', 'INTENS.', 'AGUDOS'];
 
     final unit = size.width / _totalUnits;
     final cellWs = [unit * 0.62, unit, unit, unit * 0.62];
@@ -170,6 +176,14 @@ class VuClusterStyle extends VisualizerStyle {
           ..strokeWidth = (r * 0.065).clamp(1.8, 3.0)
           ..strokeCap = StrokeCap.round
           ..color = needleColor,
+      );
+
+      // Marca de pico que cae despacio.
+      final pa = _arcStart + _arcSweep * VuStyle.needleT(_needles[m].peak);
+      canvas.drawCircle(
+        center + Offset(cos(pa), sin(pa)) * r,
+        (r * 0.05).clamp(1.0, 2.5),
+        Paint()..color = Colors.white,
       );
 
       // Pivote de la aguja.

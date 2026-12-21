@@ -5,7 +5,7 @@ import 'package:audi_rep/features/visualizer/styles/fireflies_style.dart';
 import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
 import 'package:audi_rep/features/visualizer/styles/mirror_style.dart';
 import 'package:audi_rep/features/visualizer/styles/mountain_style.dart';
-import 'package:audi_rep/features/visualizer/styles/neon_spectrum_style.dart';
+import 'package:audi_rep/features/visualizer/styles/pulse_styles.dart';
 import 'package:audi_rep/features/visualizer/styles/orb_style.dart';
 import 'package:audi_rep/features/visualizer/styles/oscilloscope_style.dart';
 import 'package:audi_rep/features/visualizer/styles/peak_style.dart';
@@ -29,7 +29,7 @@ void main() {
     expect(TunnelStyle().name, 'Túnel de pulsos');
     expect(BlocksStyle().name, 'Bloques retro');
     expect(WaveformStyle().name, 'Onda clásica');
-    expect(NeonSpectrumStyle().name, 'Espectro neón');
+    expect(HorizonStyle().name, 'Horizonte neón');
     expect(PeakStyle().name, 'Picos');
     expect(MountainStyle().name, 'Montaña');
     expect(VuStyle().name, 'VU clásico');
@@ -89,11 +89,17 @@ void main() {
     final styles = <String, dynamic>{
       'Bloques retro': BlocksStyle(),
       'Onda clásica': WaveformStyle(),
-      'Espectro neón': NeonSpectrumStyle(),
+      'Horizonte neón': HorizonStyle(),
       'Picos': PeakStyle(),
       'Montaña': MountainStyle(),
       'VU clásico': VuStyle(),
       'Tablero clásico': VuClusterStyle(),
+      'Autopista': HighwayStyle(),
+      'Cuerdas': StringsStyle(),
+      'Rejilla elástica': GridStyle(),
+      'Altavoz': SpeakerStyle(),
+      'Hélice': HelixStyle(),
+      'Rayos': LightningStyle(),
       'Aurora': AuroraStyle(),
       'Marea': TideStyle(),
       'Luciérnagas': FirefliesStyle(),
@@ -123,11 +129,17 @@ void main() {
       TunnelStyle(),
       BlocksStyle(),
       WaveformStyle(),
-      NeonSpectrumStyle(),
+      HorizonStyle(),
       PeakStyle(),
       MountainStyle(),
       VuStyle(),
       VuClusterStyle(),
+      HighwayStyle(),
+      StringsStyle(),
+      GridStyle(),
+      SpeakerStyle(),
+      HelixStyle(),
+      LightningStyle(),
       AuroraStyle(),
       TideStyle(),
       FirefliesStyle(),
@@ -164,11 +176,17 @@ void main() {
       TunnelStyle(),
       BlocksStyle(),
       WaveformStyle(),
-      NeonSpectrumStyle(),
+      HorizonStyle(),
       PeakStyle(),
       MountainStyle(),
       VuStyle(),
       VuClusterStyle(),
+      HighwayStyle(),
+      StringsStyle(),
+      GridStyle(),
+      SpeakerStyle(),
+      HelixStyle(),
+      LightningStyle(),
       AuroraStyle(),
       TideStyle(),
       FirefliesStyle(),
@@ -208,11 +226,11 @@ void main() {
   });
 
   test('La aguja del VU queda dentro de su barrido', () {
-    expect(VuStyle.needleT(0), closeTo(0.22, 1e-9));
+    expect(VuStyle.needleT(0), closeTo(0.04, 1e-9));
     expect(VuStyle.needleT(0.5), closeTo(0.5, 1e-9));
-    expect(VuStyle.needleT(1), closeTo(0.78, 1e-9));
-    expect(VuStyle.needleT(-3), 0.22); // acotado
-    expect(VuStyle.needleT(7), 0.78); // acotado
+    expect(VuStyle.needleT(1), closeTo(0.96, 1e-9));
+    expect(VuStyle.needleT(-3), 0.04); // acotado
+    expect(VuStyle.needleT(7), closeTo(0.96, 1e-9)); // acotado
   });
 
   test('La energía de cada zona del líquido está entre 0 y 1', () {

@@ -10,6 +10,9 @@ abstract class VisualizerStyle {
   /// Nombre legible del estilo (se muestra en el selector).
   String get name;
 
+  /// true mientras quede movimiento propio por terminar (en pausa).
+  bool get isAnimating => false;
+
   /// Dibuja el estilo en el canvas.
   ///
   /// [data] contiene 32-64 valores normalizados (0.0 - 1.0) provenientes del FFT.

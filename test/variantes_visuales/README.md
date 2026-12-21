@@ -93,6 +93,15 @@ La hoja del selector muestra cómo quedaría **Clásicos (13)** + **Para descans
 > entró **Espectro neón**, variante neón de Bloques retro (barras cuantizadas
 > en bloques con halo de resplandor, `neon_spectrum_style.dart`). Quien tenga
 > «Ráfagas» guardado migra automáticamente al nuevo estilo.
+>
+> **Actualización v2 (2026-12-21, `audirep-ondas-v2.patch`):** **Espectro neón**
+> se retiró a su vez y entraron **7 estilos nuevos** de la familia `Pulse`
+> (`pulse_styles.dart` + `pulse.dart`: Horizonte neón, Autopista, Cuerdas,
+> Rejilla elástica, Altavoz, Hélice, Rayos), con **24 estilos** en total.
+> Los grupos pasaron a llamarse **«Reactivas»** (19) y **«Descanso»** (5);
+> Ajustes muestra ahora una fila compacta que abre la hoja. «Espectro neón»
+> y «Ráfagas» guardados migran a «Horizonte neón». VU clásico y Tablero
+> clásico se reescribieron con física de resortes (`Spring`).
 
 ---
 

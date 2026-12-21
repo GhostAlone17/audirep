@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Elección del estilo de onda: una tarjeta por estilo, agrupada en
-/// "Clásicos" y "Para descanso" para que la hoja no se haga enorme.
+/// "Reactivas" y "Descanso" para que la hoja no se haga enorme.
 ///
 /// Siempre en rejilla de 3 columnas (Ajustes y hoja del reproductor): así las
 /// fichas miden lo mismo y las columnas quedan alineadas en las dos pantallas.
@@ -54,19 +54,70 @@ class WaveStylePicker extends ConsumerWidget {
             childAspectRatio: 1,
             children: [
               for (final name in entry.value)
-                _StyleTile(
+                _Reveal(
+                  active: name == current,
+                  child: _StyleTile(
                   name: name,
                   selected: name == current,
-                  rest: entry.key == 'Para descanso',
+                  rest: entry.key == 'Descanso',
                   onTap: () {
                     ref.read(visualizerStyleProvider.notifier).select(name);
                     onSelected?.call();
                   },
+                  ),
                 ),
             ],
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Desplaza la lista una sola vez hasta la ficha elegida.
+class _Reveal extends StatefulWidget {
+  final bool active;
+  final Widget child;
+
+  const _Reveal({required this.active, required this.child});
+
+  @override
+  State<_Reveal> createState() => _RevealState();
+}
+
+class _RevealState extends State<_Reveal> {
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.active) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Scrollable.ensureVisible(context, alignment: 0.5);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// Fila compacta para Ajustes: muestra la onda actual y abre la hoja.
+class WaveStyleRow extends ConsumerWidget {
+  const WaveStyleRow({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = ref.watch(visualizerStyleProvider);
+    return Material(
+      color: AppTheme.cardDarkHover,
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        leading: Icon(visualizerStyleIcons[current],
+            color: AppTheme.primaryLight),
+        title: Text(current, style: TextStyle(color: AppTheme.textPrimary)),
+        trailing: Icon(Icons.chevron_right_rounded,
+            color: AppTheme.textSecondary),
+        onTap: () => showWaveStyleSheet(context),
+      ),
     );
   }
 }
@@ -176,7 +227,7 @@ void showWaveStyleSheet(BuildContext context) {
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
     builder: (sheet) => SafeArea(
-      // Tope para que, con 17 estilos, la hoja no tape la pantalla completa.
+      // Tope para que, con tantos estilos, la hoja no tape la pantalla completa.
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(context).height * 0.85,

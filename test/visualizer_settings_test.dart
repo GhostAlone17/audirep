@@ -5,7 +5,7 @@ import 'package:audi_rep/features/visualizer/styles/fireflies_style.dart';
 import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
 import 'package:audi_rep/features/visualizer/styles/mirror_style.dart';
 import 'package:audi_rep/features/visualizer/styles/mountain_style.dart';
-import 'package:audi_rep/features/visualizer/styles/neon_spectrum_style.dart';
+import 'package:audi_rep/features/visualizer/styles/pulse_styles.dart';
 import 'package:audi_rep/features/visualizer/styles/orb_style.dart';
 import 'package:audi_rep/features/visualizer/styles/oscilloscope_style.dart';
 import 'package:audi_rep/features/visualizer/styles/peak_style.dart';
@@ -23,16 +23,22 @@ void main() {
   test('Los nombres de estilo coinciden con los estilos reales', () {
     final names = [
       BarsStyle().name,
-      RadialStyle().name,
-      LiquidStyle().name,
-      OscilloscopeStyle().name,
       MirrorStyle().name,
-      TunnelStyle().name,
       BlocksStyle().name,
-      WaveformStyle().name,
-      NeonSpectrumStyle().name,
       PeakStyle().name,
+      WaveformStyle().name,
+      OscilloscopeStyle().name,
+      LiquidStyle().name,
       MountainStyle().name,
+      StringsStyle().name,
+      LightningStyle().name,
+      RadialStyle().name,
+      TunnelStyle().name,
+      SpeakerStyle().name,
+      GridStyle().name,
+      HelixStyle().name,
+      HorizonStyle().name,
+      HighwayStyle().name,
       VuStyle().name,
       VuClusterStyle().name,
       AuroraStyle().name,

@@ -7,21 +7,27 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Nombres de los estilos de onda, en el orden en que se muestran. Deben
-/// coincidir con `VisualizerStyle.name` de cada estilo. Los primeros 13 son
-/// los "Clásicos" y los últimos 5 van en el grupo "Para descanso"
+/// coincidir con `VisualizerStyle.name` de cada estilo. Los primeros 19 van
+/// en el grupo "Reactivas" y los últimos 5 en "Descanso"
 /// (`visualizerStyleGroups`).
 const List<String> visualizerStyleNames = [
   'Barras',
-  'Radial',
-  'Líquido',
-  'Osciloscopio',
   'Espejo neón',
-  'Túnel de pulsos',
   'Bloques retro',
-  'Onda clásica',
-  'Espectro neón',
   'Picos',
+  'Onda clásica',
+  'Osciloscopio',
+  'Líquido',
   'Montaña',
+  'Cuerdas',
+  'Rayos',
+  'Radial',
+  'Túnel de pulsos',
+  'Altavoz',
+  'Rejilla elástica',
+  'Hélice',
+  'Horizonte neón',
+  'Autopista',
   'VU clásico',
   'Tablero clásico',
   'Aurora',
@@ -41,11 +47,17 @@ const Map<String, IconData> visualizerStyleIcons = {
   'Túnel de pulsos': Icons.track_changes_rounded,
   'Bloques retro': Icons.dashboard_rounded,
   'Onda clásica': Icons.space_bar_rounded,
-  'Espectro neón': Icons.electric_bolt_rounded,
+  'Horizonte neón': Icons.electric_bolt_rounded,
   'Picos': Icons.trending_up_rounded,
   'Montaña': Icons.terrain_rounded,
   'VU clásico': Icons.speed_rounded,
   'Tablero clásico': Icons.adjust_rounded,
+  'Autopista': Icons.add_road_rounded,
+  'Cuerdas': Icons.horizontal_rule_rounded,
+  'Rejilla elástica': Icons.grid_4x4_rounded,
+  'Altavoz': Icons.speaker_rounded,
+  'Hélice': Icons.all_inclusive_rounded,
+  'Rayos': Icons.flash_on_rounded,
   'Aurora': Icons.blur_on_rounded,
   'Marea': Icons.waves_rounded,
   'Luciérnagas': Icons.scatter_plot_rounded,
@@ -59,22 +71,28 @@ const String _orientationKey = 'visualizer.orientation';
 /// Estilos agrupados para los selectores (hoja del reproductor y Ajustes).
 /// La unión de los dos grupos debe ser exactamente `visualizerStyleNames`.
 const Map<String, List<String>> visualizerStyleGroups = {
-  'Clásicos': [
+  'Reactivas': [
     'Barras',
-    'Radial',
-    'Líquido',
-    'Osciloscopio',
     'Espejo neón',
-    'Túnel de pulsos',
     'Bloques retro',
-    'Onda clásica',
-    'Espectro neón',
     'Picos',
+    'Onda clásica',
+    'Osciloscopio',
+    'Líquido',
     'Montaña',
+    'Cuerdas',
+    'Rayos',
+    'Radial',
+    'Túnel de pulsos',
+    'Altavoz',
+    'Rejilla elástica',
+    'Hélice',
+    'Horizonte neón',
+    'Autopista',
     'VU clásico',
     'Tablero clásico',
   ],
-  'Para descanso': [
+  'Descanso': [
     'Aurora',
     'Marea',
     'Luciérnagas',
@@ -95,7 +113,8 @@ class VisualizerStyleNotifier extends StateNotifier<String> {
   Future<void> _load() async {
     var saved = await _prefs.getString(_styleKey);
     if (saved == 'Partículas') saved = 'Líquido'; // se sustituyó
-    if (saved == 'Ráfagas') saved = 'Espectro neón'; // se sustituyó
+    if (saved == 'Espectro neón') saved = 'Horizonte neón'; // se sustituyó
+    if (saved == 'Ráfagas') saved = 'Horizonte neón'; // se sustituyó
     if (!mounted || _touched || saved == null) return;
     if (visualizerStyleNames.contains(saved)) state = saved;
   }

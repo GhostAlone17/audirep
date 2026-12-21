@@ -23,10 +23,10 @@ import 'package:audi_rep/features/visualizer/styles/fireflies_style.dart';
 import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
 import 'package:audi_rep/features/visualizer/styles/mirror_style.dart';
 import 'package:audi_rep/features/visualizer/styles/mountain_style.dart';
-import 'package:audi_rep/features/visualizer/styles/neon_spectrum_style.dart';
 import 'package:audi_rep/features/visualizer/styles/orb_style.dart';
 import 'package:audi_rep/features/visualizer/styles/oscilloscope_style.dart';
 import 'package:audi_rep/features/visualizer/styles/peak_style.dart';
+import 'package:audi_rep/features/visualizer/styles/pulse_styles.dart';
 import 'package:audi_rep/features/visualizer/styles/radial_style.dart';
 import 'package:audi_rep/features/visualizer/styles/silk_style.dart';
 import 'package:audi_rep/features/visualizer/styles/tide_style.dart';
@@ -71,11 +71,17 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
       TunnelStyle(),
       BlocksStyle(),
       WaveformStyle(),
-      NeonSpectrumStyle(),
+      HorizonStyle(),
       PeakStyle(),
       MountainStyle(),
       VuStyle(),
       VuClusterStyle(),
+      HighwayStyle(),
+      StringsStyle(),
+      GridStyle(),
+      SpeakerStyle(),
+      HelixStyle(),
+      LightningStyle(),
       AuroraStyle(),
       TideStyle(),
       FirefliesStyle(),

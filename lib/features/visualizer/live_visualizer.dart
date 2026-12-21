@@ -66,7 +66,7 @@ class _LiveVisualizerState extends State<LiveVisualizer>
     final moving = _smoother.tick(dt == 0 ? 1 / 60 : dt);
     _frame.value++;
     // En pausa y ya en reposo no hace falta seguir gastando batería.
-    if (!moving && !widget.isPlaying) _ticker.stop();
+    if (!moving && !widget.isPlaying && !widget.style.isAnimating) _ticker.stop();
   }
 
   @override

@@ -1,0 +1,1019 @@
+diff --git a/lib/features/settings/settings_screen.dart b/lib/features/settings/settings_screen.dart
+index 5c86bf9..6dc4364 100644
+--- a/lib/features/settings/settings_screen.dart
++++ b/lib/features/settings/settings_screen.dart
+@@ -97,7 +97,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+                       subtitle: 'Cómo se dibujan las ondas al reproducir',
+                     ),
+                     SizedBox(height: 14),
+-                    WaveStylePicker(),
++                    WaveStyleRow(),
+                   ],
+                 ),
+               ),
+diff --git a/lib/features/visualizer/live_visualizer.dart b/lib/features/visualizer/live_visualizer.dart
+index e2e0428..6462ea6 100644
+--- a/lib/features/visualizer/live_visualizer.dart
++++ b/lib/features/visualizer/live_visualizer.dart
+@@ -66,7 +66,7 @@ class _LiveVisualizerState extends State<LiveVisualizer>
+     final moving = _smoother.tick(dt == 0 ? 1 / 60 : dt);
+     _frame.value++;
+     // En pausa y ya en reposo no hace falta seguir gastando batería.
+-    if (!moving && !widget.isPlaying) _ticker.stop();
++    if (!moving && !widget.isPlaying && !widget.style.isAnimating) _ticker.stop();
+   }
+ 
+   @override
+diff --git a/lib/features/visualizer/pulse.dart b/lib/features/visualizer/pulse.dart
+new file mode 100644
+index 0000000..8b22c7c
+--- /dev/null
++++ b/lib/features/visualizer/pulse.dart
+@@ -0,0 +1,66 @@
++import 'dart:math';
++
++import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
++
++/// Lectura musical del espectro: rango autoajustado, zonas y golpes.
++class Pulse {
++  final Stopwatch _clock = Stopwatch()..start();
++  int _lastUs = 0;
++  double _hi = 0.5, _lo = 0.2, _avgBass = 0, _prevBass = 0, _cool = 0;
++
++  double dt = 0, level = 0, bass = 0, mid = 0, high = 0;
++
++  /// 1 en el golpe y cae a 0 en ~0,3 s.
++  double kick = 0;
++  bool beat = false;
++
++  void update(List<double> data) {
++    final now = _clock.elapsedMicroseconds;
++    dt = ((now - _lastUs) / 1e6).clamp(0.0, 0.05);
++    _lastUs = now;
++    final e = LiquidStyle.energy(data, 0, 1);
++    bass = LiquidStyle.energy(data, 0, 0.25);
++    mid = LiquidStyle.energy(data, 0.25, 0.68);
++    high = LiquidStyle.energy(data, 0.68, 1);
++
++    _hi = max(e, _hi - dt * 0.06);
++    _lo = min(e, _lo + dt * 0.04);
++    final ranged = (e - _lo) / max(0.15, _hi - _lo);
++    level = (0.65 * ranged + 0.35 * e).clamp(0.0, 1.0);
++
++    _cool -= dt;
++    beat = _cool <= 0 && bass > _prevBass && bass - _avgBass > 0.1;
++    if (beat) _cool = 0.22;
++    kick = beat ? 1 : max(0.0, kick - dt * 3.5);
++    _prevBass = bass;
++    _avgBass += (bass - _avgBass) * (dt * 4).clamp(0.0, 1.0);
++  }
++}
++
++/// Aguja o pieza con masa: sube con fuerza, se pasa un poco y regresa.
++class Spring {
++  Spring([this.stiffness = 25, this.damping = 0.5]);
++
++  final double stiffness, damping;
++  double value = 0, velocity = 0, peak = 0, _target = 0;
++
++  bool get moving =>
++      (value - _target).abs() > 0.003 ||
++      velocity.abs() > 0.02 ||
++      peak - value > 0.003;
++
++  double step(double target, double dt) {
++    _target = target.clamp(0.0, 1.0);
++    var left = dt;
++    while (left > 0) {
++      final h = min(left, 1 / 120);
++      velocity += (stiffness * stiffness * (_target - value) -
++              2 * damping * stiffness * velocity) *
++          h;
++      value = (value + velocity * h).clamp(0.0, 1.0);
++      left -= h;
++    }
++    peak = max(value, peak - dt * 0.25);
++    return value;
++  }
++}
+diff --git a/lib/features/visualizer/styles/neon_spectrum_style.dart b/lib/features/visualizer/styles/neon_spectrum_style.dart
+deleted file mode 100644
+index d52fd0a..0000000
+--- a/lib/features/visualizer/styles/neon_spectrum_style.dart
++++ /dev/null
+@@ -1,68 +0,0 @@
+-import 'package:audi_rep/core/theme/app_theme.dart';
+-import 'package:audi_rep/features/visualizer/styles/blocks_style.dart';
+-import 'package:audi_rep/features/visualizer/visualizer_style.dart';
+-import 'package:flutter/material.dart';
+-
+-/// Onda "Espectro neón": la variante neón de Bloques retro. Las barras del
+-/// espectro se cuantizan a cinco escalones y se apilan como bloques, pero
+-/// cada columna lleva por debajo una pasada de halo (glow), la técnica de
+-/// Espejo neón: el resplandor se colorea en los huecos entre bloques y los
+-/// bloques sólidos van encima. Sin `ImageFilter.blur`, que costaría frames.
+-class NeonSpectrumStyle extends VisualizerStyle {
+-  @override
+-  String get name => 'Espectro neón';
+-
+-  /// Si es null se usa el color del tema.
+-  final Color? color;
+-  final double spacing;
+-
+-  NeonSpectrumStyle({this.color, this.spacing = 3.0});
+-
+-  @override
+-  void paint(Canvas canvas, Size size, List<double> data) {
+-    if (data.isEmpty || size.isEmpty) return;
+-
+-    final count = data.length;
+-    final barWidth = (size.width - spacing * (count - 1)) / count;
+-    if (barWidth <= 0) return;
+-    final radius = Radius.circular(barWidth < 6 ? 1.5 : 3);
+-    final cellHeight = size.height / BlocksStyle.levels;
+-    final gap = (cellHeight * 0.22).clamp(1.0, 4.0);
+-    final base = color ?? AppTheme.primary;
+-    final haloPaint = Paint()..color = base.withValues(alpha: 0.28);
+-
+-    for (var i = 0; i < count; i++) {
+-      final q = BlocksStyle.quantize(data[i]);
+-      final n = (q * BlocksStyle.levels).round();
+-      if (n == 0) continue;
+-      final x = i * (barWidth + spacing);
+-      // Halo de la columna: una sola pasada por barra, por detrás de los
+-      // bloques; el resplandor asoma en los huecos entre bloques.
+-      canvas.drawRRect(
+-        RRect.fromRectAndRadius(
+-          Rect.fromLTWH(
+-            x,
+-            size.height - n * cellHeight,
+-            barWidth,
+-            n * cellHeight - gap,
+-          ).inflate(3),
+-          Radius.circular(radius.x + 3),
+-        ),
+-        haloPaint,
+-      );
+-      for (var j = 0; j < n; j++) {
+-        final top = size.height - (j + 1) * cellHeight;
+-        canvas.drawRRect(
+-          RRect.fromRectAndRadius(
+-            Rect.fromLTWH(x, top, barWidth, cellHeight - gap),
+-            radius,
+-          ),
+-          Paint()
+-            ..color = n <= 1
+-                ? base
+-                : Color.lerp(base, AppTheme.accent, j / (n - 1)) ?? base,
+-        );
+-      }
+-    }
+-  }
+-}
+diff --git a/lib/features/visualizer/styles/pulse_styles.dart b/lib/features/visualizer/styles/pulse_styles.dart
+new file mode 100644
+index 0000000..e94f488
+--- /dev/null
++++ b/lib/features/visualizer/styles/pulse_styles.dart
+@@ -0,0 +1,262 @@
++import 'dart:math';
++
++import 'package:audi_rep/core/theme/app_theme.dart';
++import 'package:audi_rep/features/visualizer/pulse.dart';
++import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
++import 'package:audi_rep/features/visualizer/visualizer_style.dart';
++import 'package:flutter/material.dart';
++
++Paint _stroke(Color c, double w) => Paint()
++  ..style = PaintingStyle.stroke
++  ..strokeCap = StrokeCap.round
++  ..strokeWidth = w
++  ..color = c;
++
++Paint _fill(Color c) => Paint()..color = c;
++
++abstract class _PulseStyle extends VisualizerStyle {
++  final Pulse pulse = Pulse();
++
++  @override
++  void paint(Canvas canvas, Size size, List<double> data) {
++    if (data.isEmpty || size.isEmpty) return;
++    pulse.update(data);
++    canvas.save();
++    canvas.clipRect(Offset.zero & size);
++    draw(canvas, size.width, size.height, data);
++    canvas.restore();
++  }
++
++  void draw(Canvas canvas, double w, double h, List<double> data);
++}
++
++class HorizonStyle extends _PulseStyle {
++  @override
++  String get name => 'Horizonte neón';
++
++  double _scroll = 0;
++
++  @override
++  void draw(Canvas canvas, double w, double h, List<double> data) {
++    _scroll = (_scroll + pulse.dt * (0.3 + pulse.level * 1.6)) % 1;
++    final y = h * 0.62;
++    final sun = h * 0.24 + pulse.kick * h * 0.05;
++    final center = Offset(w / 2, y - h * 0.05);
++    const pink = Color(0xFFFF3D9A);
++    canvas.drawCircle(center, sun * 1.3, _fill(pink.withValues(alpha: 0.2)));
++    canvas.drawCircle(center, sun, _fill(pink));
++    const n = 32;
++    final bw = w / n;
++    for (var i = 0; i < n; i++) {
++      // Graves al centro y agudos hacia los lados.
++      final j = i.isEven ? n ~/ 2 + i ~/ 2 : n ~/ 2 - 1 - i ~/ 2;
++      final v = data[i * data.length ~/ n];
++      final top = y - h * (0.04 + v * 0.48);
++      canvas.drawRect(Rect.fromLTRB(j * bw, top, (j + 1) * bw - 1, y),
++          _fill(const Color(0xFF0B0F22)));
++      canvas.drawLine(Offset(j * bw, top), Offset((j + 1) * bw - 1, top),
++          _stroke(AppTheme.accent, 2));
++    }
++    for (var i = 0; i < 7; i++) {
++      final q = pow((i + _scroll) / 7, 2).toDouble();
++      final ly = y + q * (h - y);
++      canvas.drawLine(
++          Offset(0, ly), Offset(w, ly), _stroke(AppTheme.primary, 1 + q * 2));
++    }
++    for (var i = -6; i <= 6; i++) {
++      canvas.drawLine(Offset(w / 2 + i * w * 0.03, y),
++          Offset(w / 2 + i * w * 0.22, h), _stroke(AppTheme.primary, 1));
++    }
++  }
++}
++
++class HighwayStyle extends _PulseStyle {
++  @override
++  String get name => 'Autopista';
++
++  final List<double> _z = List.generate(36, (i) => i / 36);
++
++  @override
++  void draw(Canvas canvas, double w, double h, List<double> data) {
++    final y = h * 0.35;
++    final road = _stroke(Colors.white.withValues(alpha: 0.25), 2);
++    canvas.drawLine(Offset(w / 2, y), Offset(0, h), road);
++    canvas.drawLine(Offset(w / 2, y), Offset(w, h), road);
++    for (var i = 0; i < _z.length; i++) {
++      final old = _z[i];
++      final z = (old + pulse.dt * (0.12 + pulse.level * 0.9)) % 1;
++      _z[i] = z;
++      if (z < old) continue;
++      final side = i.isEven ? 1 : -1;
++      Offset at(double v) {
++        final q = pow(v, 2.2).toDouble();
++        return Offset(w / 2 + side * q * w * 0.42, y + q * (h - y));
++      }
++
++      canvas.drawLine(
++          at(old),
++          at(z),
++          _stroke(side > 0 ? const Color(0xFFFF5B5B) : AppTheme.primaryLight,
++              1 + z * z * (5 + pulse.kick * 9)));
++    }
++  }
++}
++
++class StringsStyle extends _PulseStyle {
++  @override
++  String get name => 'Cuerdas';
++
++  final List<double> _amp = List.filled(6, 0);
++  double _time = 0;
++
++  @override
++  void draw(Canvas canvas, double w, double h, List<double> data) {
++    _time += pulse.dt;
++    for (var i = 0; i < 6; i++) {
++      final e = LiquidStyle.energy(data, i / 6, (i + 1) / 6);
++      var a = _amp[i] * exp(-pulse.dt * 3);
++      if (e > 0.45 && e > a) a = e;
++      _amp[i] = a;
++      final y = h * (i + 1) / 7;
++      final swing = sin(_time * (30 + i * 7)) * a * h * 0.08;
++      final path = Path()..moveTo(0, y);
++      for (var x = 5.0; x < w; x += 5) {
++        path.lineTo(x, y + sin(x / w * pi * (1 + i % 3)) * swing);
++      }
++      path.lineTo(w, y);
++      canvas.drawPath(
++          path,
++          _stroke(i.isOdd ? AppTheme.accent : AppTheme.primaryLight,
++              2.5 - i * 0.3));
++    }
++  }
++}
++
++class GridStyle extends _PulseStyle {
++  @override
++  String get name => 'Rejilla elástica';
++
++  List<double> _waves = [];
++
++  @override
++  bool get isAnimating => _waves.isNotEmpty;
++
++  @override
++  void draw(Canvas canvas, double w, double h, List<double> data) {
++    _waves = [
++      for (final t in _waves)
++        if (t + pulse.dt < 1.4) t + pulse.dt,
++      if (pulse.beat) 0,
++    ];
++    for (var j = 0; j <= 8; j++) {
++      for (var i = 0; i <= 18; i++) {
++        final x = i / 18 * w, y = j / 8 * h;
++        final dx = x - w / 2, dy = y - h / 2;
++        final d = max(1.0, sqrt(dx * dx + dy * dy));
++        var m = 0.0;
++        for (final t in _waves) {
++          final k = (d - t * w * 0.55) / 25;
++          m += exp(-k * k) * (1 - t / 1.4);
++        }
++        final push = m * h * 0.09;
++        canvas.drawCircle(
++            Offset(x + dx / d * push, y + dy / d * push),
++            1.5 + min(m, 1.0) * 4,
++            _fill(m > 0.25 ? AppTheme.accent : AppTheme.primary));
++      }
++    }
++  }
++}
++
++class SpeakerStyle extends _PulseStyle {
++  @override
++  String get name => 'Altavoz';
++
++  final Spring _cone = Spring(35, 0.3);
++  List<double> _rings = [];
++
++  @override
++  bool get isAnimating => _cone.moving || _rings.isNotEmpty;
++
++  @override
++  void draw(Canvas canvas, double w, double h, List<double> data) {
++    if (pulse.beat) _cone.velocity += 7;
++    _rings = [
++      for (final t in _rings)
++        if (t + pulse.dt < 1) t + pulse.dt,
++      if (pulse.beat) 0,
++    ];
++    final v = _cone.step(pulse.bass * 0.5, pulse.dt);
++    final c = Offset(w / 2, h / 2);
++    final r = min(w, h) * 0.3;
++    for (final t in _rings) {
++      canvas.drawCircle(c, r + t * w * 0.3,
++          _stroke(AppTheme.accent.withValues(alpha: 1 - t), 3));
++    }
++    canvas.drawCircle(c, r * 1.2, _fill(const Color(0xFF1B222D)));
++    canvas.drawCircle(c, r * (0.85 + v * 0.3), _fill(AppTheme.primary));
++    canvas.drawCircle(c, r * (0.3 + v * 0.3), _fill(const Color(0xFFDCEEFF)));
++  }
++}
++
++class HelixStyle extends _PulseStyle {
++  @override
++  String get name => 'Hélice';
++
++  double _angle = 0;
++
++  @override
++  void draw(Canvas canvas, double w, double h, List<double> data) {
++    _angle += pulse.dt * (1 + pulse.level * 3 + pulse.kick * 5);
++    const n = 32;
++    for (var i = 0; i < n; i++) {
++      final x = (i + 0.5) * w / n;
++      final p = _angle + i * 0.38;
++      final v = data[i * data.length ~/ n];
++      final dy = sin(p) * h * (0.1 + v * 0.3 + pulse.kick * 0.05);
++      canvas.drawLine(Offset(x, h / 2 + dy), Offset(x, h / 2 - dy),
++          _stroke(AppTheme.primaryLight.withValues(alpha: 0.2), 1.5));
++      for (final side in const [1, -1]) {
++        final at = Offset(x, h / 2 + dy * side);
++        final color = side > 0 ? AppTheme.accent : AppTheme.primary;
++        final r = min(3 + (cos(p) * side + 1) * 2, w / n * 0.7);
++        canvas.drawCircle(at, r * 1.9, _fill(color.withValues(alpha: 0.18)));
++        canvas.drawCircle(at, r, _fill(color));
++      }
++    }
++  }
++}
++
++class LightningStyle extends _PulseStyle {
++  @override
++  String get name => 'Rayos';
++
++  double _time = 0;
++
++  @override
++  void draw(Canvas canvas, double w, double h, List<double> data) {
++    _time += pulse.dt * (4 + pulse.level * 9);
++    final zones = [pulse.bass, pulse.mid, pulse.high];
++    final colors = [AppTheme.primary, AppTheme.accent, AppTheme.primaryLight];
++    final pad = min(20.0, w * 0.06);
++    for (var j = 0; j < 3; j++) {
++      final path = Path()..moveTo(pad, h / 2);
++      for (var i = 1; i <= 60; i++) {
++        final x = i / 60;
++        final noise = sin(x * 17 + _time * (2 + j)) +
++            0.6 * sin(x * 41 - _time * (3 + j)) +
++            0.4 * sin(x * 89 + _time * 5);
++        final amp = h * (0.03 + zones[j] * 0.2 + pulse.kick * 0.04);
++        path.lineTo(
++            pad + x * (w - pad * 2), h / 2 + noise * sin(x * pi) * amp);
++      }
++      final width = 1.5 + zones[j] * 2 + pulse.kick * 3;
++      canvas.drawPath(
++          path, _stroke(colors[j].withValues(alpha: 0.22), width * 3.5));
++      canvas.drawPath(path, _stroke(colors[j], width));
++    }
++    final node = min(h * 0.12, 6 + pulse.bass * 8 + pulse.kick * 5);
++    canvas.drawCircle(Offset(pad, h / 2), node, _fill(Colors.white));
++    canvas.drawCircle(Offset(w - pad, h / 2), node, _fill(Colors.white));
++  }
++}
+diff --git a/lib/features/visualizer/styles/vu_cluster_style.dart b/lib/features/visualizer/styles/vu_cluster_style.dart
+index 9f990ac..cea9c41 100644
+--- a/lib/features/visualizer/styles/vu_cluster_style.dart
++++ b/lib/features/visualizer/styles/vu_cluster_style.dart
+@@ -1,7 +1,7 @@
+ import 'dart:math';
+ 
+ import 'package:audi_rep/core/theme/app_theme.dart';
+-import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
++import 'package:audi_rep/features/visualizer/pulse.dart';
+ import 'package:audi_rep/features/visualizer/styles/vu_style.dart';
+ import 'package:audi_rep/features/visualizer/visualizer_style.dart';
+ import 'package:flutter/material.dart';
+@@ -19,12 +19,17 @@ class VuClusterStyle extends VisualizerStyle {
+   @override
+   String get name => 'Tablero clásico';
+ 
+-  final Stopwatch _clock = Stopwatch()..start();
+-  int _lastUs = 0;
+-  double _left = 0;
+-  double _right = 0;
+-  double _bass = 0;
+-  double _treble = 0;
++  final Pulse _pulse = Pulse();
++  // Medios, RPM (golpes), intensidad (pesada) y agudos.
++  final List<Spring> _needles = [
++    Spring(24, 0.5),
++    Spring(30, 0.4),
++    Spring(9, 0.8),
++    Spring(34, 0.45),
++  ];
++
++  @override
++  bool get isAnimating => _needles.any((n) => n.moving);
+ 
+   /// Inicio del barrido del tablero: 150° en coordenadas de lienzo (esquina
+   /// inferior izquierda), de donde gira 240° pasando por arriba.
+@@ -45,19 +50,20 @@ class VuClusterStyle extends VisualizerStyle {
+   void paint(Canvas canvas, Size size, List<double> data) {
+     if (data.isEmpty || size.isEmpty) return;
+ 
+-    // Inercias: L rápida, R tardía, graves pesados, agudos rápidos.
+-    final now = _clock.elapsedMicroseconds;
+-    final dt = ((now - _lastUs) / 1e6).clamp(0.0, 0.1);
+-    _lastUs = now;
+-    final overall = LiquidStyle.energy(data, 0, 1);
+-    final bass = LiquidStyle.energy(data, 0, 0.30);
+-    final treble = LiquidStyle.energy(data, 0.68, 1);
+-    _left += (overall - _left) * (dt * 9).clamp(0.0, 1.0);
+-    _right += (overall - _right) * (dt * 4.5).clamp(0.0, 1.0);
+-    _bass += (bass - _bass) * (dt * 6).clamp(0.0, 1.0);
+-    _treble += (treble - _treble) * (dt * 14).clamp(0.0, 1.0);
+-    final targets = [_bass, _left, _right, _treble];
+-    const labels = ['GRAVES', 'L', 'R', 'AGUDOS'];
++    _pulse.update(data);
++    if (_pulse.beat) {
++      _needles[1].velocity += 5;
++    }
++    final goals = [
++      _pulse.mid * 1.2,
++      _pulse.bass * 0.9,
++      _pulse.level * 0.9,
++      _pulse.high * 1.4,
++    ];
++    final targets = [
++      for (var i = 0; i < 4; i++) _needles[i].step(goals[i], _pulse.dt),
++    ];
++    const labels = ['MEDIOS', 'RPM', 'INTENS.', 'AGUDOS'];
+ 
+     final unit = size.width / _totalUnits;
+     final cellWs = [unit * 0.62, unit, unit, unit * 0.62];
+@@ -172,6 +178,14 @@ class VuClusterStyle extends VisualizerStyle {
+           ..color = needleColor,
+       );
+ 
++      // Marca de pico que cae despacio.
++      final pa = _arcStart + _arcSweep * VuStyle.needleT(_needles[m].peak);
++      canvas.drawCircle(
++        center + Offset(cos(pa), sin(pa)) * r,
++        (r * 0.05).clamp(1.0, 2.5),
++        Paint()..color = Colors.white,
++      );
++
+       // Pivote de la aguja.
+       final piv = (r * 0.11).clamp(1.8, 4.8);
+       canvas.drawCircle(
+diff --git a/lib/features/visualizer/styles/vu_style.dart b/lib/features/visualizer/styles/vu_style.dart
+index aa8192f..ad3a887 100644
+--- a/lib/features/visualizer/styles/vu_style.dart
++++ b/lib/features/visualizer/styles/vu_style.dart
+@@ -1,7 +1,7 @@
+ import 'dart:math';
+ 
+ import 'package:audi_rep/core/theme/app_theme.dart';
+-import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
++import 'package:audi_rep/features/visualizer/pulse.dart';
+ import 'package:audi_rep/features/visualizer/visualizer_style.dart';
+ import 'package:flutter/material.dart';
+ 
+@@ -15,33 +15,33 @@ class VuStyle extends VisualizerStyle {
+   @override
+   String get name => 'VU clásico';
+ 
+-  final Stopwatch _clock = Stopwatch()..start();
+-  int _lastUs = 0;
+-  double _left = 0;
+-  double _right = 0;
++  final Pulse _pulse = Pulse();
++  final Spring _low = Spring(28, 0.45);
++  final Spring _top = Spring(22, 0.55);
++
++  @override
++  bool get isAnimating => _low.moving || _top.moving;
+ 
+   /// Posición de la aguja (0 = caída a la izquierda, 0.5 = centro, 1 =
+   /// derecha), limitada al barrido real de un VU (±~50°).
+-  static double needleT(double value) => 0.22 + 0.56 * value.clamp(0.0, 1.0);
++  static double needleT(double value) => 0.04 + 0.92 * value.clamp(0.0, 1.0);
+ 
+-  /// Ángulo de la aguja en radianes desde la vertical hacia arriba:
+-  /// −52° a la izquierda (tope) … +47° a la derecha (tope).
+-  static double needleAngle(double t) =>
+-      (-52 + (t - 0.22) * (99 / 0.56)) * pi / 180;
++  /// Ángulo en radianes desde la vertical: de −52° a +52°.
++  static double needleAngle(double t) => (-52 + t * 104) * pi / 180;
+ 
+   @override
+   void paint(Canvas canvas, Size size, List<double> data) {
+     if (data.isEmpty || size.isEmpty) return;
+ 
+-    // Inercias: L rápida, R tardía.
+-    final now = _clock.elapsedMicroseconds;
+-    final dt = ((now - _lastUs) / 1e6).clamp(0.0, 0.1);
+-    _lastUs = now;
+-    final overall = LiquidStyle.energy(data, 0, 1);
+-    _left += (overall - _left) * (dt * 9).clamp(0.0, 1.0);
+-    _right += (overall - _right) * (dt * 4.5).clamp(0.0, 1.0);
+-    final targets = [_left, _right];
+-    const labels = ['L', 'R'];
++    _pulse.update(data);
++    if (_pulse.beat) {
++      _low.velocity += 3;
++    }
++    final targets = [
++      _low.step(_pulse.level * 0.6 + _pulse.bass * 0.3, _pulse.dt),
++      _top.step(_pulse.high * 0.8 + _pulse.level * 0.3, _pulse.dt),
++    ];
++    const labels = ['GRAVES', 'AGUDOS'];
+ 
+     // Etiquetas: una sola escala para las dos esferas.
+     final font = (size.height * 0.16).clamp(6.5, 11.0);
+diff --git a/lib/features/visualizer/visualizer_screen.dart b/lib/features/visualizer/visualizer_screen.dart
+index 0377fd4..db9c385 100644
+--- a/lib/features/visualizer/visualizer_screen.dart
++++ b/lib/features/visualizer/visualizer_screen.dart
+@@ -23,10 +23,10 @@ import 'package:audi_rep/features/visualizer/styles/fireflies_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/mirror_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/mountain_style.dart';
+-import 'package:audi_rep/features/visualizer/styles/neon_spectrum_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/orb_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/oscilloscope_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/peak_style.dart';
++import 'package:audi_rep/features/visualizer/styles/pulse_styles.dart';
+ import 'package:audi_rep/features/visualizer/styles/radial_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/silk_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/tide_style.dart';
+@@ -71,11 +71,17 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
+       TunnelStyle(),
+       BlocksStyle(),
+       WaveformStyle(),
+-      NeonSpectrumStyle(),
++      HorizonStyle(),
+       PeakStyle(),
+       MountainStyle(),
+       VuStyle(),
+       VuClusterStyle(),
++      HighwayStyle(),
++      StringsStyle(),
++      GridStyle(),
++      SpeakerStyle(),
++      HelixStyle(),
++      LightningStyle(),
+       AuroraStyle(),
+       TideStyle(),
+       FirefliesStyle(),
+diff --git a/lib/features/visualizer/visualizer_settings.dart b/lib/features/visualizer/visualizer_settings.dart
+index a30754e..2dc0111 100644
+--- a/lib/features/visualizer/visualizer_settings.dart
++++ b/lib/features/visualizer/visualizer_settings.dart
+@@ -7,21 +7,27 @@ import 'package:flutter/services.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ 
+ /// Nombres de los estilos de onda, en el orden en que se muestran. Deben
+-/// coincidir con `VisualizerStyle.name` de cada estilo. Los primeros 13 son
++/// coincidir con `VisualizerStyle.name` de cada estilo. Los primeros 19 son
+ /// los "Clásicos" y los últimos 5 van en el grupo "Para descanso"
+ /// (`visualizerStyleGroups`).
+ const List<String> visualizerStyleNames = [
+   'Barras',
+-  'Radial',
+-  'Líquido',
+-  'Osciloscopio',
+   'Espejo neón',
+-  'Túnel de pulsos',
+   'Bloques retro',
+-  'Onda clásica',
+-  'Espectro neón',
+   'Picos',
++  'Onda clásica',
++  'Osciloscopio',
++  'Líquido',
+   'Montaña',
++  'Cuerdas',
++  'Rayos',
++  'Radial',
++  'Túnel de pulsos',
++  'Altavoz',
++  'Rejilla elástica',
++  'Hélice',
++  'Horizonte neón',
++  'Autopista',
+   'VU clásico',
+   'Tablero clásico',
+   'Aurora',
+@@ -41,11 +47,17 @@ const Map<String, IconData> visualizerStyleIcons = {
+   'Túnel de pulsos': Icons.track_changes_rounded,
+   'Bloques retro': Icons.dashboard_rounded,
+   'Onda clásica': Icons.space_bar_rounded,
+-  'Espectro neón': Icons.electric_bolt_rounded,
++  'Horizonte neón': Icons.electric_bolt_rounded,
+   'Picos': Icons.trending_up_rounded,
+   'Montaña': Icons.terrain_rounded,
+   'VU clásico': Icons.speed_rounded,
+   'Tablero clásico': Icons.adjust_rounded,
++  'Autopista': Icons.add_road_rounded,
++  'Cuerdas': Icons.horizontal_rule_rounded,
++  'Rejilla elástica': Icons.grid_4x4_rounded,
++  'Altavoz': Icons.speaker_rounded,
++  'Hélice': Icons.all_inclusive_rounded,
++  'Rayos': Icons.flash_on_rounded,
+   'Aurora': Icons.blur_on_rounded,
+   'Marea': Icons.waves_rounded,
+   'Luciérnagas': Icons.scatter_plot_rounded,
+@@ -59,22 +71,28 @@ const String _orientationKey = 'visualizer.orientation';
+ /// Estilos agrupados para los selectores (hoja del reproductor y Ajustes).
+ /// La unión de los dos grupos debe ser exactamente `visualizerStyleNames`.
+ const Map<String, List<String>> visualizerStyleGroups = {
+-  'Clásicos': [
++  'Reactivas': [
+     'Barras',
+-    'Radial',
+-    'Líquido',
+-    'Osciloscopio',
+     'Espejo neón',
+-    'Túnel de pulsos',
+     'Bloques retro',
+-    'Onda clásica',
+-    'Espectro neón',
+     'Picos',
++    'Onda clásica',
++    'Osciloscopio',
++    'Líquido',
+     'Montaña',
++    'Cuerdas',
++    'Rayos',
++    'Radial',
++    'Túnel de pulsos',
++    'Altavoz',
++    'Rejilla elástica',
++    'Hélice',
++    'Horizonte neón',
++    'Autopista',
+     'VU clásico',
+     'Tablero clásico',
+   ],
+-  'Para descanso': [
++  'Descanso': [
+     'Aurora',
+     'Marea',
+     'Luciérnagas',
+@@ -95,7 +113,8 @@ class VisualizerStyleNotifier extends StateNotifier<String> {
+   Future<void> _load() async {
+     var saved = await _prefs.getString(_styleKey);
+     if (saved == 'Partículas') saved = 'Líquido'; // se sustituyó
+-    if (saved == 'Ráfagas') saved = 'Espectro neón'; // se sustituyó
++    if (saved == 'Espectro neón') saved = 'Horizonte neón'; // se sustituyó
++    if (saved == 'Ráfagas') saved = 'Horizonte neón'; // se sustituyó
+     if (!mounted || _touched || saved == null) return;
+     if (visualizerStyleNames.contains(saved)) state = saved;
+   }
+diff --git a/lib/features/visualizer/visualizer_style.dart b/lib/features/visualizer/visualizer_style.dart
+index 37e77c3..400d23c 100644
+--- a/lib/features/visualizer/visualizer_style.dart
++++ b/lib/features/visualizer/visualizer_style.dart
+@@ -10,6 +10,9 @@ abstract class VisualizerStyle {
+   /// Nombre legible del estilo (se muestra en el selector).
+   String get name;
+ 
++  /// true mientras quede movimiento propio por terminar (en pausa).
++  bool get isAnimating => false;
++
+   /// Dibuja el estilo en el canvas.
+   ///
+   /// [data] contiene 32-64 valores normalizados (0.0 - 1.0) provenientes del FFT.
+diff --git a/lib/features/visualizer/wave_style_picker.dart b/lib/features/visualizer/wave_style_picker.dart
+index 308cd21..af98969 100644
+--- a/lib/features/visualizer/wave_style_picker.dart
++++ b/lib/features/visualizer/wave_style_picker.dart
+@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ 
+ /// Elección del estilo de onda: una tarjeta por estilo, agrupada en
+-/// "Clásicos" y "Para descanso" para que la hoja no se haga enorme.
++/// "Reactivas" y "Descanso" para que la hoja no se haga enorme.
+ ///
+ /// Siempre en rejilla de 3 columnas (Ajustes y hoja del reproductor): así las
+ /// fichas miden lo mismo y las columnas quedan alineadas en las dos pantallas.
+@@ -54,14 +54,17 @@ class WaveStylePicker extends ConsumerWidget {
+             childAspectRatio: 1,
+             children: [
+               for (final name in entry.value)
+-                _StyleTile(
++                _Reveal(
++                  active: name == current,
++                  child: _StyleTile(
+                   name: name,
+                   selected: name == current,
+-                  rest: entry.key == 'Para descanso',
++                  rest: entry.key == 'Descanso',
+                   onTap: () {
+                     ref.read(visualizerStyleProvider.notifier).select(name);
+                     onSelected?.call();
+                   },
++                  ),
+                 ),
+             ],
+           ),
+@@ -71,6 +74,54 @@ class WaveStylePicker extends ConsumerWidget {
+   }
+ }
+ 
++/// Desplaza la lista una sola vez hasta la ficha elegida.
++class _Reveal extends StatefulWidget {
++  final bool active;
++  final Widget child;
++
++  const _Reveal({required this.active, required this.child});
++
++  @override
++  State<_Reveal> createState() => _RevealState();
++}
++
++class _RevealState extends State<_Reveal> {
++  @override
++  void initState() {
++    super.initState();
++    if (!widget.active) return;
++    WidgetsBinding.instance.addPostFrameCallback((_) {
++      if (mounted) Scrollable.ensureVisible(context, alignment: 0.5);
++    });
++  }
++
++  @override
++  Widget build(BuildContext context) => widget.child;
++}
++
++/// Fila compacta para Ajustes: muestra la onda actual y abre la hoja.
++class WaveStyleRow extends ConsumerWidget {
++  const WaveStyleRow({super.key});
++
++  @override
++  Widget build(BuildContext context, WidgetRef ref) {
++    final current = ref.watch(visualizerStyleProvider);
++    return Material(
++      color: AppTheme.cardDarkHover,
++      borderRadius: BorderRadius.circular(14),
++      clipBehavior: Clip.antiAlias,
++      child: ListTile(
++        leading: Icon(visualizerStyleIcons[current],
++            color: AppTheme.primaryLight),
++        title: Text(current, style: TextStyle(color: AppTheme.textPrimary)),
++        trailing: Icon(Icons.chevron_right_rounded,
++            color: AppTheme.textSecondary),
++        onTap: () => showWaveStyleSheet(context),
++      ),
++    );
++  }
++}
++
+ /// Tarjeta de un estilo: icono y nombre centrados en la celda y (en los de
+ /// descanso) un badge de luna en la esquina.
+ class _StyleTile extends StatelessWidget {
+@@ -176,7 +227,7 @@ void showWaveStyleSheet(BuildContext context) {
+       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+     ),
+     builder: (sheet) => SafeArea(
+-      // Tope para que, con 17 estilos, la hoja no tape la pantalla completa.
++      // Tope para que, con tantos estilos, la hoja no tape la pantalla completa.
+       child: ConstrainedBox(
+         constraints: BoxConstraints(
+           maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+diff --git a/test/screens_redesign_test.dart b/test/screens_redesign_test.dart
+index f810a0d..3fc7660 100644
+--- a/test/screens_redesign_test.dart
++++ b/test/screens_redesign_test.dart
+@@ -35,7 +35,7 @@ void main() {
+ 
+     // Visualizador: dos tarjetas separadas (ediciones de la variante A).
+     // El ListView construye de forma perezosa: hay que bajar hasta la tarjeta
+-    // para que su subárbol (incluida la rejilla de 17 estilos) se monte.
++    // para que su subárbol  se monte.
+     await tester.scrollUntilVisible(
+       find.text('Estilo de ondas'),
+       400,
+@@ -48,13 +48,22 @@ void main() {
+     expect(find.text('Estilo de ondas'), findsOneWidget);
+     expect(find.text('Cómo se dibujan las ondas al reproducir'), findsOneWidget);
+ 
+-    // Selector agrupado con los 17 estilos (la rejilla shrinkWrap construye
+-    // todas sus tarjetas al montarse).
+-    expect(find.text('CLÁSICOS'), findsOneWidget);
++    // Fila compacta que abre la hoja con los dos grupos.
++    final row = find.text(visualizerStyleNames.first);
++    expect(row, findsOneWidget);
++    await tester.ensureVisible(row);
++    await tester.pump();
++    await tester.tap(row);
++    await tester.pump();
++    await tester.pump(const Duration(seconds: 1));
++    expect(find.text('REACTIVAS'), findsOneWidget);
++    expect(find.text('DESCANSO'), findsOneWidget);
+     for (final name in visualizerStyleNames) {
+       expect(find.text(name), findsWidgets, reason: name);
+     }
+-    expect(find.text('PARA DESCANSO'), findsOneWidget);
++    Navigator.of(tester.element(find.text('DESCANSO'))).pop();
++    await tester.pump();
++    await tester.pump(const Duration(seconds: 1));
+ 
+     // Segunda tarjeta: orientación de pantalla completa.
+     await tester.scrollUntilVisible(
+diff --git a/test/visualizer_settings_test.dart b/test/visualizer_settings_test.dart
+index 9aec3a4..09fba11 100644
+--- a/test/visualizer_settings_test.dart
++++ b/test/visualizer_settings_test.dart
+@@ -5,7 +5,7 @@ import 'package:audi_rep/features/visualizer/styles/fireflies_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/mirror_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/mountain_style.dart';
+-import 'package:audi_rep/features/visualizer/styles/neon_spectrum_style.dart';
++import 'package:audi_rep/features/visualizer/styles/pulse_styles.dart';
+ import 'package:audi_rep/features/visualizer/styles/orb_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/oscilloscope_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/peak_style.dart';
+@@ -23,16 +23,22 @@ void main() {
+   test('Los nombres de estilo coinciden con los estilos reales', () {
+     final names = [
+       BarsStyle().name,
+-      RadialStyle().name,
+-      LiquidStyle().name,
+-      OscilloscopeStyle().name,
+       MirrorStyle().name,
+-      TunnelStyle().name,
+       BlocksStyle().name,
+-      WaveformStyle().name,
+-      NeonSpectrumStyle().name,
+       PeakStyle().name,
++      WaveformStyle().name,
++      OscilloscopeStyle().name,
++      LiquidStyle().name,
+       MountainStyle().name,
++      StringsStyle().name,
++      LightningStyle().name,
++      RadialStyle().name,
++      TunnelStyle().name,
++      SpeakerStyle().name,
++      GridStyle().name,
++      HelixStyle().name,
++      _PulseStyle().name,
++      HighwayStyle().name,
+       VuStyle().name,
+       VuClusterStyle().name,
+       AuroraStyle().name,
+diff --git a/test/visualizer_styles_test.dart b/test/visualizer_styles_test.dart
+index d3b7c28..c60748f 100644
+--- a/test/visualizer_styles_test.dart
++++ b/test/visualizer_styles_test.dart
+@@ -5,7 +5,7 @@ import 'package:audi_rep/features/visualizer/styles/fireflies_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/mirror_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/mountain_style.dart';
+-import 'package:audi_rep/features/visualizer/styles/neon_spectrum_style.dart';
++import 'package:audi_rep/features/visualizer/styles/pulse_styles.dart';
+ import 'package:audi_rep/features/visualizer/styles/orb_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/oscilloscope_style.dart';
+ import 'package:audi_rep/features/visualizer/styles/peak_style.dart';
+@@ -29,7 +29,7 @@ void main() {
+     expect(TunnelStyle().name, 'Túnel de pulsos');
+     expect(BlocksStyle().name, 'Bloques retro');
+     expect(WaveformStyle().name, 'Onda clásica');
+-    expect(NeonSpectrumStyle().name, 'Espectro neón');
++    expect(HorizonStyle().name, 'Horizonte neón');
+     expect(PeakStyle().name, 'Picos');
+     expect(MountainStyle().name, 'Montaña');
+     expect(VuStyle().name, 'VU clásico');
+@@ -89,11 +89,17 @@ void main() {
+     final styles = <String, dynamic>{
+       'Bloques retro': BlocksStyle(),
+       'Onda clásica': WaveformStyle(),
+-      'Espectro neón': NeonSpectrumStyle(),
++      'Horizonte neón': HorizonStyle(),
+       'Picos': PeakStyle(),
+       'Montaña': MountainStyle(),
+       'VU clásico': VuStyle(),
+       'Tablero clásico': VuClusterStyle(),
++ HighwayStyle(),
++ StringsStyle(),
++ GridStyle(),
++ SpeakerStyle(),
++ HelixStyle(),
++ LightningStyle(),
+       'Aurora': AuroraStyle(),
+       'Marea': TideStyle(),
+       'Luciérnagas': FirefliesStyle(),
+@@ -123,11 +129,17 @@ void main() {
+       TunnelStyle(),
+       BlocksStyle(),
+       WaveformStyle(),
+-      NeonSpectrumStyle(),
++      HorizonStyle(),
+       PeakStyle(),
+       MountainStyle(),
+       VuStyle(),
+       VuClusterStyle(),
++      HighwayStyle(),
++      StringsStyle(),
++      GridStyle(),
++      SpeakerStyle(),
++      HelixStyle(),
++      LightningStyle(),
+       AuroraStyle(),
+       TideStyle(),
+       FirefliesStyle(),
+@@ -164,11 +176,17 @@ void main() {
+       TunnelStyle(),
+       BlocksStyle(),
+       WaveformStyle(),
+-      NeonSpectrumStyle(),
++      HorizonStyle(),
+       PeakStyle(),
+       MountainStyle(),
+       VuStyle(),
+       VuClusterStyle(),
++      HighwayStyle(),
++      StringsStyle(),
++      GridStyle(),
++      SpeakerStyle(),
++      HelixStyle(),
++      LightningStyle(),
+       AuroraStyle(),
+       TideStyle(),
+       FirefliesStyle(),
+@@ -208,11 +226,11 @@ void main() {
+   });
+ 
+   test('La aguja del VU queda dentro de su barrido', () {
+-    expect(VuStyle.needleT(0), closeTo(0.22, 1e-9));
++    expect(VuStyle.needleT(0), closeTo(0.04, 1e-9));
+     expect(VuStyle.needleT(0.5), closeTo(0.5, 1e-9));
+-    expect(VuStyle.needleT(1), closeTo(0.78, 1e-9));
+-    expect(VuStyle.needleT(-3), 0.22); // acotado
+-    expect(VuStyle.needleT(7), 0.78); // acotado
++    expect(VuStyle.needleT(1), closeTo(0.96, 1e-9));
++    expect(VuStyle.needleT(-3), 0.04); // acotado
++    expect(VuStyle.needleT(7), 0.96); // acotado
+   });
+ 
+   test('La energía de cada zona del líquido está entre 0 y 1', () {

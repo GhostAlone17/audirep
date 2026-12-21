@@ -78,6 +78,14 @@ Iconos: todos son `Icons.*_rounded` estándar de Material; si alguno no existier
 > sustituyó por `neon_spectrum_style.dart` / **Espectro neón** (bloques
 > cuantizados con halo neón, petición posterior); `burst_style.dart` se
 > eliminó y el icono pasó a `Icons.electric_bolt_rounded`.
+>
+> **Actualización v2 (2026-12-21):** `neon_spectrum_style.dart` / Espectro neón
+> se eliminó también y el catálogo pasó a **24 estilos** con la familia
+> `pulse_styles.dart` (Horizonte neón, Autopista, Cuerdas, Rejilla elástica,
+> Altavoz, Hélice, Rayos — base común `Pulse`/`Spring` en `pulse.dart`),
+> grupos renombrados a «Reactivas»/«Descanso» y `WaveStyleRow` en Ajustes.
+> Iconos nuevos: `add_road`, `horizontal_rule`, `grid_4x4`, `speaker`,
+> `all_inclusive`, `flash_on` (Horizonte neón hereda `electric_bolt`).
 
 ### Registro (3 puntos obligatorios)
 
