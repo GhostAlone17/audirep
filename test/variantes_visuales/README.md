@@ -126,6 +126,21 @@ La hoja del selector muestra cómo quedaría **Clásicos (13)** + **Para descans
 > **2 estilos nuevos** (26 en total, Reactivas 21): **Mástil neón**
 > (`highway_notes_styles.dart`, 5 carriles con gemas que llegan al golpe) y
 > **Órbita de notas**. Tests: `beat_chart_test.dart`.
+>
+> **Actualización fluidez (2026-12-21, `audirep-fluidez.patch`):** el
+> análisis pasa a devolver también **espectro** (32 bandas logarítmicas cada
+> 2 ventanas, ~43 fps, normalizadas al P99 de la canción → `bands()` en
+> Kotlin): en modo analizado el espectro sale del propio análisis según la
+> posición (`bandsAt`, cada ≥45 ms o al golpe) en vez de la captura de
+> Android, con `BeatSync.now()` (adelanto `leadMs = 40` ms) y
+> `_smoother.precise` (suavizado más rápido solo en modo analizado). FFT con
+> twiddles precalculados. Estado en el encabezado: «Analizando ritmo…» /
+> «Ritmo sincronizado» / «En vivo». Órbita de notas queda con fondo
+> transparente y blancos sustituidos por `AppTheme.text*`. Correcciones
+> aplicadas sobre el parche: `_wake()` antes de la guarda del modo analizado
+> (si no, el ticker no arrancaba al reanudar o en la 2ª visita →
+> congelado), suavizado en vivo intacto (0,03/0,14) y `status` reiniciado
+> en `clear()`.
 
 ---
 

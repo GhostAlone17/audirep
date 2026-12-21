@@ -11,7 +11,7 @@ import kotlin.math.max
 object BeatDecoder {
     private const val MAX_US = 15 * 60 * 1_000_000L
 
-    fun analyze(path: String): IntArray? {
+    fun analyze(path: String): Map<String, Any>? {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -90,7 +90,9 @@ object BeatDecoder {
                     break // el decodificador no marcó el final
                 }
             }
-            return analyzer?.finish()
+            return analyzer?.let {
+                mapOf("notes" to it.finish(), "bands" to it.bands(), "frameUs" to it.frameUs)
+            }
         } catch (_: Exception) {
             return null // formato no soportado o archivo ilegible
         } finally {

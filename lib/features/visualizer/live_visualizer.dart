@@ -34,15 +34,16 @@ class _LiveVisualizerState extends State<LiveVisualizer>
   StreamSubscription<List<double>>? _subscription;
   Duration _last = Duration.zero;
   BeatChart? _chart;
-  int _next = 0, _lastMs = 0;
+  int _next = 0, _lastMs = 0, _fedMs = 0;
 
-  /// Con la canción analizada, los golpes de graves salen de ahí, al ritmo de
-  /// la posición de reproducción y no de la captura.
+  /// Con la canción analizada, el espectro y los golpes salen de ahí, según la
+  /// posición de reproducción y sin esperar a la captura de Android.
   void _followChart() {
     final chart = BeatSync.chart;
     RhythmProcessor.external = chart != null;
+    _smoother.precise = chart?.bands != null;
     if (chart == null) return;
-    final ms = BeatSync.position();
+    final ms = BeatSync.now();
     // Canción nueva o salto: se recoloca sin disparar los golpes atrasados.
     if (!identical(chart, _chart) || ms < _lastMs - 100 || ms > _lastMs + 1000) {
       _chart = chart;
@@ -55,6 +56,13 @@ class _LiveVisualizerState extends State<LiveVisualizer>
       _next++;
     }
     if (hit) RhythmProcessor.beats++;
+    // El procesador está ajustado a unas 20 lecturas por segundo; un golpe
+    // entra al momento.
+    final frame = chart.bandsAt(ms);
+    if (frame != null && (hit || (ms - _fedMs).abs() >= 45)) {
+      _fedMs = ms;
+      _feed(frame);
+    }
   }
 
   @override
@@ -64,17 +72,24 @@ class _LiveVisualizerState extends State<LiveVisualizer>
     _subscription = widget.stream.listen(
       (data) {
         if (!widget.isPlaying) return;
-        // El procesador corre SIEMPRE: alimenta el contador de golpes que
-        // leen todos los estilos con Pulse. El dato estirado solo se usa si
-        // el estilo lo pide (enhancedRhythm), para no tocar el dibujo de
-        // los clásicos.
-        final processed = _rhythm.process(data);
-        _smoother.setTarget(widget.style.enhancedRhythm ? processed : data);
+        // Despierta el ticker ANTES de la guarda del modo analizado: sin esto,
+        // al reanudar (o al abrir una canción ya analizada) nadie arrancaría
+        // el ticker y el visualizador se quedaría congelado en ceros.
         _wake();
+        // Con la canción analizada el espectro entra por _followChart.
+        if (BeatSync.chart?.bands != null) return;
+        _feed(data);
       },
       onError: (_) {}, // sin permiso o sin plugin: se queda en reposo
     );
     widget.style.onActivated();
+  }
+
+  void _feed(List<double> data) {
+    // El procesador corre SIEMPRE: alimenta el contador de golpes que leen los
+    // estilos con Pulse. El dato estirado solo se usa si el estilo lo pide.
+    final processed = _rhythm.process(data);
+    _smoother.setTarget(widget.style.enhancedRhythm ? processed : data);
   }
 
   @override
@@ -87,6 +102,11 @@ class _LiveVisualizerState extends State<LiveVisualizer>
     }
     if (!widget.isPlaying && oldWidget.isPlaying) {
       _smoother.rest();
+      _wake();
+    }
+    if (widget.isPlaying && !oldWidget.isPlaying) {
+      // Reanudar: si el modo analizado corta el feed del listener, el ticker
+      // debe arrancar aquí.
       _wake();
     }
   }

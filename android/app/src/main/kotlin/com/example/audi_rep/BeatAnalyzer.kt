@@ -4,7 +4,9 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.ln
+import kotlin.math.log10
 import kotlin.math.max
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -21,6 +23,15 @@ class BeatAnalyzer(private val rate: Int) {
     private var filled = 0
     private var previous: DoubleArray? = null
     private val flux = Array(5) { ArrayList<Double>() }
+    // Espectro de la canción: 32 bandas cada 2 ventanas (unas 43 por segundo).
+    private val spectrum = ArrayList<FloatArray>()
+    private var frames = 0
+    private val cos = DoubleArray(size / 2) { cos(-2 * PI * it / size) }
+    private val sin = DoubleArray(size / 2) { sin(-2 * PI * it / size) }
+
+    /** Duración de cada fotograma del espectro, en microsegundos. */
+    val frameUs = (2_000_000L * hop / rate).toInt()
+
     private val edges = intArrayOf(30, 150, 400, 1200, 4000, 10800)
 
     fun feed(sample: Float) {
@@ -46,6 +57,34 @@ class BeatAnalyzer(private val rate: Int) {
             flux[lane].add(sum / max(1, b - a))
         }
         previous = now
+        if (frames++ % 2 == 0) addSpectrum(re, im)
+    }
+
+    private fun addSpectrum(re: DoubleArray, im: DoubleArray) {
+        val top = minOf(10800.0, rate * 0.49)
+        fun bin(i: Int) = (40 * (top / 40).pow(i / 32.0) * size / rate).toInt()
+            .coerceIn(1, size / 2 - 1)
+        spectrum.add(FloatArray(32) { i ->
+            var peak = 0.0
+            for (k in bin(i)..bin(i + 1)) peak = max(peak, hypot(re[k], im[k]))
+            (20 * log10(peak + 1e-9)).toFloat()
+        })
+    }
+
+    /**
+     * 32 bytes (0..255) por fotograma. La referencia es la parte fuerte de la
+     * propia canción, así un verso suave se ve más bajo que el coro.
+     */
+    fun bands(): ByteArray {
+        if (spectrum.isEmpty()) return ByteArray(0)
+        val all = FloatArray(spectrum.size * 32) { spectrum[it / 32][it % 32] }
+        all.sort()
+        val floor = max(all[(all.size * 0.99).toInt()] - 40f, -20f)
+        return ByteArray(spectrum.size * 32) {
+            val i = it % 32
+            val level = (spectrum[it / 32][i] - floor) / 40f * (1f + 0.5f * i / 32)
+            (level.coerceIn(0f, 1f) * 255).toInt().toByte()
+        }
     }
 
     private class Hit(val ms: Int, val lane: Int, val strength: Double)
@@ -105,8 +144,8 @@ class BeatAnalyzer(private val rate: Int) {
         var len = 2
         while (len <= size) {
             for (k in 0 until len / 2) {
-                val c = cos(-2 * PI * k / len)
-                val s = sin(-2 * PI * k / len)
+                val c = cos[k * (size / len)]
+                val s = sin[k * (size / len)]
                 var i = k
                 while (i < size) {
                     val m = i + len / 2

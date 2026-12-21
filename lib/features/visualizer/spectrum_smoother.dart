@@ -14,6 +14,9 @@ class SpectrumSmoother {
   final List<double> values;
   final List<double> _target;
 
+  /// true cuando el dato viene de la canción analizada (llega más seguido y
+  /// necesita menos suavizado).
+  bool precise = false;
   static const double _attackSeconds = 0.03;
   static const double _releaseSeconds = 0.14;
   static const double _epsilon = 0.002;
@@ -36,7 +39,9 @@ class SpectrumSmoother {
         values[i] = _target[i];
         continue;
       }
-      final tau = diff > 0 ? _attackSeconds : _releaseSeconds;
+      final tau = diff > 0
+          ? (precise ? 0.012 : _attackSeconds)
+          : (precise ? 0.06 : _releaseSeconds);
       values[i] += diff * (1 - exp(-dt / tau));
       moving = true;
     }

@@ -461,9 +461,12 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
           ),
           const Spacer(),
           if (!_fullscreen)
-            Text(
-              'Reproduciendo',
-              style: TextStyle(color: AppTheme.textSecondary, fontSize: 14),
+            ValueListenableBuilder<String>(
+              valueListenable: BeatSync.status,
+              builder: (_, status, __) => Text(
+                status,
+                style: TextStyle(color: AppTheme.textSecondary, fontSize: 14),
+              ),
             ),
           const Spacer(),
           if (_fullscreen) ...[

@@ -107,6 +107,15 @@ Iconos: todos son `Icons.*_rounded` estándar de Material; si alguno no existier
 > `HighwayNotesStyle` con `enhancedRhythm` y notas que llegan al botón con
 > `lead = 1,3 s`); iconos `queue_music_rounded` y `donut_large_rounded`.
 > Total: 26 estilos (Reactivas 21 / Descanso 5). Tests: `beat_chart_test.dart`.
+>
+> **Actualización fluidez (2026-12-21):** `BeatAnalyzer` añade `bands()`
+> (espectro de 32 bandas a ~43 fps, dB relativos al P99) y `BeatDecoder`
+> devuelve `{notes, bands, frameUs}`; `LiveVisualizer` alimenta el espectro
+> desde el análisis (`bandsAt`, ≥45 ms o al golpe) con `BeatSync.now()`
+> (+40 ms) y suavizado `precise`; FFT con cosenos/senos precalculados.
+> Encabezado con estado vía `BeatSync.status`. Correcciones del parche:
+> wake del ticker en modo analizado (R1), suavizado en vivo sin cambios
+> (R2), sin `dart:typed_data` redundante (R3) y `status` en `clear()` (R4).
 
 ### Registro (3 puntos obligatorios)
 

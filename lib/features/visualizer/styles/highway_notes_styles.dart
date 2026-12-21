@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/features/visualizer/beat_chart.dart';
 import 'package:audi_rep/features/visualizer/pulse.dart';
 import 'package:audi_rep/features/visualizer/styles/liquid_style.dart';
@@ -74,7 +75,7 @@ abstract class HighwayNotesStyle extends VisualizerStyle {
     if (data.isEmpty || size.isEmpty) return;
     pulse.update(data);
     final chart = BeatSync.chart;
-    final ms = BeatSync.position();
+    final ms = BeatSync.now();
     advance(data, pulse.dt, pulse.beat, chart: chart, ms: ms);
     canvas.save();
     canvas.clipRect(Offset.zero & size);
@@ -277,15 +278,13 @@ class OrbitStyle extends HighwayNotesStyle {
         canvas.drawArc(Rect.fromCircle(center: center, radius: r),
             angle(i) - half, half * 2, false, _line(c, width));
 
-    canvas.drawRect(
-        Rect.fromLTWH(0, 0, w, h), _fill(const Color(0xFF090B16)));
     canvas.drawCircle(
         center,
         radius * (0.2 + pulse.kick * 0.07),
         _fill(const Color(0xFF35C8FF)
             .withValues(alpha: 0.12 + pulse.kick * 0.25)));
     canvas.drawCircle(center, radius * 0.1,
-        _fill(Colors.white.withValues(alpha: 0.2 + pulse.kick * 0.6)));
+        _fill(AppTheme.textPrimary.withValues(alpha: 0.2 + pulse.kick * 0.6)));
 
     for (var i = 0; i < HighwayNotesStyle.lanes; i++) {
       final f = flash[i];
@@ -293,14 +292,8 @@ class OrbitStyle extends HighwayNotesStyle {
       canvas.drawLine(
           center,
           center + Offset(cos(edge), sin(edge)) * radius * 1.15,
-          _line(Colors.white.withValues(alpha: 0.1), 1));
+          _line(AppTheme.textSecondary.withValues(alpha: 0.2), 1));
       if (f > 0) {
-        canvas.drawArc(
-            Rect.fromCircle(center: center, radius: radius),
-            angle(i) - sector * 0.46,
-            sector * 0.92,
-            true,
-            _fill(colors[i].withValues(alpha: f * 0.22)));
         arc(radius * (1.08 + (1 - f) * 0.18), i, sector * 0.36,
             colors[i].withValues(alpha: f), 2);
       }
@@ -316,7 +309,7 @@ class OrbitStyle extends HighwayNotesStyle {
           radius * 0.12 * k);
       arc(r, n.lane, sector * 0.27, color.withValues(alpha: n.alpha),
           radius * 0.06 * k);
-      arc(r, n.lane, sector * 0.15, Colors.white.withValues(alpha: n.alpha),
+      arc(r, n.lane, sector * 0.15, AppTheme.textPrimary.withValues(alpha: n.alpha),
           1.5);
     }
   }

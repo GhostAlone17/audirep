@@ -46,9 +46,10 @@ class AudioNativeBridge {
     );
   }
 
-  /// Golpes de la canción completa: tríos [milisegundo, carril, fuerza].
-  Future<List<int>?> analyzeBeats(String path) {
-    return _methodChannel.invokeMethod<List<int>>(
+  /// Análisis de la canción completa: `notes` (tríos milisegundo, carril,
+  /// fuerza), `bands` (32 bytes por fotograma) y `frameUs`.
+  Future<Map<String, dynamic>?> analyzeBeats(String path) {
+    return _methodChannel.invokeMapMethod<String, dynamic>(
       'analyzeBeats',
       {'path': path},
     );
