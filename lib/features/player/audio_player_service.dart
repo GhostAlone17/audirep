@@ -58,6 +58,9 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState>
   bool _completionHandled = false;
   bool _sessionRestored = false;
 
+  /// La pantalla del reproductor está pidiendo datos para las ondas.
+  bool _visualizerWanted = false;
+
   /// Número de la carga pedida más recientemente. Las anteriores, al llegar su
   /// turno, ven que quedaron viejas y se descartan sin tocar el estado.
   int _loadSeq = 0;
@@ -103,7 +106,7 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState>
           maxPeriod: _positionPeriod,
         )
         .listen((pos) {
-      if (mounted && pos != state.position) {
+      if (mounted && !state.isStopped && pos != state.position) {
         state = state.copyWith(position: pos);
         final now = DateTime.now();
         if (state.isPlaying &&
@@ -114,7 +117,10 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState>
       }
     }));
     _subs.add(p.durationStream.listen((dur) {
-      if (mounted) state = state.copyWith(duration: dur ?? Duration.zero);
+      // Detenido se conserva la duración para que la barra no muestre 0:00.
+      if (mounted && !state.isStopped) {
+        state = state.copyWith(duration: dur ?? Duration.zero);
+      }
     }));
     _subs.add(p.playerStateStream.listen((ps) {
       if (!mounted) return;
@@ -184,7 +190,8 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState>
     _subs.clear();
     _playerInstance = null;
     await old.dispose();
-    if (song != null && mounted) {
+    // Detenido: no se recarga (reaparecería la notificación); lo hará resume().
+    if (song != null && mounted && !state.isStopped) {
       await _load(song, autoPlay: wasPlaying, startAt: position);
     }
   }
@@ -333,6 +340,7 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState>
     state = state.copyWith(
       currentSong: song,
       isPlaying: autoPlay,
+      isStopped: false,
       position: startAt ?? Duration.zero,
     );
     _syncQueueFlags();
@@ -410,7 +418,13 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState>
     );
     await prefs.setString(
       _kState,
-      jsonEncode({'id': current.id, 'ms': 0}),
+      jsonEncode({
+        'id': current.id,
+        // Antes se guardaba 0 y se perdía el punto al restaurar o encolar.
+        'ms': state.currentSong?.id == current.id
+            ? state.position.inMilliseconds
+            : 0,
+      }),
     );
   }
 
@@ -469,7 +483,14 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState>
   /// Reanuda (también lo pide el sistema: notificación, audífonos).
   @override
   Future<void> resume() async {
-    if (state.currentSong == null) return;
+    final song = state.currentSong;
+    if (song == null) return;
+    if (state.isStopped) {
+      // Tras detener se vuelve a cargar el archivo en el punto guardado.
+      final ok = await _load(song, startAt: state.position);
+      if (ok && _visualizerWanted) await startVisualizer();
+      return;
+    }
     // No se espera: el Future de play() termina al pausar o acabar.
     unawaited(_player.play());
     state = state.copyWith(isPlaying: true);
@@ -489,24 +510,32 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState>
   /// Busca a una posición.
   @override
   Future<void> seek(Duration position) async {
-    await _player.seek(position);
+    // Detenido no hay nada cargado: solo se mueve el punto de reanudación.
+    if (!state.isStopped) await _player.seek(position);
     // Actualiza al instante para que la barra responda sin esperar el tick.
     state = state.copyWith(position: position);
   }
 
-  /// Detiene todo y cierra el visualizador.
+  /// Detiene la reproducción y cierra la notificación, sin olvidar la canción,
+  /// la posición ni la cola: el botón de play las retoma.
   @override
   Future<void> stop() async {
-    _savePosition(); // para retomarla al volver a abrir la app
+    if (state.currentSong == null) return;
+    final position = state.position;
+    // Se marca ANTES de parar el motor, para ignorar lo que emita al apagarse.
+    state = state.copyWith(
+      isPlaying: false,
+      isStopped: true,
+      position: position,
+    );
     await _playerInstance?.stop();
-    await stopVisualizer();
-    _queue.clear();
-    state = AudioPlayerState(keepPlaying: _keepPlaying);
-    _syncQueueFlags();
+    await _releaseVisualizer();
+    _savePosition(); // para retomarla al volver a abrir la app
   }
 
   /// Inicia el visualizador (llamar desde la pantalla de ondas).
   Future<void> startVisualizer() async {
+    _visualizerWanted = true;
     try {
       await _native.startVisualizer();
     } catch (e) {
@@ -516,6 +545,11 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState>
 
   /// Detiene el visualizador.
   Future<void> stopVisualizer() async {
+    _visualizerWanted = false;
+    await _releaseVisualizer();
+  }
+
+  Future<void> _releaseVisualizer() async {
     try {
       await _native.stopVisualizer();
     } catch (_) {}
@@ -566,7 +600,11 @@ final audioPlayerServiceProvider =
       // actualicen al instante.
       toggleFavorite: (id) =>
           ref.read(libraryProvider.notifier).toggleFavorite(id),
+      isFavorite: (id) => ref.read(favoriteIdsProvider).contains(id),
     );
+    // El favorito puede cambiar sin que cambie el reproductor: hay que
+    // redibujar el corazón de la notificación.
+    ref.listen(favoriteIdsProvider, (_, __) => handler.refreshControls());
     final removeListener =
         service.addListener(handler.publish, fireImmediately: false);
     // Widgets de pantalla de inicio: reciben canción, carátula y cola.

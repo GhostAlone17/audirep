@@ -79,7 +79,7 @@ class WidgetBridge {
       _lastPlaying = payload[kPlaying];
       _lastHasNext = payload[kHasNext];
       _lastQueue = payload[kQueue];
-      unawaited(_push(payload, hasSong: song != null));
+      unawaited(_push(payload, hasSong: payload.isNotEmpty));
     } catch (e) {
       debugPrint('Widget no actualizado: $e');
     }
@@ -93,7 +93,9 @@ class WidgetBridge {
     List<Song> upcoming,
   ) {
     final song = state.currentSong;
-    if (song == null) return const {};
+    // Detenido: sin servicio de audio los botones del widget no responden,
+    // así que se muestra vacío (tocarlo abre la app).
+    if (song == null || state.isStopped) return const {};
     return {
       kId: song.id,
       kTitle: song.title,

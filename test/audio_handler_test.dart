@@ -90,4 +90,38 @@ void main() {
       AudioProcessingState.idle,
     );
   });
+
+  test('el corazón se rellena solo si la canción es favorita', () {
+    final favorites = <String>{};
+    handler.attach(
+      _NoControls(),
+      toggleFavorite: (id) async {},
+      isFavorite: favorites.contains,
+    );
+    String? heart() =>
+        handler.playbackState.value.controls.last.androidIcon;
+
+    handler.publish(playing());
+    expect(heart(), 'drawable/ic_stat_heart_outline');
+
+    favorites.add('a');
+    handler.refreshControls();
+    expect(heart(), 'drawable/ic_stat_heart');
+  });
+
+  test('detenido cierra la notificación aunque conserve la canción', () {
+    handler.publish(playing());
+    handler.publish(playing(isPlaying: false).copyWith(isStopped: true));
+
+    expect(handler.mediaItem.value, isNull);
+    expect(
+      handler.playbackState.value.processingState,
+      AudioProcessingState.idle,
+    );
+  });
+}
+
+class _NoControls implements PlaybackControls {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => Future<void>.value();
 }

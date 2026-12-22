@@ -282,3 +282,37 @@ se dejó como está: es el estado colapsado del sistema (igual que
 Spotify/Samsung Music) y no se puede descartar. Validación: 100 issues ✓
 → 156/156 ✓ → `processDebugResources` OK; **sin build hasta que se
 ordene**.
+
+**Actualización posterior (parche `audirep-favorito-y-detener.patch`,
+revisado y aplicado):**
+
+- **El corazón ahora muestra el estado:** contorno = no es favorita,
+  relleno = sí lo es (`ic_stat_heart_outline.xml` nuevo), con etiqueta
+  dinámica «Agregar/Quitar de favoritos». Cambia **al instante** venga de
+  la notificación o de la app: `audio_handler` consulta
+  `favoriteIdsProvider` (`isFavorite`) y `refreshControls()` vuelve a
+  emitir `playbackState`; `audioPlayerServiceProvider` lo dispara con
+  `ref.listen(favoriteIdsProvider, ...)`. Sin color rojo a propósito:
+  Android tiñe los iconos de notificación a un solo color.
+- **Fix del «0:00 / 0:00» (detener desde la notificación o el
+  temporizador):** la causa era `stop()` borrando canción, posición y
+  cola: la pantalla del reproductor seguía mostrando la canción por
+  `currentSong ?? widget.song` sin posición ni duración y `resume()`
+  salía de inmediato por `currentSong == null`. Ahora `AudioPlayerState`
+  tiene `isStopped`: `stop()` solo marca la bandera, para el motor y
+  cierra la notificación, **conservando canción, minuto y cola**;
+  `resume()` recarga con `startAt: state.position` y retoma donde iba;
+  `seek` en detenido solo mueve el punto; los streams se ignoran mientras
+  `isStopped` (el motor al apagarse no pisa el estado); `setKeepPlaying`
+  no recarga si está detenido. El widget de inicio queda **vacío** mientras
+  está detenido (sin servicio de audio sus botones no responderían; al
+  tocarlo abre la app).
+- **`_saveQueue()` ya no pisa el punto:** guardaba siempre `ms: 0`, así
+  que restaurar y cerrar sin reproducir perdía el minuto; ahora guarda
+  `state.position` si la cola sigue en la misma canción.
+- Visualizador: `stop()` lo libera sin olvidar que estaba en uso
+  (`_visualizerWanted`) y `resume()` lo reanuda.
+
+Validación: 100 issues ✓ → **158/158** ✓ (+2 tests en
+`audio_handler_test.dart`) → `processDebugResources` OK; **sin build
+hasta que se ordene**.

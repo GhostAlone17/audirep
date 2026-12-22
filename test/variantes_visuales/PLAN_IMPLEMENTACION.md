@@ -541,3 +541,36 @@ Build 2.6.5+16 pedido y entregado (3 APKs, `AudiRep_Apk_Versions\2.6.5`).
 **Validación:** `flutter analyze --no-fatal-infos` → 100 issues ✓ ·
 `flutter test` → 156/156 ✓ · `:app:processDebugResources` → OK (el
 drawable del corazón compila). **Sin build hasta que se ordene.**
+
+**Actualización posterior (parche `audirep-favorito-y-detener.patch`):**
+revisado, aplicado y validado — 100 issues ✓ → **158/158** ✓ (+2 tests) →
+`processDebugResources` OK. Detalle:
+
+- **Corazón con estado (feedback de interacción):** `audio_handler` recibe
+  `isFavorite` (`favoriteIdsProvider`) y dibuja
+  `drawable/ic_stat_heart_outline` cuando la canción **no** es favorita y
+  `drawable/ic_stat_heart` cuando sí lo es, con etiqueta dinámica
+  («Agregar/Quitar de favoritos»). `refreshControls()` vuelve a emitir
+  `playbackState` (recalculando también `_lastPosition` para que el sistema
+  no detecte un falso salto) y `audioPlayerServiceProvider` lo llama con
+  `ref.listen(favoriteIdsProvider, ...)` → el icono cambia al instante
+  venga de la notificación o de la app.
+- **Detener ya no borra la sesión (bug «0:00 / 0:00»):** la causa era
+  `stop()` (lo usan el botón de la notificación y el temporizador): borraba
+  canción, posición y cola, y la pantalla del reproductor seguía mostrando
+  la canción por `currentSong ?? widget.song` sin posición ni duración,
+  mientras `resume()` salía de inmediato por `currentSong == null`. Ahora
+  `AudioPlayerState` tiene `isStopped`; `stop()` solo marca la bandera,
+  para el motor (`_playerInstance.stop()`) y cierra la notificación
+  (`publish` → `_publishIdle`), **conservando canción, minuto y cola**.
+  `resume()` recarga el archivo con `startAt: state.position` (retoma donde
+  iba) y reanuda el visualizador si estaba en uso; `seek` en detenido solo
+  mueve el punto de reanudación; los streams de posición/duración se
+  ignoran mientras `isStopped` (lo que emita el motor al apagarse no pisa
+  el estado); `setKeepPlaying` no recarga si está detenido.
+- **`_saveQueue()` ya no pisa el punto:** guardaba siempre `ms: 0`, así que
+  restaurar la sesión y cerrar sin reproducir perdía el minuto. Ahora
+  guarda `state.position` si la cola sigue en la misma canción.
+- **Widget de inicio:** al detener se muestra vacío (payload `{}` →
+  `hasSong: false`); al tocarlo abre la app, porque sin el servicio de
+  audio sus botones no responderían.

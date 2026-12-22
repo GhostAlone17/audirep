@@ -42,6 +42,11 @@ class AudiRepAudioHandler extends BaseAudioHandler {
   /// entere.
   Future<void> Function(String songId)? _toggleFavorite;
 
+  /// Dice si una canción es favorita, para dibujar el corazón.
+  bool Function(String songId)? _isFavorite;
+
+  AudioPlayerState? _lastState;
+
   // Lo último publicado, para no avisar al sistema en cada tick de posición.
   String? _publishedSongId;
   Duration? _publishedDuration;
@@ -80,16 +85,20 @@ class AudiRepAudioHandler extends BaseAudioHandler {
     PlaybackControls controls, {
     String? Function(String songId)? customCover,
     Future<void> Function(String songId)? toggleFavorite,
+    bool Function(String songId)? isFavorite,
   }) {
     _controls = controls;
     _customCover = customCover;
     _toggleFavorite = toggleFavorite;
+    _isFavorite = isFavorite;
   }
 
   void detach() {
     _controls = null;
     _customCover = null;
     _toggleFavorite = null;
+    _isFavorite = null;
+    _lastState = null;
   }
 
   // ─── Órdenes que llegan del sistema ───
@@ -137,8 +146,9 @@ class AudiRepAudioHandler extends BaseAudioHandler {
 
   /// Se llama con cada cambio del estado del reproductor.
   void publish(AudioPlayerState s) {
+    _lastState = s;
     final song = s.currentSong;
-    if (song == null) {
+    if (song == null || s.isStopped) {
       _publishIdle();
       return;
     }
@@ -185,7 +195,17 @@ class AudiRepAudioHandler extends BaseAudioHandler {
     }
   }
 
+  /// Redibuja los botones (al marcar o desmarcar un favorito).
+  void refreshControls() {
+    final s = _lastState;
+    if (s == null || s.currentSong == null || s.isStopped) return;
+    _lastPosition = s.position;
+    _lastPositionTime = DateTime.now();
+    playbackState.add(_buildState(s));
+  }
+
   PlaybackState _buildState(AudioPlayerState s) {
+    final favorite = _isFavorite?.call(s.currentSong!.id) ?? false;
     return PlaybackState(
       controls: [
         MediaControl.skipToPrevious,
@@ -198,8 +218,11 @@ class AudiRepAudioHandler extends BaseAudioHandler {
         // botón no aparece (solo la sesión lo expone).
         if (_toggleFavorite != null)
           MediaControl.custom(
-            androidIcon: 'drawable/ic_stat_heart',
-            label: 'Favorito',
+            // Contorno = no es favorito; relleno = sí lo es.
+            androidIcon: favorite
+                ? 'drawable/ic_stat_heart'
+                : 'drawable/ic_stat_heart_outline',
+            label: favorite ? 'Quitar de favoritos' : 'Agregar a favoritos',
             name: 'toggleFavorite',
           ),
       ],

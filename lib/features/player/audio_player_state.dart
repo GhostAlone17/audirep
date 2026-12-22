@@ -20,6 +20,10 @@ class AudioPlayerState {
   /// Ajuste: seguir sonando ante interrupciones (otras apps, avisos).
   final bool keepPlaying;
 
+  /// Detenido desde la notificación o el temporizador: no hay notificación,
+  /// pero la canción, su posición y la cola se conservan para retomarlas.
+  final bool isStopped;
+
   /// Último error de reproducción (archivo faltante, formato no soportado...).
   final String? errorMessage;
 
@@ -32,6 +36,7 @@ class AudioPlayerState {
     this.shuffle = false,
     this.repeat = RepeatSetting.off,
     this.keepPlaying = false,
+    this.isStopped = false,
     this.errorMessage,
   });
 
@@ -44,6 +49,7 @@ class AudioPlayerState {
     bool? shuffle,
     RepeatSetting? repeat,
     bool? keepPlaying,
+    bool? isStopped,
     String? errorMessage,
     bool clearError = false,
   }) {
@@ -56,6 +62,7 @@ class AudioPlayerState {
       shuffle: shuffle ?? this.shuffle,
       repeat: repeat ?? this.repeat,
       keepPlaying: keepPlaying ?? this.keepPlaying,
+      isStopped: isStopped ?? this.isStopped,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
