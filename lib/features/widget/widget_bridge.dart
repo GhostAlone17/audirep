@@ -148,9 +148,10 @@ class WidgetBridge {
 
   Future<void> _onMediaItem(MediaItem? item) async {
     try {
-      // La ruta la publica audio_handler en extras['artCacheFile'] (artUri
-      // ya no se usa: a One UI le hacía pintar el fondo pixelado; ver
-      // _loadArt). Se acepta también un artUri file:// por si acaso.
+      // La ruta la publica audio_handler en extras['artCacheFile'] (el
+      // artUri ahora es el content:// de MediaStore que usa One UI para el
+      // fondo de la notificación; ver _loadArt). Se acepta también un
+      // artUri file:// por si acaso.
       final extras = item?.extras;
       final fromExtras = extras?['artCacheFile'];
       final uri = item?.artUri;

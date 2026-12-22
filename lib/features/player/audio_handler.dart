@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:audi_rep/core/native/audio_native_bridge.dart';
 import 'package:audi_rep/data/local/album_art_service.dart';
 import 'package:audi_rep/domain/entities/song.dart';
 import 'package:audi_rep/features/player/audio_player_state.dart';
@@ -232,22 +233,27 @@ class AudiRepAudioHandler extends BaseAudioHandler {
       );
       // Se reescribe siempre: la carátula propia puede haber cambiado.
       await file.writeAsBytes(bytes, flush: true);
-      unawaited(_pruneArtCache(dir));
+      final keep = await _pruneArtCache(dir);
+
+      // Plan B (fondo nítido en One UI): además del bitmap en
+      // `extras['artCacheFile']`, la carátula se publica en MediaStore y su
+      // `content://` va como `artUri`. One UI pinta el **fondo** de la
+      // tarjeta desde el `iconUri` de la descripción y solo lo hace nítido
+      // si la URI es legible para el sistema: con un `file://` privado (o
+      // sin `artUri`) se queda con una copia de ~200 px, mientras que el
+      // bitmap de la sesión —que sí llega entero— solo lo usa para el
+      // icono pequeño. Así lo hacen los reproductores nítidos: Spotify
+      // publica `https://` y Samsung Music/MediaStore `content://`.
+      final native = AudioNativeBridge();
+      final artUri = await native.publishArtwork(file.path);
+      if (keep != null) unawaited(native.pruneArtwork(keep));
 
       if (generation != _artGeneration) return;
 
       final current = mediaItem.value;
       if (current != null && current.id == song.id) {
-        // La carátula se pasa por `extras['artCacheFile']` y NO por `artUri`:
-        // con un `artUri` file://, One UI (Samsung) pinta el fondo de la
-        // tarjeta con su propio reescalado de esa URI privada y se queda con
-        // una copia de ~200 px (el fondo sale borroso/pixelado, aunque el
-        // icono pequeño, que va en el bitmap de la sesión, salga nítido).
-        // Sin `iconUri` en la descripción, One UI usa el bitmap completo de
-        // la sesión (ALBUM_ART/DISPLAY_ICON). `artCacheFile` es el mismo
-        // campo interno que audio_service usa para file:///https://, así que
-        // el bitmap llega entero igual que antes.
         mediaItem.add(current.copyWith(
+          artUri: artUri == null ? null : Uri.parse(artUri),
           extras: <String, dynamic>{'artCacheFile': file.path},
         ));
       }
@@ -267,21 +273,30 @@ class AudiRepAudioHandler extends BaseAudioHandler {
     return hash.toRadixString(16);
   }
 
-  Future<void> _pruneArtCache(Directory dir) async {
+  /// Quita las carátulas viejas de la caché y devuelve los nombres que
+  /// quedan, para que [AudioNativeBridge.pruneArtwork] borre también sus
+  /// filas de MediaStore. Devuelve null si falla: en ese caso no se borra
+  /// nada (tampoco en MediaStore) por si acaso.
+  Future<List<String>?> _pruneArtCache(Directory dir) async {
     try {
       final files = <File>[
         await for (final e in dir.list())
           if (e is File && p.basename(e.path).startsWith('notif_art_')) e,
       ];
-      if (files.length <= _maxArtFiles) return;
       files.sort(
         (a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()),
       );
-      for (final old in files.skip(_maxArtFiles)) {
-        await old.delete();
+      if (files.length > _maxArtFiles) {
+        for (final old in files.skip(_maxArtFiles)) {
+          await old.delete();
+        }
       }
+      return [
+        for (final f in files.take(_maxArtFiles)) p.basename(f.path),
+      ];
     } catch (_) {
       // Limpiar la caché no es crítico.
+      return null;
     }
   }
 }

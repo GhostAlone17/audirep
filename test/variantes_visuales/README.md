@@ -254,8 +254,15 @@ destello del botón aún dura. Validación: 156/156.
 
 **Fondo de la notificación (One UI):** el icono pequeño salía nítido pero
 el fondo de la tarjeta expandida salía pixelado (~200 px), porque Samsung
-pintaba el fondo desde el `artUri` `file://` privado con su propio
-reescalado en vez de usar el bitmap de la sesión. Ahora la carátula se
-entrega por `extras['artCacheFile']` y **sin `artUri`** → One UI usa el
-bitmap completo (mismo canal que el icono pequeño). Detalle y plan B en
-[`PLAN_IMPLEMENTACION.md`](PLAN_IMPLEMENTACION.md).
+pinta el fondo desde el `iconUri` de la descripción y solo lo hace nítido
+si la URI es cargable para el sistema. El fix1 (quitar el `artUri`
+`file://` privado y entregar la carátula por `extras['artCacheFile']`) **no
+bastó**: sigue pixelado. Fix2 (plan B): la carátula se publica ahora en
+MediaStore (`Pictures/AudiRep`) y su `content://` va como `artUri` — el
+mismo patrón de Spotify (`https://`) y Samsung Music (`content://`), los
+que salen nítidos—, conservando `artCacheFile` para el bitmap de la
+sesión. Investigación pública (issues de PixelPlayer/audio_service con el
+mismo síntoma) y detalle en
+[`PLAN_IMPLEMENTACION.md`](PLAN_IMPLEMENTACION.md) (sección «Fondo
+pixelado de la notificación»). Validación: 100 issues · 156/156 ·
+Kotlin compila; **sin build hasta que se ordene**.

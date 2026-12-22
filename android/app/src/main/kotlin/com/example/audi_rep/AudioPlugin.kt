@@ -2,11 +2,14 @@ package com.example.audi_rep
 
 import android.content.BroadcastReceiver
 import android.content.ContentUris
+import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.provider.MediaStore
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.concurrent.Executors
 import android.content.Context
 import android.content.Intent
@@ -25,6 +28,14 @@ import io.flutter.plugin.common.MethodChannel
 import kotlin.math.hypot
 import kotlin.math.log10
 import kotlin.math.pow
+
+/**
+ * Carpeta propia dentro de `MediaStore` donde se publican las carátulas de
+ * la notificación (ver [publishArtwork]). Las consultas usan
+ * `RELATIVE_PATH LIKE '<dir>%'` para tolerar la barra final con la que
+ * MediaStore normaliza el valor guardado.
+ */
+private const val ARTWORK_DIR = "Pictures/AudiRep"
 
 /**
  * Plugin nativo de Android para [audi_rep].
@@ -78,6 +89,21 @@ class AudioPlugin(
                         result.success(null)
                     } else {
                         inBackground(result) { normalizeArtwork(bytes, maxSide) }
+                    }
+                }
+                "publishArtwork" -> {
+                    val path = call.argument<String>("path")
+                    if (path == null) {
+                        result.success(null)
+                    } else {
+                        inBackground(result) { publishArtwork(path) }
+                    }
+                }
+                "pruneArtwork" -> {
+                    val keep = call.argument<List<String>>("keep") ?: emptyList()
+                    worker.execute {
+                        pruneArtwork(keep)
+                        mainHandler.post { result.success(null) }
                     }
                 }
                 "getFileDuration" -> {
@@ -270,6 +296,130 @@ class AudioPlugin(
             out.toByteArray()
         } catch (e: Throwable) {
             bytes
+        }
+    }
+
+    /**
+     * Copia la carátula a `MediaStore` (`Pictures/AudiRep`) y devuelve su
+     * `content://` (null si falla o el Android no la soporta).
+     *
+     * One UI (Samsung) pinta el **fondo** de la tarjeta de notificación desde
+     * el `iconUri` de la descripción y solo lo hace nítido si la URI es
+     * legible para el sistema: un `file://` privado no lo es y la copia
+     * resultante queda en ~200 px (pixelada). El bitmap de la sesión sí
+     * llega entero —por eso el icono pequeño sale nítido— pero One UI no lo
+     * usa para el fondo. Los reproductores nítidos publican una URI cargable:
+     * Spotify `https://`, Samsung Music/MediaStore `content://`.
+     *
+     * El nombre del archivo lleva la huella del contenido, así que reutiliza
+     * la fila si la imagen no cambió; las viejas borra [pruneArtwork].
+     * Requiere Android 10 (`IS_PENDING`); antes se devuelve null.
+     */
+    private fun publishArtwork(path: String): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        val file = File(path)
+        if (!file.exists()) return null
+        val uri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val existing = queryArtworkByName(file.name)
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
+            put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, ARTWORK_DIR)
+            // Invisible para el sistema hasta tener los bytes escritos.
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val target = existing ?: context.contentResolver.insert(uri, values)
+            ?: return null
+        return try {
+            val written = context.contentResolver.openOutputStream(target, "w")
+            if (written == null) {
+                if (existing == null) {
+                    try {
+                        context.contentResolver.delete(target, null, null)
+                    } catch (_: Throwable) {
+                    }
+                }
+                return null
+            }
+            written.use { out -> file.inputStream().use { it.copyTo(out) } }
+            val done = ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            }
+            context.contentResolver.update(target, done, null, null)
+            target.toString()
+        } catch (e: Throwable) {
+            if (existing == null) {
+                try {
+                    context.contentResolver.delete(target, null, null)
+                } catch (_: Throwable) {
+                }
+            }
+            null
+        }
+    }
+
+    /** Fila propia con ese nombre en [ARTWORK_DIR], o null si no existe. */
+    private fun queryArtworkByName(name: String): Uri? {
+        val uri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        return try {
+            context.contentResolver.query(
+                uri,
+                arrayOf(MediaStore.MediaColumns._ID),
+                "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND " +
+                    "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?",
+                arrayOf(name, "$ARTWORK_DIR%"),
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    ContentUris.withAppendedId(uri, cursor.getLong(0))
+                } else {
+                    null
+                }
+            }
+        } catch (e: Throwable) {
+            null
+        }
+    }
+
+    /**
+     * Borra de [ARTWORK_DIR] las carátulas cuyo nombre no está en [keep]
+     * (los nombres llevan la huella del contenido, igual que los archivos de
+     * la caché de la notificación). Nunca toca nada fuera de esa carpeta.
+     */
+    private fun pruneArtwork(keep: List<String>) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        val uri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        try {
+            context.contentResolver.query(
+                uri,
+                arrayOf(
+                    MediaStore.MediaColumns._ID,
+                    MediaStore.MediaColumns.DISPLAY_NAME
+                ),
+                "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?",
+                arrayOf("$ARTWORK_DIR%"),
+                null
+            )?.use { cursor ->
+                val idIdx = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                val nameIdx =
+                    cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+                val doomed = mutableListOf<Long>()
+                while (cursor.moveToNext()) {
+                    if (cursor.getString(nameIdx) !in keep) {
+                        doomed.add(cursor.getLong(idIdx))
+                    }
+                }
+                for (id in doomed) {
+                    try {
+                        context.contentResolver.delete(
+                            ContentUris.withAppendedId(uri, id), null, null
+                        )
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
+        } catch (e: Throwable) {
+            // Limpiar no es crítico.
         }
     }
 

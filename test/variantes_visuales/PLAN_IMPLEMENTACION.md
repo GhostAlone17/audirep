@@ -447,7 +447,7 @@ salen nítidas en el mismo teléfono.
    publica una URL `https://`, que One UI sí carga a tamaño completo. One UI
    **ignora el bitmap completo** mientras haya un `iconUri`.
 
-**Fix (3 puntos):**
+**Fix1 (820eebb, 3 puntos):**
 
 - `audio_handler._loadArt`: en vez de `artUri: Uri.file(...)`, publica
   `extras: {'artCacheFile': <ruta>}` (el mismo campo interno que
@@ -460,10 +460,52 @@ salen nítidas en el mismo teléfono.
   `item.artUri`; ahora la lee de `extras['artCacheFile']` (con fallback a
   un `artUri` file:// por si acaso).
 
-**Si el fondo sigue pixelado** (One UI ignorase también el bitmap y
-retrocediera a MediaStore), el plan B es publicar el JPEG en
-MediaStore (`Pictures/AudiRep`) y pasar su `content://` como `artUri`.
+**Resultado de fix1: NO resolvió el fondo** (probado en 2.6.4+15). Los
+controles posteriores del usuario acotaron el problema:
+
+- Colapsada en 2.6.4 → **nítida** (el bitmap completo sí llega a la
+  sesión; el canal de `artCacheFile` está bien).
+- Samsung Music con canción local → **nítida** (One UI sí sabe pintar
+  nítido cuando la URI es cargable).
+- Fondo expandido de AudiRep → **sigue pixelado** (~200 px).
+
+**Investigación pública (¿otros reproductores lo evitan?):** sí, hay
+documentado el mismo síntoma y el mismo patrón de solución:
+
+- `PixelPlayerHQ/PixelPlayer` **#344 / #1660 / #2177**: «Album art looks
+  blurry/pixelated in notification» en One UI 7/8 (Galaxy A07), cerrados
+  como *not planned*; la misma app se ve **nítida en un Galaxy A55** con
+  la misma versión (el fallback de One UI depende del dispositivo). La
+  causa de ellos era publicar arte en baja resolución —nosotros no: 1200
+  px—, pero confirma el síntoma y el comportamiento de One UI.
+- `ryanheise/audio_service` **#641**: arte borroso por
+  `artDownscaleSize` (nosotros no lo usamos; verificado:
+  `loadArtBitmap` decodifica a tamaño completo).
+- `Sympla/PlayerIssue` **#140**: One UI reescala el `largeIcon` por su
+  cuenta.
+- Patrón de los que salen **nítidos**: publican un `iconUri` cargable por
+  el sistema — Spotify `https://`, Samsung Music / RetroMusic / Oto Music
+  `content://media/...` (MediaStore) —. Con `file://` privado (fix0) o sin
+  `artUri` (fix1) One UI no puede cargarlo y cae a su copia en baja
+  resolución para el **fondo** (el bitmap de la sesión solo lo usa para el
+  icono pequeño).
+
+**Fix2 (plan B, implementado):** `artUri` vuelve, pero como `content://`
+de MediaStore:
+
+- `AudioPlugin.kt`: métodos `publishArtwork` (copia el JPEG a
+  `MediaStore Pictures/AudiRep` con `IS_PENDING` y devuelve su
+  `content://`; reutiliza la fila por nombre = huella del contenido;
+  Android ≥ 10, antes devuelve null) y `pruneArtwork` (borra solo las
+  filas de `Pictures/AudiRep` cuyo nombre no esté en la lista viva).
+- `audio_native_bridge.dart`: `publishArtwork` / `pruneArtwork` (con
+  try/catch: si falla, se conserva el comportamiento sin `artUri`).
+- `audio_handler._loadArt`: publica el `content://` como `artUri`
+  (`Uri.parse`) **y** mantiene `extras['artCacheFile']` para el bitmap de
+  la sesión (icono pequeño/lock screen sin cambios).
+- `audio_handler._pruneArtCache`: ahora devuelve los nombres vivos para
+  podar también las filas de MediaStore (null = no se borra nada).
 
 **Validación:** `flutter analyze --no-fatal-infos` → 100 issues ·
-`flutter test` → **156/156** (sin cambios: no había tests de `artUri`).
-Pendiente de prueba en el Samsung del usuario.
+`flutter test` → **156/156** · `:app:compileDebugKotlin` → OK.
+Pendiente de prueba en el Samsung del usuario (build sin ordenar).

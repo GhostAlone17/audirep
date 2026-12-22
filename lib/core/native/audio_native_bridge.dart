@@ -77,6 +77,33 @@ class AudioNativeBridge {
     }
   }
 
+  /// Publica el archivo en `MediaStore` (`Pictures/AudiRep`) y devuelve su
+  /// `content://`, la única URI de carátula que One UI (Samsung) puede leer
+  /// para pintar **nítido** el fondo de la notificación (con un `file://`
+  /// privado —o sin `artUri`— se queda con una copia de ~200 px). null en
+  /// Android < 10 o si falla: se conserva el comportamiento sin `artUri`.
+  Future<String?> publishArtwork(String path) async {
+    try {
+      return await _methodChannel.invokeMethod<String>(
+        'publishArtwork',
+        {'path': path},
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Borra de MediaStore las carátulas publicadas cuyo nombre no está en
+  /// [keep] (los nombres llevan la huella del contenido, igual que los
+  /// archivos de la caché). Solo toca `Pictures/AudiRep`.
+  Future<void> pruneArtwork(List<String> keep) async {
+    try {
+      await _methodChannel.invokeMethod('pruneArtwork', {'keep': keep});
+    } catch (_) {
+      // Limpiar no es crítico.
+    }
+  }
+
   /// Duración leída del propio archivo (0 si no se puede).
   Future<int> fileDurationMs(int audioId) async {
     final ms = await _methodChannel.invokeMethod<int>(
