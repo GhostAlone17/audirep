@@ -251,3 +251,11 @@ Validación: `flutter analyze` 100 issues (baseline) · `flutter test` 155/155
 **bajan ahora del horizonte** como con análisis (antes subían desde el
 botón): nacen al detectar el golpe y aterrizan en 0,18 s, mientras el
 destello del botón aún dura. Validación: 156/156.
+
+**Fondo de la notificación (One UI):** el icono pequeño salía nítido pero
+el fondo de la tarjeta expandida salía pixelado (~200 px), porque Samsung
+pintaba el fondo desde el `artUri` `file://` privado con su propio
+reescalado en vez de usar el bitmap de la sesión. Ahora la carátula se
+entrega por `extras['artCacheFile']` y **sin `artUri`** → One UI usa el
+bitmap completo (mismo canal que el icono pequeño). Detalle y plan B en
+[`PLAN_IMPLEMENTACION.md`](PLAN_IMPLEMENTACION.md).

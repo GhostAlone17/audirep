@@ -418,3 +418,52 @@ recorrido lineal (`1 - age/life`) con `incoming: true` (estela por detrás,
 igual que en análisis); `life` bajó de 1.1/0.9 a 0.18 en los dos estilos.
 Validación: 100 issues · **156/156** (+1 test «En vivo las notas bajan del
 horizonte a la línea de golpe»).
+
+---
+
+## Actualización posterior (2026-12-22) — Fondo pixelado de la notificación (One UI)
+
+Reporte del usuario con capturas: el **icono pequeño** de la notificación
+sale nítido pero el **fondo de la tarjeta expandida** de One UI sale con
+bloques de ~200 px (medido sobre la captura: `notif_art_zoom`), mientras el
+reproductor en la app muestra la misma carátula nítida y otras apps (Spotify)
+salen nítidas en el mismo teléfono.
+
+**Diagnóstico (cadena revisada de punta a punta):**
+
+1. `audio_handler._loadArt` escribe `notif_art_*.jpg` con la misma fuente
+   nítida que el reproductor (`AlbumArtService.artwork(id, 1200)` →
+   incrustada original o reducida a ≥1200 px; `normalize` solo recorta si
+   supera 1500) → el archivo es correcto (lo confirma el icono pequeño
+   nítido, que sale del bitmap de la sesión).
+2. `audio_service` decodifica ese archivo **a tamaño completo**
+   (`artCacheFile` → `loadArtBitmap` sin downscale; no usamos
+   `androidArtDownscaleSize`) y lo mete en `ALBUM_ART`/`DISPLAY_ICON` +
+   `setLargeIcon`. Ese canal está bien.
+3. El problema: también publicábamos `artUri` = `file:///data/user/0/...`
+   (privado). One UI pinta el **fondo** de la tarjeta desde el **`iconUri`
+   de la descripción** con su propio pipeline de reescalado y, al no poder
+   leer bien esa URI ajena, se queda con una copia de ~200 px. Spotify
+   publica una URL `https://`, que One UI sí carga a tamaño completo. One UI
+   **ignora el bitmap completo** mientras haya un `iconUri`.
+
+**Fix (3 puntos):**
+
+- `audio_handler._loadArt`: en vez de `artUri: Uri.file(...)`, publica
+  `extras: {'artCacheFile': <ruta>}` (el mismo campo interno que
+  audio_service usa para `file:`/`https:`) → la sesión conserva el bitmap
+  nítido para icono grande/lock screen y la descripción **no lleva
+  `iconUri`**, así que One UI usa el bitmap completo.
+- `audio_handler.publish`: al cambiar solo la duración se conservan también
+  los `extras` (antes solo se conservaba `artUri`).
+- `widget_bridge._onMediaItem`: el widget de inicio leía la ruta de
+  `item.artUri`; ahora la lee de `extras['artCacheFile']` (con fallback a
+  un `artUri` file:// por si acaso).
+
+**Si el fondo sigue pixelado** (One UI ignorase también el bitmap y
+retrocediera a MediaStore), el plan B es publicar el JPEG en
+MediaStore (`Pictures/AudiRep`) y pasar su `content://` como `artUri`.
+
+**Validación:** `flutter analyze --no-fatal-infos` → 100 issues ·
+`flutter test` → **156/156** (sin cambios: no había tests de `artUri`).
+Pendiente de prueba en el Samsung del usuario.

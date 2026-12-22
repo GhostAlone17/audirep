@@ -129,6 +129,7 @@ class AudiRepAudioHandler extends BaseAudioHandler {
           duration: duration,
           // La carátula llega después; si solo cambió la duración, se conserva.
           artUri: songChanged ? null : mediaItem.value?.artUri,
+          extras: songChanged ? null : mediaItem.value?.extras,
         ),
       );
       if (songChanged) unawaited(_loadArt(song));
@@ -237,7 +238,18 @@ class AudiRepAudioHandler extends BaseAudioHandler {
 
       final current = mediaItem.value;
       if (current != null && current.id == song.id) {
-        mediaItem.add(current.copyWith(artUri: Uri.file(file.path)));
+        // La carátula se pasa por `extras['artCacheFile']` y NO por `artUri`:
+        // con un `artUri` file://, One UI (Samsung) pinta el fondo de la
+        // tarjeta con su propio reescalado de esa URI privada y se queda con
+        // una copia de ~200 px (el fondo sale borroso/pixelado, aunque el
+        // icono pequeño, que va en el bitmap de la sesión, salga nítido).
+        // Sin `iconUri` en la descripción, One UI usa el bitmap completo de
+        // la sesión (ALBUM_ART/DISPLAY_ICON). `artCacheFile` es el mismo
+        // campo interno que audio_service usa para file:///https://, así que
+        // el bitmap llega entero igual que antes.
+        mediaItem.add(current.copyWith(
+          extras: <String, dynamic>{'artCacheFile': file.path},
+        ));
       }
     } catch (e) {
       debugPrint('Sin carátula para la notificación: $e');
