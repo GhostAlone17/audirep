@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:audi_rep/core/permissions/permissions_service.dart';
+import 'package:audi_rep/core/preferences/app_preferences.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/domain/entities/song.dart';
 import 'package:audi_rep/features/equalizer/equalizer_screen.dart';
@@ -103,6 +104,10 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
     _player = ref.read(audioPlayerServiceProvider.notifier);
     unawaited(_keepScreenOn(true));
     BeatSync.position = () => _player.livePosition.inMilliseconds;
+    // A partir de aquí el reproductor precalienta el análisis de ritmo de
+    // cada canción, para que al abrirla ya esté sincronizada.
+    unawaited(
+        ref.read(appPreferencesProvider).setBool(BeatSync.usedPrefKey, true));
     // El Visualizer de Android requiere RECORD_AUDIO. Sin permiso la pantalla
     // sigue funcionando (barras en reposo), solo que sin datos de audio.
     WidgetsBinding.instance.addPostFrameCallback((_) async {

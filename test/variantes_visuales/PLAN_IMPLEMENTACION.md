@@ -292,3 +292,56 @@ El reproductor **es** `visualizer_screen.dart` (no hay ruta aparte; `_fullscreen
 3. **Etiquetas de orientación**: pasar a **«Automático / Vertical / Horizontal»** en todo (el enum y su SnackBar del reproductor incluidos), para que coincidan con el mockup.
 4. **Tile de temporizador**: título dinámico («Temporizador activo» con chip cuando está en marcha; «Temporizador de sueño · Apagado» cuando no) — evita el texto contradictorio de «Temporizador activo / Apagado».
 5. **Sin cambios de datos**: claves de persistencia, providers, presets del ecualizador y opciones de la app idénticos a hoy.
+
+---
+
+## Actualización posterior (2026-12-21) — Sin esperas de «Analizando ritmo…»
+
+Problema del usuario: cada canción muestra «Analizando ritmo…» 30-40 s al abrir
+las Ondas, se repite al cambiar de canción y se pierde al reiniciar la app.
+
+**Solución aplicada (3 piezas, sin guardar el espectro):**
+
+1. **Persistir solo los golpes** → tabla nueva `BeatAnalyses` (esquema **v3**,
+   `app_database.dart`), con `notes` (trios `[ms, carril, fuerza]` en int32
+   comprimidos con gzip) y `version` del detector (`kBeatAnalysisVersion = 1`,
+   si sube se reanaliza solo). Almacén: `lib/data/local/beat_analysis_store.dart`
+   (`DriftBeatStore`, interfaz `BeatStore` en
+   `lib/domain/entities/beat_analysis.dart`), cableado en `beatStoreProvider`.
+   `BeatSync.follow` primero consulta el almacén y solo analiza si no hay nada.
+   **Peso real: ~12 B/golpe comprimidos → 4-10 KB por canción ≈ 8-18 MB si
+   algún día se analizan las 1.853**, y solo crece con lo que se reproduce
+   (la cifra de «2-4 MB» que se comentó antes era optimista).
+2. **Cancelar análisis obsoletos** → `BeatDecoder` lleva un contador de
+   generación (`AtomicInteger`); cada `analyzeBeats` lo incrementa y el análisis
+   en curso aborta en el siguiente bucle. Cambiar de canción ya no espera a que
+   termine el anterior (el `beatWorker` sigue siendo de un solo hilo, pero lo
+   que hay en cola sale en milisegundos).
+3. **Precalentar al arrancar la reproducción** → `AudioPlayerService._preheatRhythm`
+   llama a `BeatSync.follow` tras `play()`, **solo si el usuario ha abierto el
+   visualizador alguna vez** (pref `visualizer.used`, que escribe
+   `visualizer_screen.dart` en `initState`). Al abrir las Ondas, casi siempre
+   dice «Ritmo sincronizado» al instante.
+
+Con esto el espectro (barras/ondas) sale del FFT en vivo como ya hacía el
+camino híbrido (`live_visualizer.dart`), y los golpes del análisis se usan
+desde el primer segundo.
+
+**Validación:** `flutter analyze --no-fatal-infos` → 100 issues (baseline
+exacto) · `flutter test` → **152/152** (147 + 5 nuevos en
+`test/beat_sync_test.dart`).
+
+**Aviso para futuros cambios de esquema:** `dart run build_runner build`
+falla hoy en este entorno porque `win32 6.4.0` (transitivo de
+`package_info_plus`/`wakelock_plus`) usa sintaxis `.new(...)` que el
+`analyzer 7.7.1` fijado por `drift_dev 2.28` no sabe serializar
+(`Missing implementation of visitDotShorthandInvocation`). Solución temporal,
+sin tocar dependencias:
+
+```
+dart run build_runner build --delete-conflicting-outputs --build-filter="lib/data/local/**"
+```
+
+El filtro hace que solo se analice la BD (sin llegar a `win32`) y regenera
+`app_database.g.dart` y `song_dao.g.dart`. Arreglo definitivo = subir
+`drift`/`drift_dev` a 2.36 (analyzer ≥13), pendiente de probar en dispositivo.

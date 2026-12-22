@@ -1,4 +1,5 @@
 import 'package:audi_rep/core/native/audio_native_bridge.dart';
+import 'package:audi_rep/domain/entities/beat_analysis.dart';
 import 'package:flutter/foundation.dart';
 
 class BeatNote {
@@ -52,6 +53,18 @@ class BeatSync {
   static BeatChart? chart;
   static int Function() position = () => 0;
 
+  /// Preferencia que indica que el usuario abre el visualizador. Mientras no
+  /// exista, el reproductor no precalienta el análisis de ritmo (analizar
+  /// cuesta decodificar el archivo entero).
+  static const String usedPrefKey = 'visualizer.used';
+
+  /// Golpes guardados en disco. Se inyecta desde la app; si es null se queda
+  /// todo en memoria, como al principio.
+  static BeatStore? store;
+
+  /// Analizador inyectable (los tests no tienen el plugin nativo).
+  static Future<Map<String, dynamic>?> Function(String path)? analyzer;
+
   /// Adelanto para compensar lo que tarda en verse el dibujo. Subirlo si las
   /// ondas van tarde; bajarlo (o negativo, p. ej. Bluetooth) si se adelantan.
   static const int leadMs = 40;
@@ -63,13 +76,23 @@ class BeatSync {
 
   static final Map<String, BeatChart> _cache = {};
   static final Set<String> _pending = {};
+
+  /// Canciones cuyo análisis no va a venir (sin ruta, sin plugin o archivo
+  /// ilegible): evita que cada reconstrucción lo vuelva a intentar.
+  static final Set<String> _givenUp = {};
   static String? _current;
 
   /// Pide el análisis de la canción; mientras llega, [chart] es null y las
   /// ondas siguen en vivo. Se puede llamar en cada reconstrucción.
   static Future<void> follow(String id, String path) async {
-    if (_current == id) return;
+    // Si ya está hecho, en marcha o abandonado, las reconstrucciones no
+    // repiten el trabajo.
+    if (_current == id &&
+        (chart != null || _pending.contains(id) || _givenUp.contains(id))) {
+      return;
+    }
     _current = id;
+    _givenUp.remove(id);
     chart = _cache[id];
     // Se llama desde build: el aviso al encabezado va después.
     await null;
@@ -79,26 +102,64 @@ class BeatSync {
       return;
     }
     status.value = path.isEmpty ? 'En vivo' : 'Analizando ritmo…';
-    if (path.isEmpty || !_pending.add(id)) return;
+    // Ya se analizó en otra sesión: al instante y sin tocar el archivo.
+    final saved = await store?.load(id);
+    if (_current != id) return;
+    if (saved != null) {
+      // Solo se guardan los golpes (unos KB): el espectro lo pinta la
+      // captura en vivo, así que el chart va sin bandas.
+      _remember(id, BeatChart.fromRaw(saved));
+      chart = _cache[id];
+      status.value = 'Ritmo sincronizado';
+      return;
+    }
+    if (path.isEmpty) {
+      _givenUp.add(id);
+      return;
+    }
+    if (!_pending.add(id)) return;
     BeatChart? result;
+    List<int>? notes;
     try {
-      final data = await AudioNativeBridge().analyzeBeats(path);
-      final notes = data?['notes'] as List<int>?;
-      if (notes != null && notes.isNotEmpty) {
-        result = BeatChart.fromRaw(notes,
-            bands: data?['bands'] as Uint8List?,
-            frameUs: data?['frameUs'] as int? ?? 0);
-        _cache[id] = result;
-        if (_cache.length > 30) _cache.remove(_cache.keys.first);
+      final data = await (analyzer ?? AudioNativeBridge().analyzeBeats)(path);
+      final raw = data?['notes'] as List<int>?;
+      if (raw != null && raw.isNotEmpty) {
+        notes = raw;
+        _remember(id, BeatChart.fromRaw(raw));
+        result = _cache[id];
       }
     } catch (_) {
       // Sin plugin o archivo ilegible: se queda en vivo.
     } finally {
       _pending.remove(id);
     }
+    // Se guarda aunque ya no sea la canción actual: así no se repite nunca.
+    if (notes != null) await store?.save(id, notes);
     if (_current != id) return;
     chart = result;
     status.value = result == null ? 'En vivo' : 'Ritmo sincronizado';
+    // Sin resultado no se reintenta en cada reconstrucción (se intentará
+    // otra vez cuando cambie la canción).
+    if (result == null) _givenUp.add(id);
+  }
+
+  /// Guarda en memoria la canción analizada, descartando la más antigua.
+  static void _remember(String id, BeatChart value) {
+    _cache[id] = value;
+    if (_cache.length > 30) _cache.remove(_cache.keys.first);
+  }
+
+  /// Deja todo como al arrancar (para tests).
+  @visibleForTesting
+  static void reset() {
+    _current = null;
+    _cache.clear();
+    _pending.clear();
+    _givenUp.clear();
+    chart = null;
+    store = null;
+    analyzer = null;
+    status.value = 'Reproduciendo';
   }
 
   static void clear() {

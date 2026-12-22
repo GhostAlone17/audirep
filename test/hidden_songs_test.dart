@@ -59,6 +59,7 @@ void main() {
 /// corre sin dispositivo.
 class _FakePreferences implements AppPreferences {
   final Map<String, String> _data = {};
+  final Map<String, bool> _bools = {};
 
   @override
   Future<String?> getString(String key) async => _data[key];
@@ -66,5 +67,13 @@ class _FakePreferences implements AppPreferences {
   @override
   Future<void> setString(String key, String value) async {
     _data[key] = value;
+  }
+
+  @override
+  Future<bool?> getBool(String key) async => _bools[key];
+
+  @override
+  Future<void> setBool(String key, bool value) async {
+    _bools[key] = value;
   }
 }

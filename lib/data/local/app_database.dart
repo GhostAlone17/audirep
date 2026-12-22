@@ -8,12 +8,13 @@ import 'package:audi_rep/data/local/tables/player_history_table.dart';
 
 part 'app_database.g.dart';
 
-@DriftDatabase(tables: [AudioTracks, PlayerHistory, Playlists, PlaylistSongs])
+@DriftDatabase(
+    tables: [AudioTracks, PlayerHistory, Playlists, PlaylistSongs, BeatAnalyses])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -37,6 +38,13 @@ class AppDatabase extends _$AppDatabase {
                 () => m.addColumn(audioTracks, audioTracks.lastPlayedAt));
             await safe(() => m.createTable(playlists));
             await safe(() => m.createTable(playlistSongs));
+          }
+          // v2 -> v3: golpes de ritmo analizados (se guardan para no repetir
+          // el análisis de cada canción).
+          if (from < 3) {
+            try {
+              await m.createTable(beatAnalyses);
+            } catch (_) {}
           }
         },
       );

@@ -5,13 +5,21 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import java.nio.ByteOrder
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.max
 
 /** Decodifica el archivo de audio y se lo pasa a [BeatAnalyzer]. */
 object BeatDecoder {
     private const val MAX_US = 15 * 60 * 1_000_000L
 
-    fun analyze(path: String): Map<String, Any>? {
+    // Cada petición nueva invalida la anterior: cambiar de canción no espera
+    // a que termine el análisis de la anterior (unos 30-40 s de decode).
+    private val generation = AtomicInteger(0)
+
+    /** Anula el análisis en curso y devuelve el número de la nueva petición. */
+    fun nextGeneration(): Int = generation.incrementAndGet()
+
+    fun analyze(path: String, gen: Int = generation.get()): Map<String, Any>? {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -39,6 +47,8 @@ object BeatDecoder {
             val info = MediaCodec.BufferInfo()
 
             while (true) {
+                // Petición anulada por otro análisis (cambio de canción).
+                if (gen != generation.get()) return null
                 if (!inputDone) {
                     val i = decoder.dequeueInputBuffer(10_000)
                     if (i >= 0) {

@@ -34,7 +34,16 @@ class AppPreferences {
     return value is String ? value : null;
   }
 
-  Future<void> setString(String key, String value) async {
+  Future<void> setString(String key, String value) => _set(key, value);
+
+  Future<bool?> getBool(String key) async {
+    final value = (await _load())[key];
+    return value is bool ? value : null;
+  }
+
+  Future<void> setBool(String key, bool value) => _set(key, value);
+
+  Future<void> _set(String key, Object value) async {
     final data = await _load();
     data[key] = value;
     // Las escrituras se encadenan para no pisarse entre sí.

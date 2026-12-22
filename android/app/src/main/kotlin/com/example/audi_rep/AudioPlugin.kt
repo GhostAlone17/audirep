@@ -86,8 +86,11 @@ class AudioPlugin(
                 }
                 "analyzeBeats" -> {
                     val path = call.argument<String>("path").orEmpty()
+                    // Anula cualquier análisis anterior: el de la canción
+                    // que acaba de cambiar no interesa ya.
+                    val gen = BeatDecoder.nextGeneration()
                     beatWorker.execute {
-                        val beats = BeatDecoder.analyze(path)
+                        val beats = BeatDecoder.analyze(path, gen)
                         mainHandler.post { result.success(beats) }
                     }
                 }

@@ -3,11 +3,13 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:audi_rep/core/native/audio_native_bridge.dart';
 import 'package:audi_rep/core/preferences/app_preferences.dart';
+import 'package:audi_rep/data/scanner/implementation/audio_scanner_service.dart';
 import 'package:audi_rep/domain/entities/song.dart';
 import 'package:audi_rep/features/library/custom_covers.dart';
 import 'package:audi_rep/features/player/audio_handler.dart';
 import 'package:audi_rep/features/player/audio_player_state.dart';
 import 'package:audi_rep/features/player/play_queue.dart';
+import 'package:audi_rep/features/visualizer/beat_chart.dart';
 import 'package:audi_rep/features/widget/widget_bridge.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
@@ -339,8 +341,24 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState>
       // termina o se pausa. No se espera, o el resto del método tardaría
       // toda la duración de la canción.
       unawaited(_player.play());
+      // De fondo: el ritmo de esta canción queda analizado y guardado para
+      // que el visualizador no tenga que esperar nada al abrirla.
+      unawaited(_preheatRhythm(song));
     }
     return true;
+  }
+
+  /// Analiza el ritmo de la canción que empieza a sonar, sin que se note.
+  ///
+  /// Solo si el usuario ha usado el visualizador alguna vez: si nunca lo
+  /// abre, no merece la pena decodificar el archivo. El resultado se guarda
+  /// en la base de datos, así que cada canción se analiza una sola vez en su
+  /// vida (al cambiar de canción, el análisis anterior se cancela).
+  Future<void> _preheatRhythm(Song song) async {
+    final prefs = _prefs;
+    if (prefs == null || song.data.isEmpty) return;
+    if (await prefs.getBool(BeatSync.usedPrefKey) != true) return;
+    await BeatSync.follow(song.id, song.data);
   }
 
   /// Canción anterior: si ya avanzó más de 3 s (o es la primera), reinicia.
@@ -524,6 +542,9 @@ final audioPlayerServiceProvider =
     prefs: ref.read(appPreferencesProvider),
     keepPlaying: ref.read(initialKeepPlayingProvider),
   );
+  // Golpes guardados en disco: lo comparten el visualizador (al abrirla) y el
+  // precalentamiento del reproductor (al empezar a sonar cada canción).
+  BeatSync.store = ref.read(beatStoreProvider);
   if (handler != null) {
     // Notificación y pantalla de bloqueo: reciben cada cambio de estado y
     // devuelven sus botones al reproductor. La carátula propia del usuario se

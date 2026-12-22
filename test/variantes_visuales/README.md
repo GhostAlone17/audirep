@@ -204,3 +204,20 @@ Variante A Estudio (con fader propio), los 11 estilos nuevos (17 en total) y el
 selector agrupado (Clásicos 12 + Para descanso 5). Detalle de las fases y
 decisiones en [`PLAN_IMPLEMENTACION.md`](PLAN_IMPLEMENTACION.md), que incluye el
 estado de validación final.
+
+---
+
+## Actualización posterior (2026-12-21) — Ondas sin esperas
+
+Las Ondas ya **no esperan** al analizar: los golpes de ritmo se guardan en la
+base de datos (solo notas, comprimidas → 4-10 KB por canción, ~8-18 MB para
+toda la biblioteca de 1.853 si algún día se analiza entera), el análisis de la
+canción anterior **se cancela** al cambiar y la canción que empieza a sonar se
+**precalienta** de fondo (solo si ya has abierto el visualizador alguna vez).
+Cada canción se analiza **una sola vez en su vida** y el resultado sobrevive a
+reinicios. El espectro sigue saliendo del FFT en vivo.
+
+Validación: `flutter analyze` 100 issues (baseline) · `flutter test` 152/152.
+Detalle técnico y nota sobre `build_runner` en
+[`PLAN_IMPLEMENTACION.md`](PLAN_IMPLEMENTACION.md) (sección «Actualización
+posterior»).
