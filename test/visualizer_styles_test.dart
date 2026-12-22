@@ -259,6 +259,26 @@ void main() {
     }
   });
 
+  test('En vivo las notas bajan del horizonte a la línea de golpe', () {
+    final style = NeonFretStyle();
+    final quiet = List<double>.filled(32, 0.2);
+    style.advance(quiet, 1 / 60, false);
+    style.advance(quiet, 1 / 60, true); // el golpe nace en el horizonte
+
+    final born = style.views.single;
+    expect(born.incoming, isTrue, reason: 'igual que con análisis');
+    expect(born.q, closeTo(1.0, 1e-9), reason: 'nace en el horizonte');
+    expect(born.alpha, 0, reason: 'aparece según desciende');
+
+    style.advance(quiet, style.life / 2, false);
+    final mid = style.views.single;
+    expect(mid.q, lessThan(born.q), reason: 'desciende hacia el botón');
+    expect(mid.q, greaterThan(0.1), reason: 'aún no ha aterrizado');
+
+    style.advance(quiet, style.life, false);
+    expect(style.noteCount, 0, reason: 'aterriza y se retira');
+  });
+
   test('En silencio un golpe no crea notas en los mástiles', () {
     final style = NeonFretStyle();
     style.advance(List<double>.filled(32, 0), 1 / 60, true);

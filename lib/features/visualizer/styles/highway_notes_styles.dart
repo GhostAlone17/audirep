@@ -21,7 +21,7 @@ class NoteView {
   final int lane;
   final double q, alpha;
 
-  /// true si viene hacia el botón (canción analizada).
+  /// true si viene hacia el botón (análisis y detección en vivo).
   final bool incoming;
 }
 
@@ -34,7 +34,8 @@ class _Note {
 /// Base de los mástiles de 5 carriles (graves a la izquierda).
 ///
 /// Con la canción analizada ([BeatSync.chart]) las notas llegan al botón en el
-/// golpe. Mientras no lo está, nacen en el botón y se alejan.
+/// golpe. Sin análisis (detección en vivo) el golpe se detecta al momento y
+/// la nota desciende del horizonte en [life] segundos: mismo sentido.
 abstract class HighwayNotesStyle extends VisualizerStyle {
   static const int lanes = 5;
 
@@ -51,7 +52,9 @@ abstract class HighwayNotesStyle extends VisualizerStyle {
   BeatChart? _chart;
   int _ms = 0, _lastMs = 0;
 
-  /// Segundos que tarda una nota en salir del mástil.
+  /// Segundos que tarda una nota en vivo en bajar del horizonte a la línea
+  /// de golpe. Corto a propósito: el golpe ya sonó al detectarse, así que la
+  /// nota desciende entera mientras el destello del beat aún se ve.
   double get life;
 
   int get noteCount => _notes.length;
@@ -142,9 +145,12 @@ abstract class HighwayNotesStyle extends VisualizerStyle {
     if (chart == null) {
       return [
         for (final n in _notes)
-          NoteView(n.lane, 1 - pow(1 - n.age / life, 2).toDouble(),
-              (1 - pow(n.age / life, 2).toDouble()).clamp(0.0, 1.0),
-              incoming: false),
+          // Descenso rápido con el mismo sentido que en el análisis: nace en
+          // el horizonte y aterriza en la línea de golpe mientras el destello
+          // (encendido al detectar el golpe) aún dura. En vivo el futuro no
+          // se conoce, por eso baja entero en [life] segundos.
+          NoteView(n.lane, 1 - n.age / life, min(1.0, n.age / life * 4),
+              incoming: true),
       ];
     }
     final out = <NoteView>[];
@@ -172,7 +178,7 @@ class NeonFretStyle extends HighwayNotesStyle {
   String get name => 'Mástil neón';
 
   @override
-  double get life => 1.1;
+  double get life => 0.18;
 
   static const List<Color> colors = [
     Color(0xFF39FF88),
@@ -265,7 +271,7 @@ class OrbitStyle extends HighwayNotesStyle {
   String get name => 'Órbita de notas';
 
   @override
-  double get life => 0.9;
+  double get life => 0.18;
 
   @override
   void draw(Canvas canvas, double w, double h) {

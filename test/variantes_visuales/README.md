@@ -246,3 +246,8 @@ Validación: `flutter analyze` 100 issues (baseline) · `flutter test` 155/155
 (+2 tests del ajuste en `test/beat_sync_test.dart`). Detalle técnico en
 [`PLAN_IMPLEMENTACION.md`](PLAN_IMPLEMENTACION.md) (sección «Ajuste A/B
 «Detección en vivo»»).
+
+**Corrección de dirección:** en vivo las notas del Mástil neón (y Órbita)
+**bajan ahora del horizonte** como con análisis (antes subían desde el
+botón): nacen al detectar el golpe y aterrizan en 0,18 s, mientras el
+destello del botón aún dura. Validación: 156/156.

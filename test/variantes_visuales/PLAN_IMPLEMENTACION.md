@@ -406,3 +406,15 @@ precalentamiento) o se mantiene y se acaba la Fase 2.
 exacto; en el Switch nuevo se usa `activeThumbColor`, que sustituye al
 `activeColor` deprecado que ya contaba el baseline) · `flutter test` →
 **155/155** (+2 en `test/beat_sync_test.dart`).
+
+**Dirección de las notas en vivo (2026-12-22):** el usuario notó que en el
+Mástil neón (y Órbita) las notas **subían** en vivo (nacían en el botón: el
+diseño original, porque el futuro no se conoce) mientras que con análisis
+**bajan** del horizonte (sentido Guitar Hero). Acordado «descenso rápido»:
+en vivo la nota nace en el horizonte y baja en `life = 0.18 s` hasta la
+línea de golpe, donde el destello (encendido al detectar el golpe, con
+~0.05-0.1 s de latencia de captura) aún se ve. `views` en vivo pasó a
+recorrido lineal (`1 - age/life`) con `incoming: true` (estela por detrás,
+igual que en análisis); `life` bajó de 1.1/0.9 a 0.18 en los dos estilos.
+Validación: 100 issues · **156/156** (+1 test «En vivo las notas bajan del
+horizonte a la línea de golpe»).
