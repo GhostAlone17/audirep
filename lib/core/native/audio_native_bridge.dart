@@ -163,7 +163,10 @@ class AudioNativeBridge {
 
   void _startListening() {
     if (_subscription != null) return;
-    _visualizerStream = _eventChannel
+    // El stream se crea UNA sola vez. La pantalla de ondas se suscribe al
+    // abrirse y se queda con ese objeto: si al reanudar se creaba otro, los
+    // datos iban al nuevo y las ondas quedaban congeladas.
+    _visualizerStream ??= _eventChannel
         .receiveBroadcastStream()
         .map((data) => (data as List).cast<double>());
     _subscription = _visualizerStream?.listen(

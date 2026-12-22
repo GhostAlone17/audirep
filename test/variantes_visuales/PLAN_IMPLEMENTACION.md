@@ -574,3 +574,19 @@ revisado, aplicado y validado — 100 issues ✓ → **158/158** ✓ (+2 tests) 
 - **Widget de inicio:** al detener se muestra vacío (payload `{}` →
   `hasSong: false`); al tocarlo abre la app, porque sin el servicio de
   audio sus botones no responderían.
+
+**Actualización posterior (parche `audirep-ondas-al-reanudar.patch`):**
+revisado, aplicado y validado — 100 issues ✓ → **159/159** ✓ (+1 test).
+Detalle:
+
+- **Ondas congeladas al reanudar tras detener:** `LiveVisualizer` se
+  suscribe **una sola vez** en `initState` a `visualizerStream` y
+  `didUpdateWidget` no vuelve a suscribirse. Al detener,
+  `stopVisualizer()` cancela la suscripción interna del bridge; al
+  reanudar, `_startListening()` creaba **otro** `receiveBroadcastStream()`
+  y los datos llegaban al objeto nuevo mientras la pantalla seguía
+  escuchando el viejo → ondas congeladas. Ahora `_visualizerStream ??=`
+  : el stream se crea **una sola vez** y se reutiliza (la suscripción
+  interna se re-escucha al reanudar). Test nuevo
+  `test/visualizer_stream_test.dart` (mockea `audi_rep/audio` y
+  `audi_rep/visualizer`, verifica `identical` tras stop/start).

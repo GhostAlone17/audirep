@@ -316,3 +316,15 @@ revisado y aplicado):**
 Validación: 100 issues ✓ → **158/158** ✓ (+2 tests en
 `audio_handler_test.dart`) → `processDebugResources` OK; **sin build
 hasta que se ordene**.
+
+**Actualización posterior (parche `audirep-ondas-al-reanudar.patch`,
+revisado y aplicado):**
+
+- **Fix: las ondas se congelaban al reanudar tras detener.**
+  `LiveVisualizer` se suscribe una sola vez en `initState`; al detener y
+  reanudar, `_startListening()` creaba un `receiveBroadcastStream()`
+  nuevo y los datos iban al objeto nuevo mientras la pantalla seguía
+  con el viejo. Ahora `_visualizerStream ??=`: el stream se crea **una
+  sola vez** y se reutiliza. Test nuevo `visualizer_stream_test.dart`.
+  Validación: 100 issues ✓ → **159/159** ✓ (+1 test) → **sin build
+  hasta que se ordene**.
