@@ -58,6 +58,19 @@ class BeatSync {
   /// cuesta decodificar el archivo entero).
   static const String usedPrefKey = 'visualizer.used';
 
+  /// Preferencia A/B «solo en vivo»: mientras esté activa no se analiza nada
+  /// (sin «Analizando…», sin guardar) y los golpes los detecta la captura en
+  /// tiempo real, como la mayoría de visuales. Para comparar con el análisis.
+  static const String liveOnlyPrefKey = 'visualizer.liveOnly';
+
+  /// Consulta de [liveOnlyPrefKey]. Se inyecta desde la app; sin ella
+  /// (tests) el análisis sigue funcionando igual.
+  static Future<bool> Function()? liveOnlyPref;
+
+  /// true si el modo «solo en vivo» está activo.
+  static Future<bool> isLiveOnly() async =>
+      liveOnlyPref != null && await liveOnlyPref!();
+
   /// Golpes guardados en disco. Se inyecta desde la app; si es null se queda
   /// todo en memoria, como al principio.
   static BeatStore? store;
@@ -93,6 +106,16 @@ class BeatSync {
     }
     _current = id;
     _givenUp.remove(id);
+    // Ajuste A/B «solo en vivo»: sin análisis, sin guardar y sin esperar.
+    // Se consulta aquí (y no al arrancar) para que el cambio surta efecto en
+    // la siguiente reconstrucción, sin reiniciar la app.
+    if (await isLiveOnly()) {
+      if (_current != id) return; // cambió la canción durante la consulta
+      chart = null;
+      status.value = 'En vivo';
+      _givenUp.add(id); // las reconstrucciones no repiten el aviso
+      return;
+    }
     chart = _cache[id];
     // Se llama desde build: el aviso al encabezado va después.
     await null;
@@ -180,6 +203,7 @@ class BeatSync {
     chart = null;
     store = null;
     analyzer = null;
+    liveOnlyPref = null;
     status.value = 'Reproduciendo';
   }
 

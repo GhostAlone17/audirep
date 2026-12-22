@@ -223,3 +223,26 @@ Detalle técnico y nota sobre `build_runner` en
 posterior»). Además quedó instrumentada la **medición real por fases** del
 análisis (línea `BeatTiming`: cola / apertura / decodificación / FFT / total y
 velocidad real), para decidir con datos la precarga de la biblioteca entera.
+
+---
+
+## Actualización posterior (2026-12-22) — Interruptor A/B «Detección en vivo»
+
+Para comparar en el móvil si el análisis de ritmo aporta algo visible, ahora
+hay un interruptor en **Ajustes → Visualizador → «Detección en vivo»**:
+
+- **Activado** → la app nunca analiza ni espera: los golpes los detecta la
+  captura en tiempo real (como la mayoría de visuales) y las notas nacen en el
+  botón. Cero «Analizando ritmo…», cero decode, cero uso de la base de datos.
+- **Desactivado** → el análisis de antes (más preciso: destellos exactos y
+  notas que llegan al botón 1,3 s antes), con persistencia y precalentamiento.
+
+El cambio surte efecto **al momento** en la canción actual, sin reiniciar la
+app (se puede conmutar mientras suena). Compara con 2-3 canciones y varios
+estilos; con lo que sientas se decide si se borra el análisis para siempre o
+se mantiene y se acaba la precarga transparente (Fase 2).
+
+Validación: `flutter analyze` 100 issues (baseline) · `flutter test` 155/155
+(+2 tests del ajuste en `test/beat_sync_test.dart`). Detalle técnico en
+[`PLAN_IMPLEMENTACION.md`](PLAN_IMPLEMENTACION.md) (sección «Ajuste A/B
+«Detección en vivo»»).

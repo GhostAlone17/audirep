@@ -1,6 +1,11 @@
+import 'dart:async';
+
+import 'package:audi_rep/core/preferences/app_preferences.dart';
 import 'package:audi_rep/core/providers/theme_provider.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
+import 'package:audi_rep/features/player/audio_player_service.dart';
 import 'package:audi_rep/features/settings/playback_settings_section.dart';
+import 'package:audi_rep/features/visualizer/beat_chart.dart';
 import 'package:audi_rep/features/visualizer/visualizer_settings.dart';
 import 'package:audi_rep/features/visualizer/wave_style_picker.dart';
 import 'package:audi_rep/features/settings/sleep_timer_service.dart';
@@ -118,6 +123,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ],
                 ),
               ),
+            ),
+            const SizedBox(height: 12),
+            // A/B: comparar la detección en vivo con el análisis de ritmo.
+            const _SettingsCard(
+              child: _LiveOnlyTile(),
             ),
             const SizedBox(height: 24),
 
@@ -586,6 +596,58 @@ class _PaletteStrip extends ConsumerWidget {
 }
 
 // ────────────────────────── Visualizador ──────────────────────────
+
+/// Interruptor A/B: apaga el análisis de ritmo y deja que la captura en
+/// tiempo real detecte los golpes (como la mayoría de visuales). Sirve para
+/// comparar en el móvil si el análisis aporta algo visible.
+class _LiveOnlyTile extends ConsumerStatefulWidget {
+  const _LiveOnlyTile();
+
+  @override
+  ConsumerState<_LiveOnlyTile> createState() => _LiveOnlyTileState();
+}
+
+class _LiveOnlyTileState extends ConsumerState<_LiveOnlyTile> {
+  bool _live = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(ref
+        .read(appPreferencesProvider)
+        .getBool(BeatSync.liveOnlyPrefKey)
+        .then((v) {
+      if (mounted) setState(() => _live = v ?? false);
+    }));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsTile(
+      icon: Icons.bolt_rounded,
+      iconColor: AppTheme.primary,
+      title: 'Detección en vivo',
+      subtitle: 'Sin analizar la canción: los golpes se detectan al momento. '
+          'Actívalo para comparar con el análisis (más preciso).',
+      trailing: Switch(
+        value: _live,
+        activeThumbColor: AppTheme.primary,
+        onChanged: _setLive,
+      ),
+    );
+  }
+
+  Future<void> _setLive(bool value) async {
+    setState(() => _live = value);
+    final prefs = ref.read(appPreferencesProvider);
+    await prefs.setBool(BeatSync.liveOnlyPrefKey, value);
+    // Surte efecto en la canción actual: se limpia y se vuelve a preguntar
+    // (con el ajuste nuevo), sin reiniciar la app.
+    BeatSync.clear();
+    final song = ref.read(audioPlayerServiceProvider).currentSong;
+    if (song != null) unawaited(BeatSync.follow(song.id, song.data));
+  }
+}
 
 /// Segmentado de la orientación de pantalla completa (Automático, Vertical,
 /// Horizontal). Se aplica en vivo si el reproductor está en pantalla completa.

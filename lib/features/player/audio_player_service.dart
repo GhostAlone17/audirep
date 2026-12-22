@@ -357,6 +357,8 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState>
   Future<void> _preheatRhythm(Song song) async {
     final prefs = _prefs;
     if (prefs == null || song.data.isEmpty) return;
+    // Ajuste A/B «solo en vivo»: sin análisis no hay nada que precalentar.
+    if (await BeatSync.isLiveOnly()) return;
     if (await prefs.getBool(BeatSync.usedPrefKey) != true) return;
     await BeatSync.follow(song.id, song.data);
   }
@@ -538,13 +540,18 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState>
 final audioPlayerServiceProvider =
     StateNotifierProvider<AudioPlayerService, AudioPlayerState>((ref) {
   final handler = ref.read(audioHandlerProvider);
+  final prefs = ref.read(appPreferencesProvider);
   final service = AudioPlayerService(
-    prefs: ref.read(appPreferencesProvider),
+    prefs: prefs,
     keepPlaying: ref.read(initialKeepPlayingProvider),
   );
   // Golpes guardados en disco: lo comparten el visualizador (al abrirla) y el
   // precalentamiento del reproductor (al empezar a sonar cada canción).
   BeatSync.store = ref.read(beatStoreProvider);
+  // Ajuste A/B «solo en vivo»: se consulta en cada follow (barato: la
+  // preferencia queda cacheada en RAM), así el cambio actúa al momento.
+  BeatSync.liveOnlyPref =
+      () async => await prefs.getBool(BeatSync.liveOnlyPrefKey) ?? false;
   if (handler != null) {
     // Notificación y pantalla de bloqueo: reciben cada cambio de estado y
     // devuelven sus botones al reproductor. La carátula propia del usuario se

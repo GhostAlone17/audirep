@@ -375,3 +375,34 @@ BeatTiming store=save 3ms (212 golpes) song=...
 tocar); `feed` grande → es nuestro FFT/analizador (optimizable: mayor hop,
 tablas); `wait` grande → la cola del hilo sigue frenando. Con estos números se
 decide la Fase 2 (precarga transparente por lotes) y si compensa optimizar.
+
+### Ajuste A/B «Detección en vivo» (2026-12-22) — comparar sin análisis
+
+El usuario no nota diferencia visible entre 2.6.1 y 2.6.2 y prefiere la
+detección en vivo «como otras ondas» (sin analizar ni guardar). Antes de
+borrar el análisis se añade un interruptor para comparar A/B en el móvil:
+
+- Preferencia nueva `visualizer.liveOnly` (`BeatSync.liveOnlyPrefKey`),
+  consultada **en cada `follow`** (inyección `BeatSync.liveOnlyPref` en
+  `audioPlayerServiceProvider`; sin inyección → los tests siguen igual).
+- `BeatSync.follow` en modo solo vivo: `chart = null`, estado «En vivo» y
+  `_givenUp` para no repetir en cada reconstrucción; **no toca la BD ni el
+  analizador** (ni siquiera `store.load`).
+- `_preheatRhythm` se salta si está activo (no hay nada que precalentar).
+- Ajustes → Visualizador → **«Detección en vivo»** (`_LiveOnlyTile`): al
+  conmutar escribe la preferencia, llama a `BeatSync.clear()` y vuelve a
+  `follow` con la canción actual → el cambio surte efecto al momento, sin
+  reiniciar la app (el visualizador reacciona en el siguiente tick: lee
+  `BeatSync.chart` en cada frame).
+- Con el ajuste activo la app queda como al principio: golpes desde
+  `RhythmProcessor` (FFT en vivo con umbral adaptativo) y notas que nacen en
+  el botón (sin las que llegan 1,3 s antes).
+
+**Decisión pendiente:** con la sensación del usuario en el móvil se borra el
+análisis (`BeatDecoder`/`BeatAnalyzer`, tabla `BeatAnalyses`,
+precalentamiento) o se mantiene y se acaba la Fase 2.
+
+**Validación:** `flutter analyze --no-fatal-infos` → 100 issues (baseline
+exacto; en el Switch nuevo se usa `activeThumbColor`, que sustituye al
+`activeColor` deprecado que ya contaba el baseline) · `flutter test` →
+**155/155** (+2 en `test/beat_sync_test.dart`).

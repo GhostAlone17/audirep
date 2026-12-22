@@ -126,4 +126,40 @@ void main() {
     expect(store.rows['g'], <int>[50, 2, 700]);
     expect(BeatSync.status.value, 'Ritmo sincronizado');
   });
+
+  test('Ajuste «solo en vivo»: sin analizar, sin guardar y sin esperar',
+      () async {
+    BeatSync.liveOnlyPref = () async => true;
+
+    await BeatSync.follow('h', '/songs/h.mp3');
+
+    expect(analyzeCalls, 0);
+    expect(store.loadCalls, 0, reason: 'ni siquiera se mira la base de datos');
+    expect(BeatSync.chart, isNull);
+    expect(BeatSync.status.value, 'En vivo');
+
+    // Las reconstrucciones siguientes no repiten el aviso.
+    await BeatSync.follow('h', '/songs/h.mp3');
+    expect(analyzeCalls, 0);
+    expect(store.loadCalls, 0);
+    expect(BeatSync.status.value, 'En vivo');
+  });
+
+  test('Al desactivar «solo en vivo» el análisis vuelve al momento',
+      () async {
+    BeatSync.liveOnlyPref = () async => true;
+    await BeatSync.follow('i', '/songs/i.mp3');
+    expect(BeatSync.status.value, 'En vivo');
+
+    // El ajuste se consulta en cada follow: basta con limpiar (como hace la
+    // pantalla de ajustes) para que la canción actual se analice.
+    BeatSync.liveOnlyPref = () async => false;
+    BeatSync.clear();
+    await BeatSync.follow('i', '/songs/i.mp3');
+
+    expect(analyzeCalls, 1);
+    expect(BeatSync.chart, isNotNull);
+    expect(BeatSync.status.value, 'Ritmo sincronizado');
+    expect(store.rows.containsKey('i'), isTrue);
+  });
 }
