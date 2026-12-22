@@ -20,6 +20,9 @@ object BeatDecoder {
     fun nextGeneration(): Int = generation.incrementAndGet()
 
     fun analyze(path: String, gen: Int = generation.get()): Map<String, Any>? {
+        // Medición por fases: el usuario quiere datos reales de dónde se va el
+        // tiempo (setup / decodificación / analizador / total). Ver BeatTiming.
+        val tStart = System.nanoTime()
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -34,6 +37,7 @@ object BeatDecoder {
             codec = decoder
             decoder.configure(input, null, null, 0)
             decoder.start()
+            val tSetup = System.nanoTime()
 
             var channels = input.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
             var rate = input.getInteger(MediaFormat.KEY_SAMPLE_RATE)
@@ -42,6 +46,8 @@ object BeatDecoder {
             var factor = 1
             var sum = 0f
             var count = 0
+            var samples = 0L
+            var feedNs = 0L
             var inputDone = false
             var idle = 0
             val info = MediaCodec.BufferInfo()
@@ -82,6 +88,7 @@ object BeatDecoder {
                     val shorts = if (isFloat) null else data.asShortBuffer()
                     val floats = if (isFloat) data.asFloatBuffer() else null
                     val frames = (floats?.remaining() ?: shorts!!.remaining()) / channels
+                    samples += frames
                     for (f in 0 until frames) {
                         var mono = 0f
                         for (c in 0 until channels) {
@@ -89,7 +96,9 @@ object BeatDecoder {
                         }
                         sum += mono / channels
                         if (++count == factor) {
+                            val tFeed = System.nanoTime()
                             active.feed(sum / factor)
+                            feedNs += System.nanoTime() - tFeed
                             sum = 0f
                             count = 0
                         }
@@ -100,9 +109,25 @@ object BeatDecoder {
                     break // el decodificador no marcó el final
                 }
             }
-            return analyzer?.let {
-                mapOf("notes" to it.finish(), "bands" to it.bands(), "frameUs" to it.frameUs)
-            }
+            val active = analyzer ?: return null
+            val tDecode = System.nanoTime()
+            val notes = active.finish()
+            val bands = active.bands()
+            val tEnd = System.nanoTime()
+            return mapOf(
+                "notes" to notes,
+                "bands" to bands,
+                "frameUs" to active.frameUs,
+                // Tiempos en ms. Con audioMs / msTotal se obtiene la velocidad
+                // real de decodificación ("veces tiempo real").
+                "msSetup" to (tSetup - tStart) / 1_000_000,
+                "msDecode" to ((tDecode - tSetup) - feedNs) / 1_000_000,
+                "msFeed" to feedNs / 1_000_000,
+                "msFinish" to (tEnd - tDecode) / 1_000_000,
+                "msTotal" to (tEnd - tStart) / 1_000_000,
+                "audioMs" to if (rate > 0) samples * 1000 / rate else 0L,
+                "noteCount" to notes.size / 3,
+            )
         } catch (_: Exception) {
             return null // formato no soportado o archivo ilegible
         } finally {

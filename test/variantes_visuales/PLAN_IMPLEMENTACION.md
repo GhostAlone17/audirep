@@ -328,7 +328,7 @@ camino híbrido (`live_visualizer.dart`), y los golpes del análisis se usan
 desde el primer segundo.
 
 **Validación:** `flutter analyze --no-fatal-infos` → 100 issues (baseline
-exacto) · `flutter test` → **152/152** (147 + 5 nuevos en
+exacto) · `flutter test` → **153/153** (147 + 6 nuevos en
 `test/beat_sync_test.dart`).
 
 **Aviso para futuros cambios de esquema:** `dart run build_runner build`
@@ -345,3 +345,33 @@ dart run build_runner build --delete-conflicting-outputs --build-filter="lib/dat
 El filtro hace que solo se analice la BD (sin llegar a `win32`) y regenera
 `app_database.g.dart` y `song_dao.g.dart`. Arreglo definitivo = subir
 `drift`/`drift_dev` a 2.36 (analyzer ≥13), pendiente de probar en dispositivo.
+
+### Medición instrumentada (2026-12-21) — datos reales antes de decidir la Fase 2
+
+El «30-40 s por canción» **nunca se había medido**. Ahora cada análisis real
+imprime una línea por consola (`flutter run`, o `adb logcat -s flutter`), solo
+en modo debug:
+
+```
+BeatTiming wall=32410ms wait=0 setup=140 decode=29800 feed=2300 finish=170 total=32410 audio=241000 notes=212 song=/storage/...
+BeatTiming store=hit (golpes ya guardados, sin análisis) song=...
+BeatTiming store=save 3ms (212 golpes) song=...
+```
+
+| Campo | Qué mide |
+|---|---|
+| `wall` | tiempo total visto por Dart (cola + ida/vuelta del canal) |
+| `wait` | espera en la cola del `beatWorker` (debería ser ~0; cancelación al cambiar) |
+| `setup` | abrir el archivo y configurar `MediaExtractor`/`MediaCodec` |
+| `decode` | decodificar el archivo (bucle de entrada/salida, sin el analizador) |
+| `feed` | `BeatAnalyzer.feed`: FFT + novedad por ventana |
+| `finish` | `finish()` (detección de golpes) + `bands()` (espectro) |
+| `total` | suma de fases dentro de Kotlin |
+| `audio` | ms de audio procesado → **`audio ÷ total` = velocidad real** (≈7× → el cuello es el decodificador; ≈1× → es nuestro código) |
+| `notes` | golpes detectados |
+| `store=hit/save` | persistencia (debería ser ~ms) |
+
+**Cómo leerlo:** `decode` grande → cuello del decodificador de Android (no
+tocar); `feed` grande → es nuestro FFT/analizador (optimizable: mayor hop,
+tablas); `wait` grande → la cola del hilo sigue frenando. Con estos números se
+decide la Fase 2 (precarga transparente por lotes) y si compensa optimizar.

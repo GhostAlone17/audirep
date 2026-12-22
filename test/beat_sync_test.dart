@@ -103,4 +103,27 @@ void main() {
     expect(BeatSync.status.value, 'En vivo');
     expect(store.rows.containsKey('f'), isFalse);
   });
+
+  test('Las claves de medición del analizador no estorban', () async {
+    BeatSync.analyzer = (path) async {
+      return {
+        'notes': <int>[50, 2, 700],
+        'msWait': 3,
+        'msSetup': 10,
+        'msDecode': 100,
+        'msFeed': 40,
+        'msFinish': 5,
+        'msTotal': 158,
+        'audioMs': 200000,
+        'noteCount': 1,
+      };
+    };
+
+    await BeatSync.follow('g', '/songs/g.mp3');
+
+    expect(BeatSync.chart, isNotNull);
+    expect(BeatSync.chart!.notes.single.ms, 50);
+    expect(store.rows['g'], <int>[50, 2, 700]);
+    expect(BeatSync.status.value, 'Ritmo sincronizado');
+  });
 }

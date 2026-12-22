@@ -217,7 +217,9 @@ canción anterior **se cancela** al cambiar y la canción que empieza a sonar se
 Cada canción se analiza **una sola vez en su vida** y el resultado sobrevive a
 reinicios. El espectro sigue saliendo del FFT en vivo.
 
-Validación: `flutter analyze` 100 issues (baseline) · `flutter test` 152/152.
+Validación: `flutter analyze` 100 issues (baseline) · `flutter test` 153/153.
 Detalle técnico y nota sobre `build_runner` en
 [`PLAN_IMPLEMENTACION.md`](PLAN_IMPLEMENTACION.md) (sección «Actualización
-posterior»).
+posterior»). Además quedó instrumentada la **medición real por fases** del
+análisis (línea `BeatTiming`: cola / apertura / decodificación / FFT / total y
+velocidad real), para decidir con datos la precarga de la biblioteca entera.

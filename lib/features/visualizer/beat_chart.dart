@@ -106,6 +106,10 @@ class BeatSync {
     final saved = await store?.load(id);
     if (_current != id) return;
     if (saved != null) {
+      if (kDebugMode) {
+        debugPrint('BeatTiming store=hit (golpes ya guardados, sin análisis)'
+            ' song=$path');
+      }
       // Solo se guardan los golpes (unos KB): el espectro lo pinta la
       // captura en vivo, así que el chart va sin bandas.
       _remember(id, BeatChart.fromRaw(saved));
@@ -121,7 +125,19 @@ class BeatSync {
     BeatChart? result;
     List<int>? notes;
     try {
+      final watch = Stopwatch()..start();
       final data = await (analyzer ?? AudioNativeBridge().analyzeBeats)(path);
+      watch.stop();
+      // Una línea por análisis con el desglose del tiempo. Solo con el
+      // analizador real (lleva msTotal); ver PLAN_IMPLEMENTACION.md.
+      if (kDebugMode && data != null && data.containsKey('msTotal')) {
+        debugPrint(
+            'BeatTiming wall=${watch.elapsedMilliseconds}ms '
+            'wait=${data['msWait']} setup=${data['msSetup']} '
+            'decode=${data['msDecode']} feed=${data['msFeed']} '
+            'finish=${data['msFinish']} total=${data['msTotal']} '
+            'audio=${data['audioMs']} notes=${data['noteCount']} song=$path');
+      }
       final raw = data?['notes'] as List<int>?;
       if (raw != null && raw.isNotEmpty) {
         notes = raw;
@@ -134,7 +150,15 @@ class BeatSync {
       _pending.remove(id);
     }
     // Se guarda aunque ya no sea la canción actual: así no se repite nunca.
-    if (notes != null) await store?.save(id, notes);
+    if (notes != null) {
+      final saveWatch = Stopwatch()..start();
+      await store?.save(id, notes);
+      saveWatch.stop();
+      if (kDebugMode) {
+        debugPrint('BeatTiming store=save ${saveWatch.elapsedMilliseconds}ms '
+            '(${notes.length ~/ 3} golpes) song=$path');
+      }
+    }
     if (_current != id) return;
     chart = result;
     status.value = result == null ? 'En vivo' : 'Ritmo sincronizado';

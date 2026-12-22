@@ -89,9 +89,18 @@ class AudioPlugin(
                     // Anula cualquier análisis anterior: el de la canción
                     // que acaba de cambiar no interesa ya.
                     val gen = BeatDecoder.nextGeneration()
+                    val enqueued = System.nanoTime()
                     beatWorker.execute {
+                        // msWait = lo que estuvo esperando en la cola del hilo.
+                        val msWait = (System.nanoTime() - enqueued) / 1_000_000
                         val beats = BeatDecoder.analyze(path, gen)
-                        mainHandler.post { result.success(beats) }
+                        mainHandler.post {
+                            if (beats == null) {
+                                result.success(null)
+                            } else {
+                                result.success(beats + ("msWait" to msWait))
+                            }
+                        }
                     }
                 }
                 "watchBecomingNoisy" -> {
