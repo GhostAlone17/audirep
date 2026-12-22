@@ -125,7 +125,7 @@ object BeatDecoder {
                 "msFeed" to feedNs / 1_000_000,
                 "msFinish" to (tEnd - tDecode) / 1_000_000,
                 "msTotal" to (tEnd - tStart) / 1_000_000,
-                "audioMs" to if (rate > 0) samples * 1000 / rate else 0L,
+                "audioMs" to (if (rate > 0) samples * 1000 / rate else 0L),
                 "noteCount" to notes.size / 3,
             )
         } catch (_: Exception) {

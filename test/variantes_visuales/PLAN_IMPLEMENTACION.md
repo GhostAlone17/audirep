@@ -349,8 +349,8 @@ El filtro hace que solo se analice la BD (sin llegar a `win32`) y regenera
 ### Medición instrumentada (2026-12-21) — datos reales antes de decidir la Fase 2
 
 El «30-40 s por canción» **nunca se había medido**. Ahora cada análisis real
-imprime una línea por consola (`flutter run`, o `adb logcat -s flutter`), solo
-en modo debug:
+imprime una línea por consola — **también en release** (es la forma de medir en
+el móvil con `adb logcat -s flutter`, sin necesidad de `flutter run`):
 
 ```
 BeatTiming wall=32410ms wait=0 setup=140 decode=29800 feed=2300 finish=170 total=32410 audio=241000 notes=212 song=/storage/...

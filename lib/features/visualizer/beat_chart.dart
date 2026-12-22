@@ -106,10 +106,8 @@ class BeatSync {
     final saved = await store?.load(id);
     if (_current != id) return;
     if (saved != null) {
-      if (kDebugMode) {
-        debugPrint('BeatTiming store=hit (golpes ya guardados, sin análisis)'
-            ' song=$path');
-      }
+      debugPrint('BeatTiming store=hit (golpes ya guardados, sin análisis)'
+          ' song=$path');
       // Solo se guardan los golpes (unos KB): el espectro lo pinta la
       // captura en vivo, así que el chart va sin bandas.
       _remember(id, BeatChart.fromRaw(saved));
@@ -128,9 +126,10 @@ class BeatSync {
       final watch = Stopwatch()..start();
       final data = await (analyzer ?? AudioNativeBridge().analyzeBeats)(path);
       watch.stop();
-      // Una línea por análisis con el desglose del tiempo. Solo con el
-      // analizador real (lleva msTotal); ver PLAN_IMPLEMENTACION.md.
-      if (kDebugMode && data != null && data.containsKey('msTotal')) {
+      // Una línea por análisis con el desglose del tiempo. Va también en
+      // release: es la medición que se lee con `adb logcat -s flutter`
+      // (solo aparece con el analizador real, que lleva msTotal).
+      if (data != null && data.containsKey('msTotal')) {
         debugPrint(
             'BeatTiming wall=${watch.elapsedMilliseconds}ms '
             'wait=${data['msWait']} setup=${data['msSetup']} '
@@ -154,10 +153,8 @@ class BeatSync {
       final saveWatch = Stopwatch()..start();
       await store?.save(id, notes);
       saveWatch.stop();
-      if (kDebugMode) {
-        debugPrint('BeatTiming store=save ${saveWatch.elapsedMilliseconds}ms '
-            '(${notes.length ~/ 3} golpes) song=$path');
-      }
+      debugPrint('BeatTiming store=save ${saveWatch.elapsedMilliseconds}ms '
+          '(${notes.length ~/ 3} golpes) song=$path');
     }
     if (_current != id) return;
     chart = result;
