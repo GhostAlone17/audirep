@@ -266,3 +266,19 @@ mismo síntoma) y detalle en
 [`PLAN_IMPLEMENTACION.md`](PLAN_IMPLEMENTACION.md) (sección «Fondo
 pixelado de la notificación»). Validación: 100 issues · 156/156 ·
 Kotlin compila; **sin build hasta que se ordene**.
+
+**Actualización posterior:** build **2.6.5+16** pedido y entregado; el
+usuario confirmó en su Samsung que el **fondo de la notificación quedó
+perfecto** (nítido al expandir).
+
+**Botón de favorito en la notificación (2.6.5+16):** la tarjeta del
+reproductor incluye ahora un **corazón** que alterna Favoritos de la
+canción sonando sin abrir la app (Android 13+, en los slots de acciones
+personalizadas que One UI ya usaba para el Stop; en Android ≤12 no hay
+slot y no aparece). Pasa por `LibraryNotifier.toggleFavorite`, la misma
+ruta que el corazón del reproductor, así que la UI se entera al instante.
+Icono nuevo: `drawable/ic_stat_heart.xml`. La vista comprimida de One UI
+se dejó como está: es el estado colapsado del sistema (igual que
+Spotify/Samsung Music) y no se puede descartar. Validación: 100 issues ✓
+→ 156/156 ✓ → `processDebugResources` OK; **sin build hasta que se
+ordene**.

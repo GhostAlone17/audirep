@@ -36,6 +36,12 @@ class AudiRepAudioHandler extends BaseAudioHandler {
   /// muestre lo mismo que la lista.
   String? Function(String songId)? _customCover;
 
+  /// Activa o desactiva el favorito de una canción (botón de corazón de la
+  /// notificación). Lo pasa `audioPlayerServiceProvider` para que el cambio
+  /// pase por la misma ruta que el corazón del reproductor y la UI se
+  /// entere.
+  Future<void> Function(String songId)? _toggleFavorite;
+
   // Lo último publicado, para no avisar al sistema en cada tick de posición.
   String? _publishedSongId;
   Duration? _publishedDuration;
@@ -73,14 +79,17 @@ class AudiRepAudioHandler extends BaseAudioHandler {
   void attach(
     PlaybackControls controls, {
     String? Function(String songId)? customCover,
+    Future<void> Function(String songId)? toggleFavorite,
   }) {
     _controls = controls;
     _customCover = customCover;
+    _toggleFavorite = toggleFavorite;
   }
 
   void detach() {
     _controls = null;
     _customCover = null;
+    _toggleFavorite = null;
   }
 
   // ─── Órdenes que llegan del sistema ───
@@ -102,6 +111,27 @@ class AudiRepAudioHandler extends BaseAudioHandler {
 
   @override
   Future<void> seek(Duration position) async => _controls?.seek(position);
+
+  /// Acciones personalizadas que llegan de la notificación (botón de
+  /// corazón): alterna el favorito de la canción que está sonando.
+  @override
+  Future<dynamic> customAction(
+    String name, [
+    Map<String, dynamic>? extras,
+  ]) async {
+    if (name == 'toggleFavorite') {
+      final id = mediaItem.value?.id;
+      final toggle = _toggleFavorite;
+      if (id != null && toggle != null) {
+        try {
+          await toggle(id);
+        } catch (e) {
+          debugPrint('Favorito no disponible desde la notificación: $e');
+        }
+      }
+    }
+    return null;
+  }
 
   // ─── Estado que va hacia el sistema ───
 
@@ -162,6 +192,16 @@ class AudiRepAudioHandler extends BaseAudioHandler {
         s.isPlaying ? MediaControl.pause : MediaControl.play,
         if (s.hasNext) MediaControl.skipToNext,
         MediaControl.stop,
+        // Corazón: alterna el favorito desde la notificación. En Android 13+
+        // One UI lo dibuja en los slots de acciones personalizadas de la
+        // tarjeta ampliada; en versiones menores no existe ese slot y el
+        // botón no aparece (solo la sesión lo expone).
+        if (_toggleFavorite != null)
+          MediaControl.custom(
+            androidIcon: 'drawable/ic_stat_heart',
+            label: 'Favorito',
+            name: 'toggleFavorite',
+          ),
       ],
       // Para la barra de la notificación y los botones de audífonos.
       systemActions: const {

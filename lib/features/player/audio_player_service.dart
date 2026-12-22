@@ -6,6 +6,7 @@ import 'package:audi_rep/core/preferences/app_preferences.dart';
 import 'package:audi_rep/data/scanner/implementation/audio_scanner_service.dart';
 import 'package:audi_rep/domain/entities/song.dart';
 import 'package:audi_rep/features/library/custom_covers.dart';
+import 'package:audi_rep/features/library/library_provider.dart';
 import 'package:audi_rep/features/player/audio_handler.dart';
 import 'package:audi_rep/features/player/audio_player_state.dart';
 import 'package:audi_rep/features/player/play_queue.dart';
@@ -560,6 +561,11 @@ final audioPlayerServiceProvider =
     handler.attach(
       service,
       customCover: (id) => ref.read(customCoversProvider)[id],
+      // Corazón de la notificación: pasa por el mismo notificador que el
+      // corazón del reproductor para que la lista de favoritos y la UI se
+      // actualicen al instante.
+      toggleFavorite: (id) =>
+          ref.read(libraryProvider.notifier).toggleFavorite(id),
     );
     final removeListener =
         service.addListener(handler.publish, fireImmediately: false);

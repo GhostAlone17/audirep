@@ -509,3 +509,35 @@ de MediaStore:
 **Validación:** `flutter analyze --no-fatal-infos` → 100 issues ·
 `flutter test` → **156/156** · `:app:compileDebugKotlin` → OK.
 Pendiente de prueba en el Samsung del usuario (build sin ordenar).
+
+**Actualización posterior (2.6.5+16):** el usuario confirmó en su Samsung
+que el **fix2 quedó perfecto** (fondo nítido al expandir la notificación).
+Build 2.6.5+16 pedido y entregado (3 APKs, `AudiRep_Apk_Versions\2.6.5`).
+
+**Últimas ediciones (2.6.5+16):**
+
+- **Botón de corazón en la notificación:** `PlaybackState.controls` añade
+  `MediaControl.custom` (`androidIcon: drawable/ic_stat_heart`, acción
+  `toggleFavorite`). En Android 13+ One UI lo dibuja en los slots de
+  acciones personalizadas de la tarjeta (el mismo mecanismo por el que ya
+  muestra el botón de Stop, que en 13+ también es custom);
+  `audio_handler.customAction('toggleFavorite')` toma la canción sonando
+  (`mediaItem.value.id`) y alterna el favorito por el callback
+  `toggleFavorite` que `audioPlayerServiceProvider` pasa en `attach()` →
+  `LibraryNotifier.toggleFavorite` (misma ruta que el corazón del
+  reproductor: la UI y la lista de favoritos se enteran al instante). En
+  Android ≤12 no hay slot de acciones personalizadas en la notificación y
+  el botón no aparece (limitación de audio_service, no afecta al Samsung
+  del usuario).
+- **Icono nuevo:** `android/app/src/main/res/drawable/ic_stat_heart.xml`
+  (vector blanco 24dp estilo Material, protegido por el `keep.xml`
+  existente).
+- **Vista comprimida de la notificación:** descartada a petición del
+  usuario. No es un diseño nuestro: es el estado colapsado que dibuja One
+  UI sobre la misma notificación (Spotify/Samsung Music muestran exactamente
+  lo mismo al primer despliegue); no existe interruptor para eliminarlo y
+  dejar solo la vista ampliada.
+
+**Validación:** `flutter analyze --no-fatal-infos` → 100 issues ✓ ·
+`flutter test` → 156/156 ✓ · `:app:processDebugResources` → OK (el
+drawable del corazón compila). **Sin build hasta que se ordene.**
