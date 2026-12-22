@@ -2,7 +2,7 @@ name: audi_rep
 description: AudiRep - Reproductor de música móvil moderno y simple.
 publish_to: 'none'
 
-version: 2.6.7+18
+version: 2.6.8+19
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
