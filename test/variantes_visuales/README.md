@@ -328,3 +328,18 @@ revisado y aplicado):**
   sola vez** y se reutiliza. Test nuevo `visualizer_stream_test.dart`.
   Validación: 100 issues ✓ → **159/159** ✓ (+1 test) → **sin build
   hasta que se ordene**.
+
+**Actualización posterior (parche `audirep-preferencias-seguras.patch`,
+revisado y aplicado):**
+
+- **Fix: las preferencias se perdían solas** (colores, tema, orden,
+  opciones — todo en `preferences.json`). Si el archivo quedaba a medio
+  escribir o fallaba una lectura al arrancar, la app lo tomaba como vacío
+  y el siguiente guardado lo reemplazaba con un solo dato. Ahora la
+  escritura es **atómica** (`.tmp` + `rename`), hay **copia de
+  respaldo** `.bak` que se usa si el principal está dañado, la lectura se
+  reintenta (3 veces) y **no se sobrescribe nada sin haberlo leído
+  antes** (los cambios de la sesión se acumulan y se volcarán después).
+  Test nuevo `app_preferences_test.dart`. Favoritos/playlists no
+  aplican: ellos se guardan en la base de datos. Validación: 100 issues
+  ✓ → **161/161** ✓ (+2 tests) → **sin build hasta que se ordene**.

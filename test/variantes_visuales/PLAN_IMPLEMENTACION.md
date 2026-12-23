@@ -590,3 +590,20 @@ Detalle:
   interna se re-escucha al reanudar). Test nuevo
   `test/visualizer_stream_test.dart` (mockea `audi_rep/audio` y
   `audi_rep/visualizer`, verifica `identical` tras stop/start).
+
+**Actualización posterior (parche `audirep-preferencias-seguras.patch`):**
+revisado, aplicado y validado — 100 issues ✓ → **161/161** ✓ (+2 tests).
+Detalle:
+
+- **Bug: las preferencias se borraban solas.** Todo vive en un solo
+  `preferences.json`; si quedaba a medio escribir (o fallaba una lectura
+  al arrancar), `_load()` cacheaba `{}` y el siguiente `_set` reemplazaba
+  **todo** el archivo con un solo dato. Ahora: escritura **atómica**
+  (`.tmp` + `rename`, nunca queda a medias), **copia de respaldo**
+  (`preferences.json.bak`, se lee si el principal está dañado), reintentos
+  de lectura (3 intentos) y **nunca se sobrescribe sin haber leído lo
+  anterior** (`_set` aborta si `_load()` devuelve null; los cambios de la
+  sesión se acumulan en `_changes` y se volcarán en el siguiente guardado
+  exitoso). Constructor con directorio inyectable para el test
+  `test/app_preferences_test.dart`. Favoritos/playlists no aplican: ellos
+  se guardan en la base de datos.
