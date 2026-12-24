@@ -387,3 +387,16 @@ aplicado):**
   (verificado por diff completo de la salida). Validación:
   **96 issues** ✓ → **167/167** ✓ → **sin build hasta que se
   ordene**.
+
+**Actualización posterior (parche
+`audirep-playlists-caratula-conteo.patch`, revisado y aplicado):**
+
+- **Carátula en el selector de playlist:** cada fila muestra la carátula
+  de la playlist (con caché de 132 px y fallback al icono si no hay).
+- **Conteo al instante:** nuevo `playlistsRevisionProvider`; al agregar
+  canciones o crear una playlist desde el selector, la pantalla de
+  playlists y el detalle recargan solos (`ref.listen` →
+  `_loadPlaylists`/`_loadSongs`). El notifier se lee antes de esperar,
+  por si la hoja se cierra en el camino.
+  Validación: **96 issues** ✓ → **167/167** ✓ → **sin build hasta que
+  se ordene**.

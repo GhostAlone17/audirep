@@ -12,6 +12,7 @@ import 'package:audi_rep/features/library/song_sort.dart';
 import 'package:audi_rep/features/library/sort_sheet.dart';
 import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
 import 'package:audi_rep/features/playlists/playlist_covers.dart';
+import 'package:audi_rep/features/playlists/playlists_revision.dart';
 import 'package:audi_rep/features/playlists/playlist_sort.dart';
 import 'package:audi_rep/features/player/audio_player_service.dart';
 import 'package:audi_rep/features/visualizer/visualizer_screen.dart';
@@ -52,6 +53,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(playlistsRevisionProvider, (_, __) => _loadPlaylists());
     if (widget.embedded) {
       return Column(
         children: [
@@ -711,6 +713,7 @@ class _PlaylistDetailScreenState extends ConsumerState<_PlaylistDetailScreen> {
   Widget build(BuildContext context) {
     // Orden propio de esta playlist (persistido por id, como Favoritos) y
     // la lista ya ordenada: se reproduce y se lista en el mismo orden visible.
+    ref.listen(playlistsRevisionProvider, (_, __) => _loadSongs());
     final order = ref.watch(playlistSortProvider(widget.playlist.id));
     final visible = sortSongs(_songs, order);
 

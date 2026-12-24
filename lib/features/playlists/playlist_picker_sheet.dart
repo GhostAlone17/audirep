@@ -1,7 +1,11 @@
+import 'dart:io';
+
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/data/scanner/implementation/audio_scanner_service.dart';
 import 'package:audi_rep/data/scanner/interfaces/song_repository.dart';
 import 'package:audi_rep/domain/entities/song.dart';
+import 'package:audi_rep/features/playlists/playlist_covers.dart';
+import 'package:audi_rep/features/playlists/playlists_revision.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -57,9 +61,12 @@ class _PlaylistPickerSheetState extends ConsumerState<_PlaylistPickerSheet> {
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     final repo = ref.read(songRepositoryProvider);
+    // Se toma antes de esperar: la hoja puede cerrarse mientras tanto.
+    final revision = ref.read(playlistsRevisionProvider.notifier);
     for (final song in widget.songs) {
       await repo.addSongToPlaylist(playlist.id, song.id);
     }
+    revision.state++;
     navigator.pop();
     final n = widget.songs.length;
     _toast(
@@ -81,10 +88,12 @@ class _PlaylistPickerSheetState extends ConsumerState<_PlaylistPickerSheet> {
     );
     if (name == null || name.trim().isEmpty) return;
 
+    final revision = ref.read(playlistsRevisionProvider.notifier);
     final id = await repo.createPlaylist(name.trim());
     for (final song in widget.songs) {
       await repo.addSongToPlaylist(id, song.id);
     }
+    revision.state++;
     navigator.pop();
     final n = widget.songs.length;
     _toast(
@@ -109,6 +118,7 @@ class _PlaylistPickerSheetState extends ConsumerState<_PlaylistPickerSheet> {
   @override
   Widget build(BuildContext context) {
     final maxHeight = MediaQuery.sizeOf(context).height * 0.7;
+    final covers = ref.watch(playlistCoversProvider);
     return SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: maxHeight),
@@ -188,20 +198,30 @@ class _PlaylistPickerSheetState extends ConsumerState<_PlaylistPickerSheet> {
                       itemCount: _playlists.length,
                       itemBuilder: (context, index) {
                         final playlist = _playlists[index];
+                        final cover = covers['${playlist.id}'];
+                        final icon = Icon(
+                          Icons.queue_music_rounded,
+                          color: AppTheme.primary,
+                        );
                         return ListTile(
                           contentPadding:
                               EdgeInsets.symmetric(horizontal: 24),
                           leading: Container(
                             width: 44,
                             height: 44,
+                            clipBehavior: Clip.antiAlias,
                             decoration: BoxDecoration(
                               color: AppTheme.primary.withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: Icon(
-                              Icons.queue_music_rounded,
-                              color: AppTheme.primary,
-                            ),
+                            child: cover == null
+                                ? icon
+                                : Image.file(
+                                    File(cover),
+                                    fit: BoxFit.cover,
+                                    cacheWidth: 132,
+                                    errorBuilder: (_, __, ___) => icon,
+                                  ),
                           ),
                           title: Text(
                             playlist.name,

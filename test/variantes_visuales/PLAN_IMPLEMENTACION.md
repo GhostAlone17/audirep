@@ -677,3 +677,22 @@ revisado, aplicado y validado — **96 issues** (ver abajo) · **167/167**
   (verificado con diff completo de la salida del analyzer: 0 errores,
   0 warnings, 96 infos — todos de la misma categoría que antes). La
   nueva línea base es **96**.
+
+**Actualización posterior (parche
+`audirep-playlists-caratula-conteo.patch`):** revisado, aplicado y
+validado — **96 issues** ✓ (base mantenida) · **167/167** ✓. Sin
+correcciones necesarias:
+
+- **Carátula en el selector de playlist** (`playlist_picker_sheet`):
+  cada fila muestra la carátula guardada (`playlistCoversProvider`,
+  clave `'$id'` verificada contra `setCover`) con `Image.file` +
+  `cacheWidth: 132` (44 px × 3) y fallback al icono si no hay o si el
+  archivo falla; el contenedor lleva `clipBehavior: antiAlias` para el
+  borde redondeado.
+- **Recarga al agregar desde fuera («conteo»):** nuevo
+  `playlistsRevisionProvider` (`StateProvider<int>`); el selector lo
+  sube al agregar canciones o crear una playlist, y tanto la pantalla
+  de playlists (`_loadPlaylists`) como el detalle (`_loadSongs`) lo
+  escuchan con `ref.listen` en `build` → el conteo y las canciones se
+  actualizan sin volver a entrar. El notifier se lee **antes** de los
+  `await` (la hoja puede cerrarse en medio) — patrón correcto.
