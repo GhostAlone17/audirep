@@ -740,3 +740,32 @@ revisado, aplicado y validado — **94 issues** (ver abajo) · **188/188**
   (corregida en la migración): 96 → 95 → 94. Verificado por diff
   completo de la salida: 0 errores, 0 warnings, 94 infos — todos de
   las mismas categorías que antes.
+
+**Actualización posterior (parche
+`audirep-pantalla-completa-y-color.patch`):** revisado, aplicado y
+validado — **94 issues** ✓ (base mantenida) · **189/189** ✓ (+1 test).
+Sin correcciones necesarias:
+
+- **Fondo del visualizador más barato:** se quita el `ImageFiltered`
+  con blur σ32 que se aplicaba **en cada fotograma** a pantalla
+  completa; ahora `AlbumArtWidget` gana `decodeWidth` (decodifica la
+  carátula a 32 px y la estira con `FilterQuality.medium` — el mismo
+  efecto borroso sin coste de GPU). También se añade `cacheWidth` a la
+  carátula personalizada (`decodeWidth ?? _pixels`), que decodifica el
+  archivo al tamaño de la miniatura en vez de a resolución completa.
+- **Corazón en pantalla completa:** `_FavoriteControl` en la barra
+  superior (junto a estilo de ondas / rotación / bloqueo), con el
+  mismo patrón de `_SongActions` (`favoriteIdsProvider.select` +
+  `toggleFavorite` + `HapticFeedback.lightImpact`), icono relleno
+  rojo si es favorito, y `onUsed` reinicia la cuenta de ocultar
+  controles. `_ControlButton` gana `iconColor` (se respeta el color
+  propio del icono antes que el estado activo/deshabilitado).
+- **Fix del «bloque negro interminable»:** la fila hex + Restablecer
+  de `CustomColorSection` usaba `crossAxisAlignment.stretch` dentro de
+  una lista de altura libre → exigía altura infinita al desplegar
+  «Más ajustes». Sin `stretch` (el botón mantiene su alto por
+  `minimumSize`). Por eso nunca lo vio `screens_redesign_test`: la fila
+  solo se construye desplegada.
+- **Test nuevo** `custom_color_section_test`: despliega «Más ajustes»
+  dentro de una lista, comprueba que no lanza excepción, que aparece
+  «Restablecer» y que la sección queda por debajo de 600 px.

@@ -1,7 +1,6 @@
 import 'package:audi_rep/core/widgets/marquee_text.dart';
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:audi_rep/core/permissions/permissions_service.dart';
 import 'package:audi_rep/core/preferences/app_preferences.dart';
@@ -375,16 +374,16 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
       child: Stack(
         fit: StackFit.expand,
         children: [
+          // Fondo borroso: la carátula se decodifica muy pequeña y se estira,
+          // sin que la GPU desenfoque toda la pantalla en cada fotograma.
           RepaintBoundary(
-            child: ImageFiltered(
-              imageFilter: ui.ImageFilter.blur(sigmaX: 32, sigmaY: 32),
-              child: AlbumArtWidget(
-                key: ValueKey('bg$audioId'),
-                audioId: audioId,
-                size: double.infinity,
-                radius: 0,
-                maxPixels: 400,
-              ),
+            child: AlbumArtWidget(
+              key: ValueKey('bg$audioId'),
+              audioId: audioId,
+              size: double.infinity,
+              radius: 0,
+              maxPixels: 400,
+              decodeWidth: 32,
             ),
           ),
           // Velo sobre la carátula desenfocada: del color del tema, para que
@@ -411,7 +410,7 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
               child: SafeArea(
                 child: Column(
                   children: [
-                    _buildHeader(),
+                    _buildHeader(song: song),
                     const Spacer(),
                     DecoratedBox(
                       decoration: BoxDecoration(
@@ -453,7 +452,7 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
     );
   }
 
-  Widget _buildHeader() {
+  Widget _buildHeader({Song? song}) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: Row(
@@ -475,6 +474,10 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
             ),
           const Spacer(),
           if (_fullscreen) ...[
+            if (song != null) ...[
+              _FavoriteControl(song: song, onUsed: _restartHideTimer),
+              const SizedBox(width: 4),
+            ],
             _ControlButton(
               icon: Icons.graphic_eq_rounded,
               tooltip: 'Estilo de ondas',
@@ -484,14 +487,14 @@ class _VisualizerScreenState extends ConsumerState<VisualizerScreen> {
               },
               size: 20,
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 4),
             _ControlButton(
               icon: Icons.screen_rotation_rounded,
               tooltip: 'Cambiar entre vertical y horizontal',
               onTap: _rotate,
               size: 20,
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 4),
             _ControlButton(
               icon: ref.watch(orientationLockProvider) == OrientationLock.auto
                   ? Icons.lock_open_rounded
@@ -647,6 +650,37 @@ void _hint(BuildContext context, String text) {
         behavior: SnackBarBehavior.floating,
       ),
     );
+}
+
+/// Corazón de la barra superior en pantalla completa: relleno y rojo si la
+/// canción es favorita, solo contorno si no.
+class _FavoriteControl extends ConsumerWidget {
+  const _FavoriteControl({required this.song, required this.onUsed});
+
+  final Song song;
+
+  /// Reinicia la cuenta para ocultar los controles.
+  final VoidCallback onUsed;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isFavorite = ref.watch(
+      favoriteIdsProvider.select((ids) => ids.contains(song.id)),
+    );
+    return _ControlButton(
+      icon: isFavorite
+          ? Icons.favorite_rounded
+          : Icons.favorite_border_rounded,
+      iconColor: isFavorite ? Colors.redAccent : null,
+      tooltip: isFavorite ? 'Quitar de favoritos' : 'Agregar a favoritos',
+      size: 20,
+      onTap: () {
+        HapticFeedback.lightImpact();
+        ref.read(libraryProvider.notifier).toggleFavorite(song.id);
+        onUsed();
+      },
+    );
+  }
 }
 
 /// Favorito y "agregar a playlist" de la canción actual.
@@ -900,7 +934,11 @@ class _ControlButton extends StatelessWidget {
     required this.onTap,
     this.size = 32,
     this.active = false,
+    this.iconColor,
   });
+
+  /// Color del icono cuando hay que destacarlo (p. ej. el corazón).
+  final Color? iconColor;
 
   @override
   Widget build(BuildContext context) {
@@ -909,11 +947,12 @@ class _ControlButton extends StatelessWidget {
     final Color background = active
         ? AppTheme.primary.withValues(alpha: 0.28)
         : AppTheme.textPrimary.withValues(alpha: enabled ? 0.1 : 0.04);
-    final Color foreground = active
-        ? AppTheme.primaryLight
-        : (enabled
-            ? AppTheme.textPrimary
-            : AppTheme.textPrimary.withValues(alpha: 0.35));
+    final Color foreground = iconColor ??
+        (active
+            ? AppTheme.primaryLight
+            : (enabled
+                ? AppTheme.textPrimary
+                : AppTheme.textPrimary.withValues(alpha: 0.35)));
     return Tooltip(
       message: tooltip,
       child: InkResponse(

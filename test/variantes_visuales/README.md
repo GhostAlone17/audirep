@@ -425,3 +425,20 @@ y aplicado):**
   `prefer_const` y añadió 1 deprecado, corregido). Validación:
   **94 issues** ✓ → **188/188** ✓ → **sin build hasta que se
   ordene**.
+
+**Actualización posterior (parche
+`audirep-pantalla-completa-y-color.patch`, revisado y aplicado):**
+
+- **Pantalla completa más ligera:** el fondo dejo de usar el blur de
+  GPU en cada fotograma; ahora decodifica la carátula a 32 px y la
+  estira (mismo efecto, mucho menos costo). Las carátulas
+  personalizadas también se decodifican ya al tamaño de la miniatura.
+- **Corazón en la barra de pantalla completa:** favorito al toque
+  (relleno rojo si lo es), con háptico; reinicia la cuenta de ocultar
+  controles.
+- **Fix de color personalizado:** la fila «Código» + Restablecer ya
+  no se estira (al desplegar «Más ajustes» en Ajustes se veía un
+  bloque negro interminable).
+- **Test nuevo** que despliega «Más ajustes» dentro de una lista.
+  Validación: **94 issues** ✓ → **189/189** ✓ → **sin build hasta
+  que se ordene**.

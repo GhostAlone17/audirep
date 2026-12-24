@@ -23,6 +23,10 @@ class AlbumArtWidget extends ConsumerStatefulWidget {
   /// Tope de resolución pedida (fondos borrosos no necesitan más).
   final int? maxPixels;
 
+  /// Si se indica, la imagen se decodifica a ese ancho (para fondos
+  /// difuminados, que no necesitan detalle).
+  final int? decodeWidth;
+
   const AlbumArtWidget({
     super.key,
     required this.audioId,
@@ -30,6 +34,7 @@ class AlbumArtWidget extends ConsumerStatefulWidget {
     this.size = 50,
     this.radius,
     this.maxPixels,
+    this.decodeWidth,
   });
 
   @override
@@ -104,7 +109,10 @@ class _AlbumArtWidgetState extends ConsumerState<AlbumArtWidget> {
       width: double.infinity,
       height: double.infinity,
       fit: BoxFit.cover,
-      filterQuality: FilterQuality.high,
+      cacheWidth: widget.decodeWidth ?? _pixels,
+      filterQuality: widget.decodeWidth != null
+          ? FilterQuality.medium
+          : FilterQuality.high,
       gaplessPlayback: true,
       // Si el archivo se perdió, se vuelve a la carátula normal.
       errorBuilder: (_, __, ___) => _embeddedCover(),
@@ -127,7 +135,10 @@ class _AlbumArtWidgetState extends ConsumerState<AlbumArtWidget> {
           width: double.infinity,
           height: double.infinity,
           fit: BoxFit.cover,
-          filterQuality: FilterQuality.high,
+          cacheWidth: widget.decodeWidth,
+          filterQuality: widget.decodeWidth != null
+              ? FilterQuality.medium
+              : FilterQuality.high,
           gaplessPlayback: true,
           errorBuilder: (_, __, ___) => _placeholder(),
         );

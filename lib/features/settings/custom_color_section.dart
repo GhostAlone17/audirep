@@ -194,8 +194,9 @@ class _CustomColorSectionState extends ConsumerState<CustomColorSection> {
           const SizedBox(height: 12),
           const _Preview(),
           const SizedBox(height: 12),
+          // Sin `stretch`: Ajustes es una lista con altura libre y estirar la
+          // fila le exigía altura infinita (bloque negro interminable).
           Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(
                 child: TextField(
