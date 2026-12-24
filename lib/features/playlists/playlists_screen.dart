@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:audi_rep/core/widgets/dashed_box.dart';
+import 'package:audi_rep/core/widgets/icon_row.dart';
 import 'package:audi_rep/core/files/file_actions.dart';
 import 'package:audi_rep/core/widgets/fast_scrollbar.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
@@ -55,12 +57,19 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-            child: SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: _showCreateDialog,
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('Nueva playlist'),
+            child: DashedBox(
+              onTap: _showCreateDialog,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: IconRow(
+                  icon: Icons.add_rounded,
+                  title: 'Nueva playlist',
+                  subtitle: 'Ponle nombre y carátula',
+                  trailing: Icon(
+                    Icons.chevron_right_rounded,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
               ),
             ),
           ),
@@ -338,8 +347,8 @@ class _PlaylistDialogState extends ConsumerState<_PlaylistDialog> {
 
   InputDecoration _fieldDecoration(String hint) {
     return InputDecoration(
-      hintText: hint,
-      hintStyle: TextStyle(color: AppTheme.textSecondary),
+      labelText: hint,
+      labelStyle: TextStyle(color: AppTheme.textSecondary),
       filled: true,
       fillColor: AppTheme.cardDark,
       border: OutlineInputBorder(
@@ -387,128 +396,110 @@ class _PlaylistDialogState extends ConsumerState<_PlaylistDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      backgroundColor: AppTheme.surfaceDark,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      title: Text(
-        _isEditing ? 'Editar playlist' : 'Nueva playlist',
-        style: TextStyle(color: AppTheme.textPrimary, fontSize: 20),
-      ),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: _name,
-              style: TextStyle(color: AppTheme.textPrimary),
-              decoration: _fieldDecoration('Nombre'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _desc,
-              style: TextStyle(color: AppTheme.textPrimary),
-              decoration: _fieldDecoration(
-                _isEditing ? 'Descripción' : 'Descripción (opcional)',
+    final title = _isEditing ? 'Editar playlist' : 'Nueva playlist';
+    final placeholder = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(Icons.add_photo_alternate_rounded,
+            color: AppTheme.primary, size: 40),
+        const SizedBox(height: 8),
+        Text('Elegir carátula', style: TextStyle(color: AppTheme.primary)),
+      ],
+    );
+
+    return Dialog.fullscreen(
+      backgroundColor: AppTheme.bgDark,
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Cancelar',
+                    onPressed: () => Navigator.pop(context),
+                    icon: Icon(Icons.close_rounded, color: AppTheme.textPrimary),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: AppTheme.textPrimary,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: 20),
-            // Carátula: vista previa + elegir/quitar.
-            Row(
-              children: [
-                Container(
-                  width: 56,
-                  height: 56,
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    color: AppTheme.cardDark,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: _pickedPath == null
-                      ? Icon(
-                          Icons.queue_music_rounded,
-                          color: AppTheme.primary,
-                          size: 26,
-                        )
-                      : Image.file(
-                          File(_pickedPath!),
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Icon(
-                            Icons.queue_music_rounded,
-                            color: AppTheme.primary,
-                            size: 26,
-                          ),
-                        ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Carátula',
-                        style: TextStyle(
-                          color: AppTheme.textPrimary,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Row(
-                        children: [
-                          TextButton.icon(
-                            onPressed: _pickCover,
-                            icon: Icon(
-                              Icons.image_rounded,
-                              size: 18,
-                              color: AppTheme.accent,
-                            ),
-                            label: Text(
-                              _pickedPath == null ? 'Elegir' : 'Cambiar',
-                              style: TextStyle(
-                                color: AppTheme.accent,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-                          if (_pickedPath != null)
-                            TextButton.icon(
-                              onPressed: _removeCover,
-                              icon: const Icon(
-                                Icons.close_rounded,
-                                size: 18,
-                                color: Colors.redAccent,
-                              ),
-                              label: const Text(
-                                'Quitar',
-                                style: TextStyle(
-                                  color: Colors.redAccent,
-                                  fontSize: 13,
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.only(top: 16),
+                  children: [
+                    Center(
+                      child: SizedBox(
+                        width: 180,
+                        height: 180,
+                        child: DashedBox(
+                          radius: 28,
+                          onTap: _pickCover,
+                          child: _pickedPath == null
+                              ? placeholder
+                              : Image.file(
+                                  File(_pickedPath!),
+                                  width: 180,
+                                  height: 180,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => placeholder,
                                 ),
-                              ),
-                            ),
-                        ],
+                        ),
                       ),
-                    ],
-                  ),
+                    ),
+                    if (_pickedPath != null)
+                      Center(
+                        child: TextButton.icon(
+                          onPressed: _removeCover,
+                          icon: const Icon(Icons.close_rounded,
+                              size: 18, color: Colors.redAccent),
+                          label: const Text('Quitar carátula',
+                              style: TextStyle(color: Colors.redAccent)),
+                        ),
+                      ),
+                    const SizedBox(height: 24),
+                    TextField(
+                      controller: _name,
+                      textCapitalization: TextCapitalization.sentences,
+                      style: TextStyle(color: AppTheme.textPrimary),
+                      decoration: _fieldDecoration('Nombre'),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _desc,
+                      style: TextStyle(color: AppTheme.textPrimary),
+                      decoration: _fieldDecoration(
+                        _isEditing ? 'Descripción' : 'Descripción (opcional)',
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(
-            'Cancelar',
-            style: TextStyle(color: AppTheme.textSecondary),
+              ),
+              const SizedBox(height: 12),
+              // Sin nombre no hay nada que guardar: el botón se ve apagado.
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _name,
+                builder: (context, value, _) => ElevatedButton(
+                  onPressed: value.text.trim().isEmpty ? null : _save,
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(54),
+                  ),
+                  child: Text(_isEditing ? 'Guardar' : 'Crear playlist'),
+                ),
+              ),
+            ],
           ),
         ),
-        ElevatedButton(
-          onPressed: _save,
-          child: Text(_isEditing ? 'Guardar' : 'Crear'),
-        ),
-      ],
+      ),
     );
   }
 }

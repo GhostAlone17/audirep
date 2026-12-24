@@ -1,7 +1,8 @@
+import 'package:audi_rep/core/widgets/icon_row.dart';
+import 'package:audi_rep/core/widgets/segmented_control.dart';
 import 'package:audi_rep/core/widgets/fast_scrollbar.dart';
 import 'dart:async';
 import 'package:audi_rep/core/theme/app_theme.dart';
-import 'package:audi_rep/core/widgets/choice_button.dart';
 import 'package:audi_rep/domain/entities/song.dart';
 import 'package:audi_rep/features/library/library_provider.dart';
 import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
@@ -209,14 +210,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   Widget _buildFiltersPanel() {
-    return Container(
-      margin: EdgeInsets.fromLTRB(20, 12, 20, 0),
-      padding: EdgeInsets.all(16),
-      decoration: BoxDecoration(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+      child: Material(
         color: AppTheme.cardDark,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
+        borderRadius: BorderRadius.circular(20),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Search field selector
@@ -229,20 +230,16 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             ),
           ),
           const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: _searchFields.map((f) {
-              final isSelected = _searchField == f['value'];
-              return ChoiceButton(
-                label: f['label']!,
-                selected: isSelected,
-                onTap: () {
-                  setState(() => _searchField = f['value']!);
-                  _performSearch();
-                },
-              );
-            }).toList(),
+          SegmentedControl<String>(
+            options: [
+              for (final f in _searchFields)
+                (f['value']!, f['label']!, null),
+            ],
+            value: _searchField,
+            onChanged: (v) {
+              setState(() => _searchField = v);
+              _performSearch();
+            },
           ),
           const SizedBox(height: 16),
 
@@ -256,107 +253,65 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             ),
           ),
           const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: _durationPresets.map((d) {
-              final isSelected = _minDuration == d['min'] &&
-                  _maxDuration == d['max'];
-              return ChoiceButton(
-                label: d['label'],
-                selected: isSelected,
-                onTap: () {
-                  setState(() {
-                    if (isSelected) {
-                      _minDuration = null;
-                      _maxDuration = null;
-                    } else {
-                      _minDuration = d['min'];
-                      _maxDuration = d['max'];
-                    }
-                  });
-                  _performSearch();
-                },
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 16),
-
-          // Favorites only toggle
-          Row(
-            children: [
-              Expanded(
-                child: GestureDetector(
-                  onTap: () {
-                    setState(() => _favoriteOnly = !_favoriteOnly);
-                    _performSearch();
-                  },
-                  child: Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _favoriteOnly
-                          ? Colors.redAccent.withValues(alpha: 0.15)
-                          : AppTheme.cardDarkHover,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: _favoriteOnly
-                            ? Colors.redAccent
-                            : AppTheme.cardDarkHover,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          _favoriteOnly
-                              ? Icons.favorite_rounded
-                              : Icons.favorite_border_rounded,
-                          color: _favoriteOnly
-                              ? Colors.redAccent
-                              : AppTheme.textSecondary,
-                          size: 18,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Solo favoritos',
-                          style: TextStyle(
-                            color: _favoriteOnly
-                                ? Colors.redAccent
-                                : AppTheme.textSecondary,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              // Clear filters
-              GestureDetector(
-                onTap: _clearFilters,
-                child: Container(
-                  padding: EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: AppTheme.cardDarkHover,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(
-                    Icons.filter_list_off_rounded,
-                    color: AppTheme.textSecondary,
-                    size: 20,
-                  ),
-                ),
-              ),
+          SegmentedControl<Map<String, dynamic>>(
+            options: [
+              for (final d in _durationPresets)
+                (d, d['label'] as String, null),
             ],
+            value: _durationPresets
+                .where((d) =>
+                    _minDuration == d['min'] && _maxDuration == d['max'])
+                .firstOrNull,
+            // Tocar el elegido lo quita.
+            onChanged: (d) {
+              final selected =
+                  _minDuration == d['min'] && _maxDuration == d['max'];
+              setState(() {
+                _minDuration = selected ? null : d['min'] as int?;
+                _maxDuration = selected ? null : d['max'] as int?;
+              });
+              _performSearch();
+            },
           ),
+          const SizedBox(height: 12),
+
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: IconRow(
+              icon: _favoriteOnly
+                  ? Icons.favorite_rounded
+                  : Icons.favorite_border_rounded,
+              title: 'Solo favoritos',
+            ),
+            value: _favoriteOnly,
+            activeThumbColor: AppTheme.primary,
+            onChanged: (v) {
+              setState(() => _favoriteOnly = v);
+              _performSearch();
+            },
+          ),
+
+          if (_activeFilters > 0)
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _clearFilters,
+                icon: const Icon(Icons.close_rounded, size: 18),
+                label: Text('Limpiar filtros ($_activeFilters)'),
+              ),
+            ),
         ],
+          ),
+        ),
       ),
     );
   }
+
+  int get _activeFilters => [
+        _searchField != 'all',
+        _minDuration != null || _maxDuration != null,
+        _favoriteOnly,
+      ].where((active) => active).length;
 
   Widget _buildInitialSuggestions() {
     return Center(
@@ -443,6 +398,22 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   Widget _buildResults(List<Song> results) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+          child: Text(
+            results.length == 1 ? '1 resultado' : '${results.length} resultados',
+            style: TextStyle(color: AppTheme.textSecondary, fontSize: 13),
+          ),
+        ),
+        Expanded(child: _buildResultsList(results)),
+      ],
+    );
+  }
+
+  Widget _buildResultsList(List<Song> results) {
     return FastScrollbar(
       builder: (controller) => ListView.builder(
         controller: controller,

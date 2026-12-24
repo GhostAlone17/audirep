@@ -1,4 +1,3 @@
-import 'package:audi_rep/core/widgets/choice_button.dart';
 import 'package:audi_rep/features/library/song_sort.dart';
 import 'package:audi_rep/features/library/sort_sheet.dart';
 import 'package:flutter/material.dart';
@@ -72,23 +71,23 @@ void main() {
     final chosen = <SortOrder>[];
     await openSheet(tester, SortOrder.titleAsc, chosen.add);
 
-    // Título arranca ascendente: flecha hacia arriba.
-    expect(find.byIcon(Icons.arrow_upward_rounded), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
+    await tester.tap(find.text('Descendente'));
     await tester.pumpAndSettle();
-
     expect(chosen.last, SortOrder.titleDesc);
-    expect(find.byIcon(Icons.arrow_downward_rounded), findsOneWidget);
+
+    await tester.tap(find.text('Ascendente'));
+    await tester.pumpAndSettle();
+    expect(chosen.last, SortOrder.titleAsc);
   });
 
   testWidgets('El criterio elegido queda marcado', (tester) async {
     await openSheet(tester, SortOrder.durationLong, (_) {});
 
-    ChoiceButton buttonWith(String label) => tester.widget<ChoiceButton>(
-      find.ancestor(of: find.text(label), matching: find.byType(ChoiceButton)),
+    SortOptionTile tileWith(String label) => tester.widget<SortOptionTile>(
+      find.ancestor(of: find.text(label), matching: find.byType(SortOptionTile)),
     );
 
-    expect(buttonWith('Duración').selected, isTrue);
-    expect(buttonWith('Título').selected, isFalse);
+    expect(tileWith('Duración').selected, isTrue);
+    expect(tileWith('Título').selected, isFalse);
   });
 }

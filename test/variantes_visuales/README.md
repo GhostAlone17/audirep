@@ -366,3 +366,24 @@ revisado y aplicado):**
   adaptado a `unfilteredSongsProvider`.
   Validación: 100 issues ✓ → **167/167** ✓ (+6 tests) → **sin build
   hasta que se ordene**.
+
+**Actualización posterior (parche `audirep-nueva-ui.patch`, revisado y
+aplicado):**
+
+- **UI renovada con widgets nuevos y reutilizables:** `DashedBox`
+  (borde punteado tocable), `IconRow` (fila icono + título) y
+  `SegmentedControl` (segmentado con accesibilidad). Con ellos: la hoja
+  «Ordenar por» pasa a filas con check + segmentado asc/desc; el diálogo
+  de playlist va a **pantalla completa** con carátula grande y botón
+  apagado si no hay nombre; la búsqueda usa segmentados, switch de
+  «Solo favoritos» y botón «Limpiar filtros (N)» con contador, más
+  contador de resultados; los filtros de biblioteca adoptan los mismos
+  controles.
+- Correcciones de validación: `activeColor`→`activeThumbColor` (switch
+  de búsqueda) e `InkWell` de «Carpetas» con `Material` propio (ripple
+  visible).
+- **Nueva base de analyze: 96 issues** (0 errores/0 warnings): el
+  parche eliminó 4 infos `prefer_const` netas del código que reemplazó
+  (verificado por diff completo de la salida). Validación:
+  **96 issues** ✓ → **167/167** ✓ → **sin build hasta que se
+  ordene**.

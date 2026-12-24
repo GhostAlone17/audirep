@@ -1,5 +1,6 @@
 import 'package:audi_rep/core/theme/app_theme.dart';
-import 'package:audi_rep/core/widgets/choice_button.dart';
+import 'package:audi_rep/core/widgets/icon_row.dart';
+import 'package:audi_rep/core/widgets/segmented_control.dart';
 import 'package:audi_rep/features/library/song_sort.dart';
 import 'package:flutter/material.dart';
 
@@ -68,45 +69,32 @@ void showSortSheet(
                       ),
                     ),
                     const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Ordenar por',
-                            style: TextStyle(
-                              color: AppTheme.textSecondary,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: descending ? 'Descendente' : 'Ascendente',
-                          onPressed: () => apply(flipOrder(selected)),
-                          icon: Icon(
-                            descending
-                                ? Icons.arrow_downward_rounded
-                                : Icons.arrow_upward_rounded,
-                            color: AppTheme.primary,
-                          ),
-                        ),
-                      ],
+                    Text(
+                      'Ordenar por',
+                      style: TextStyle(
+                        color: AppTheme.textPrimary,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                    const SizedBox(height: 8),
-                    // Chips compactos: las cuatro opciones caben sin desplazar
-                    // en cualquier tamaño de letra.
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final c in sortCriteria)
-                          ChoiceButton(
-                            label: c.$1,
-                            selected: selected == c.$2 || selected == c.$3,
-                            onTap: () => apply(defaultOrder(c)),
-                          ),
+                    const SizedBox(height: 12),
+                    for (final c in sortCriteria)
+                      SortOptionTile(
+                        icon: _icons[c.$2]!,
+                        label: c.$1,
+                        selected: selected == c.$2 || selected == c.$3,
+                        onTap: () => apply(defaultOrder(c)),
+                      ),
+                    const SizedBox(height: 12),
+                    SegmentedControl<bool>(
+                      options: const [
+                        (false, 'Ascendente', Icons.arrow_upward_rounded),
+                        (true, 'Descendente', Icons.arrow_downward_rounded),
                       ],
+                      value: descending,
+                      onChanged: (wanted) {
+                        if (wanted != descending) apply(flipOrder(selected));
+                      },
                     ),
                   ],
                 ),
@@ -117,4 +105,55 @@ void showSortSheet(
       },
     ),
   );
+}
+
+const Map<SortOrder, IconData> _icons = {
+  SortOrder.titleAsc: Icons.sort_by_alpha_rounded,
+  SortOrder.artistAsc: Icons.person_rounded,
+  SortOrder.dateOldest: Icons.event_rounded,
+  SortOrder.durationShort: Icons.timer_rounded,
+};
+
+/// Una opción de la hoja "Ordenar por"; la elegida queda resaltada.
+class SortOptionTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const SortOptionTile({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected
+            ? AppTheme.primary.withValues(alpha: 0.15)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: IconRow(
+              icon: icon,
+              title: label,
+              trailing: selected
+                  ? Icon(Icons.check_rounded, color: AppTheme.primary)
+                  : null,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

@@ -642,3 +642,38 @@ revisado, aplicado y validado — 100 issues ✓ → **167/167** ✓ (+6 tests,
   del DecoratedBox con fondo de la tarjeta — rompía
   `screens_redesign_test`); y el test de selección ahora sobreescribe
   `unfilteredSongsProvider` (la selección ya no mira la lista filtrada).
+
+**Actualización posterior (parche `audirep-nueva-ui.patch`):**
+revisado, aplicado y validado — **96 issues** (ver abajo) · **167/167**
+✓. Rediseño de UI:
+
+- **Widgets nuevos reutilizables** en `lib/core/widgets/`: `DashedBox`
+  (recuadro tocable con borde punteado para «agregar»), `IconRow` (icono
+  en recuadro + título/subtítulo, como las filas de Ajustes) y
+  `SegmentedControl<T>` (selector segmentado con `Semantics`, mismo
+  aspecto que el de modo claro/oscuro).
+- **Hoja «Ordenar por»:** los chips pasan a filas con icono, check de
+  elegido y segmentado Ascendente/Descendente (antes era una flecha
+  suelta). `sort_sheet_test` adaptado.
+- **Playlists:** «Nueva playlist» ahora es un `DashedBox` con `IconRow`;
+  el diálogo de crear/editar pasa a **pantalla completa**
+  (`Dialog.fullscreen`) con carátula grande (elegir/quitar dentro del
+  recuadro), nombre con capitalización de frases y botón **apagado
+  mientras el nombre esté vacío** (`ValueListenableBuilder`).
+- **Búsqueda:** panel con `SegmentedControl` (campo y duración; tocar el
+  elegido lo quita), «Solo favoritos» como switch con `IconRow`, botón
+  **«Limpiar filtros (N)»** con contador de filtros activos, y contador
+  de resultados sobre la lista.
+- **Filtros de biblioteca (Ajustes):** mismos controles nuevos
+  (`IconRow` + segmentado); «Carpetas» pasa de `ListTile` a
+  `InkWell + IconRow`.
+- Correcciones mías durante la validación (2): `activeColor` →
+  `activeThumbColor` en el switch de búsqueda (deprecado) y el
+  `InkWell` de «Carpetas» envuelto en `Material(transparency)` (sin él
+  el ripple se pinta bajo el fondo de la tarjeta; el propio parche
+  envuelve en `Material` el resto de elementos interactivos).
+- **Nueva base de analyze: 96 issues (antes 100).** El parche eliminó
+  4 infos `prefer_const_constructors` netos del código que reemplazó
+  (verificado con diff completo de la salida del analyzer: 0 errores,
+  0 warnings, 96 infos — todos de la misma categoría que antes). La
+  nueva línea base es **96**.
