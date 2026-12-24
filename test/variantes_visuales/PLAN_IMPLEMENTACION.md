@@ -607,3 +607,38 @@ Detalle:
   exitoso). Constructor con directorio inyectable para el test
   `test/app_preferences_test.dart`. Favoritos/playlists no aplican: ellos
   se guardan en la base de datos.
+
+**Actualización posterior (parche `audirep-entrega-1-y-2.patch`):**
+revisado, aplicado y validado — 100 issues ✓ → **167/167** ✓ (+6 tests,
+2 tests existentes adaptados). Entregas 1 y 2:
+
+- **Filtros de biblioteca (nueva sección «Biblioteca» en Ajustes):**
+  ocultar audios cortos (10/15/20/30/60 s, «No» = desactivado; duración
+  0 = desconocida no se oculta) y carpetas completas (hoja con switches
+  por carpeta). No borra archivos; **favoritos y playlists no cambian**
+  (favoritos leen `libraryProvider.favorites` y playlists van en la BD;
+  solo `librarySongsProvider` pasa a filtrar: lista, búsqueda, álbumes,
+  artistas, recientes y carpetas). La **selección** resuelve contra la
+  lista sin filtros (`unfilteredSongsProvider`), así que activar un
+  filtro no descartar lo seleccionado. Persiste en `AppPreferences`
+  (con el fix de prefs seguras). Tests: `library_filters_test.dart`.
+- **Contador de reproducciones:** cuenta cuando se escucha **≥ la mitad**
+  de la canción (`PlayCounter`: pasos ≤ 2 s cuentan como escuchado,
+  saltos de barra no, pausa no, repetir una vuelve a contar). Se alimenta
+  del tick de posición **con guard `!state.isStopped`** (detener/cerrar
+  no suma — coherente con el fix del 0:00) y avisa a
+  `LibraryNotifier.incrementPlayCount` (persiste en la BD). Tests:
+  `play_counter_test.dart`.
+- **Ajustes de reproducción más limpios:** se quitan los toggles de
+  Gapless, Crossfade y Normalización: `playbackConfigProvider` no lo
+  consumía nadie (eran interruptores decorativos).
+- **`trackNumber: t.playCount` eliminado** del escáner: mapeaba el
+  contador de reproducciones como número de pista, así que el chip
+  «Pista N» mostraba un dato falso; ahora no aparece (trackNumber = 0).
+- Correcciones aplicadas durante la validación (3): `activeColor` →
+  `activeThumbColor` en el nuevo `SwitchListTile` (deprecado: 101 → 100
+  issues); el `ListTile` de «Carpetas» envuelto en
+  `Material(type: transparency)` (Flutter lanza error por ListTile dentro
+  del DecoratedBox con fondo de la tarjeta — rompía
+  `screens_redesign_test`); y el test de selección ahora sobreescribe
+  `unfilteredSongsProvider` (la selección ya no mira la lista filtrada).

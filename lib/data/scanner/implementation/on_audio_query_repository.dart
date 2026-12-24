@@ -229,7 +229,6 @@ class OnAudioQuerySongRepository implements SongRepository {
       data: t.data,
       durationMs: t.durationMs,
       dateAdded: t.dateAdded,
-      trackNumber: t.playCount,
       dateModified: t.dateModified,
     );
   }

@@ -343,3 +343,26 @@ revisado y aplicado):**
   Test nuevo `app_preferences_test.dart`. Favoritos/playlists no
   aplican: ellos se guardan en la base de datos. Validación: 100 issues
   ✓ → **161/161** ✓ (+2 tests) → **sin build hasta que se ordene**.
+
+**Actualización posterior (parche `audirep-entrega-1-y-2.patch`,
+revisado y aplicado):**
+
+- **Filtros de biblioteca** (sección «Biblioteca» en Ajustes): ocultar
+  audios cortos (10–60 s) y carpetas completas. No toca archivos;
+  **favoritos y playlists quedan igual** (usan la lista cruda y la BD).
+  La selección se resuelve sin filtros, así que filtrar no descarta lo
+  seleccionado. Persiste en las preferencias (con el fix de prefs
+  seguras).
+- **Contador de reproducciones:** suma al escuchar ≥ la mitad; saltos de
+  barra y pausas no cuentan, repetir vuelve a contar. El tick lleva guard
+  `!state.isStopped`, así que **detener o cerrar la app no suma**.
+- **Se quitan Gapless/Crossfade/Normalización de Ajustes:** no los usaba
+  nadie (interruptores decorativos).
+- Se elimina el mapeo erróneo `trackNumber: t.playCount` (el chip
+  «Pista N» mostraba el contador de reproducciones; ya no aparece).
+- Correcciones de validación: `activeColor`→`activeThumbColor`
+  (deprecado), `ListTile` de «Carpetas» envuelto en `Material`
+  transparente (error de Flutter en la tarjeta) y test de selección
+  adaptado a `unfilteredSongsProvider`.
+  Validación: 100 issues ✓ → **167/167** ✓ (+6 tests) → **sin build
+  hasta que se ordene**.

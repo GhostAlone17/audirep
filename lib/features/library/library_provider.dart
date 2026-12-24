@@ -3,6 +3,7 @@ import 'package:audi_rep/data/scanner/implementation/audio_scanner_service.dart'
 import 'package:audi_rep/data/scanner/interfaces/song_repository.dart';
 import 'package:audi_rep/domain/entities/song.dart';
 import 'package:audi_rep/features/library/folder_groups.dart';
+import 'package:audi_rep/features/library/library_filters.dart';
 import 'package:audi_rep/features/library/hidden_songs.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -152,10 +153,19 @@ final libraryProvider =
   return LibraryNotifier(scanner, repo);
 });
 
-final librarySongsProvider = Provider<List<Song>>((ref) {
+/// Todo menos lo quitado a mano, SIN los filtros de duración ni carpetas.
+final unfilteredSongsProvider = Provider<List<Song>>((ref) {
   return filterHidden(
     ref.watch(libraryProvider).songs,
     ref.watch(hiddenSongsProvider),
+  );
+});
+
+/// Lo que se ve en la biblioteca, álbumes, artistas y carpetas.
+final librarySongsProvider = Provider<List<Song>>((ref) {
+  return applyFilters(
+    ref.watch(unfilteredSongsProvider),
+    ref.watch(libraryFiltersProvider),
   );
 });
 
@@ -221,8 +231,11 @@ final folderGroupsProvider = Provider<List<FolderGroup>>((ref) {
 });
 
 final searchResultsProvider = Provider<List<Song>>((ref) {
-  return filterHidden(
-    ref.watch(libraryProvider).searchResults,
-    ref.watch(hiddenSongsProvider),
+  return applyFilters(
+    filterHidden(
+      ref.watch(libraryProvider).searchResults,
+      ref.watch(hiddenSongsProvider),
+    ),
+    ref.watch(libraryFiltersProvider),
   );
 });

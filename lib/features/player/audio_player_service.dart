@@ -9,6 +9,7 @@ import 'package:audi_rep/features/library/custom_covers.dart';
 import 'package:audi_rep/features/library/library_provider.dart';
 import 'package:audi_rep/features/player/audio_handler.dart';
 import 'package:audi_rep/features/player/audio_player_state.dart';
+import 'package:audi_rep/features/player/play_counter.dart';
 import 'package:audi_rep/features/player/play_queue.dart';
 import 'package:audi_rep/features/visualizer/beat_chart.dart';
 import 'package:audi_rep/features/widget/widget_bridge.dart';
@@ -57,6 +58,11 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState>
   DateTime _lastPositionSave = DateTime.fromMillisecondsSinceEpoch(0);
   bool _completionHandled = false;
   bool _sessionRestored = false;
+
+  final PlayCounter _playCounter = PlayCounter();
+
+  /// Avisa cuando una canción ya cuenta como reproducida.
+  void Function(String songId)? onPlayed;
 
   /// La pantalla del reproductor está pidiendo datos para las ondas.
   bool _visualizerWanted = false;
@@ -114,6 +120,17 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState>
           _lastPositionSave = now;
           _savePosition();
         }
+      }
+      final song = state.currentSong;
+      if (song != null &&
+          !state.isStopped &&
+          _playCounter.update(
+            songId: song.id,
+            position: pos,
+            duration: state.duration,
+            playing: state.isPlaying,
+          )) {
+        onPlayed?.call(song.id);
       }
     }));
     _subs.add(p.durationStream.listen((dur) {
@@ -580,6 +597,8 @@ final audioPlayerServiceProvider =
     prefs: prefs,
     keepPlaying: ref.read(initialKeepPlayingProvider),
   );
+  service.onPlayed =
+      (id) => ref.read(libraryProvider.notifier).incrementPlayCount(id);
   // Golpes guardados en disco: lo comparten el visualizador (al abrirla) y el
   // precalentamiento del reproductor (al empezar a sonar cada canción).
   BeatSync.store = ref.read(beatStoreProvider);

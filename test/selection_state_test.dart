@@ -78,7 +78,9 @@ void main() {
     // por una lista fija para poder probar solo el filtrado.
     final container = ProviderContainer(
       overrides: [
-        librarySongsProvider.overrideWithValue([
+        // La selección resuelve contra la lista SIN filtros: filtrar no debe
+        // descartar lo que ya estaba seleccionado.
+        unfilteredSongsProvider.overrideWithValue([
           _song('1'),
           _song('2'),
           _song('4'),

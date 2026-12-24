@@ -4,6 +4,7 @@ import 'package:audi_rep/core/preferences/app_preferences.dart';
 import 'package:audi_rep/core/providers/theme_provider.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/features/player/audio_player_service.dart';
+import 'package:audi_rep/features/settings/library_filters_section.dart';
 import 'package:audi_rep/features/settings/playback_settings_section.dart';
 import 'package:audi_rep/features/visualizer/beat_chart.dart';
 import 'package:audi_rep/features/visualizer/visualizer_settings.dart';
@@ -84,6 +85,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             const SizedBox(height: 12),
             const _SettingsCard(
               child: PlaybackSettingsSection(),
+            ),
+            const SizedBox(height: 24),
+
+            // ── Biblioteca ──
+            _SectionTitle('Biblioteca'),
+            const SizedBox(height: 12),
+            const _SettingsCard(
+              child: LibraryFiltersSection(),
             ),
             const SizedBox(height: 24),
 

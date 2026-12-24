@@ -183,7 +183,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  songs.isEmpty ? 'Preparando…' : '${songs.length} canciones',
+                  ref.watch(unfilteredSongsProvider).isEmpty
+                      ? 'Preparando…'
+                      : '${songs.length} canciones',
                   style: TextStyle(
                     color: AppTheme.textSecondary,
                     fontSize: 14,
@@ -301,7 +303,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       return _buildErrorState(error);
     }
 
-    if (songs.isEmpty) {
+    // Con filtros puede no verse ninguna canción y aun así haber música:
+    // las pestañas (favoritos, playlists) deben seguir ahí.
+    if (ref.watch(unfilteredSongsProvider).isEmpty) {
       if (_permissionGranted == false) return _buildPermissionState();
       return (isScanning || _permissionGranted == null)
           ? _buildScanningState()

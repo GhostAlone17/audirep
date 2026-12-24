@@ -46,6 +46,6 @@ final selectionActiveProvider = Provider<bool>((ref) {
 final selectedSongsProvider = Provider<List<Song>>((ref) {
   final ids = ref.watch(selectionProvider);
   if (ids.isEmpty) return const [];
-  final byId = {for (final s in ref.watch(librarySongsProvider)) s.id: s};
+  final byId = {for (final s in ref.watch(unfilteredSongsProvider)) s.id: s};
   return [for (final id in ids) if (byId[id] != null) byId[id]!];
 });
