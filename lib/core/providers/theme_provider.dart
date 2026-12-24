@@ -7,17 +7,47 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Tema (paleta de colores) elegido por el usuario.
 class PaletteNotifier extends StateNotifier<AppPalette> {
-  PaletteNotifier(this._prefs) : super(AppTheme.palette);
+  PaletteNotifier(this._prefs) : super(AppTheme.palette) {
+    if (state.isCustom) lastCustom = state.customRgb;
+    unawaited(_loadLastCustom());
+  }
 
   /// Clave en preferencias; `main()` la lee antes de pintar.
   static const String prefKey = 'theme.palette';
 
+  /// Último color personalizado, para que el círculo "Personalizado" lo
+  /// muestre aunque se haya elegido otra paleta.
+  static const String lastCustomKey = 'theme.customLast';
+
   final AppPreferences _prefs;
 
-  void select(AppPalette palette) {
+  /// Último color personalizado elegido (0xRRGGBB).
+  int lastCustom = AppPalette.defaultCustomRgb;
+
+  Future<void> _loadLastCustom() async {
+    final saved = await _prefs.getString(lastCustomKey);
+    final rgb = saved == null ? null : int.tryParse(saved, radix: 16);
+    if (rgb != null && mounted && !state.isCustom) lastCustom = rgb;
+  }
+
+  /// Aplica la paleta. Con [save] en false solo la muestra (mientras se
+  /// arrastra el selector de color); [save] guarda la que esté activa.
+  void select(AppPalette palette, {bool save = true}) {
     AppTheme.palette = palette; // antes de avisar: la UI la lee al repintar
+    if (palette.isCustom) lastCustom = palette.customRgb;
     state = palette;
-    unawaited(_prefs.setString(prefKey, palette.id));
+    if (save) this.save();
+  }
+
+  /// Guarda la paleta activa (y el último color personalizado).
+  void save() {
+    unawaited(_prefs.setString(prefKey, state.id));
+    if (state.isCustom) {
+      unawaited(_prefs.setString(
+        lastCustomKey,
+        state.customRgb.toRadixString(16).padLeft(6, '0'),
+      ));
+    }
   }
 }
 

@@ -10,6 +10,7 @@ import 'package:audi_rep/features/visualizer/beat_chart.dart';
 import 'package:audi_rep/features/visualizer/visualizer_settings.dart';
 import 'package:audi_rep/features/visualizer/wave_style_picker.dart';
 import 'package:audi_rep/features/settings/sleep_timer_service.dart';
+import 'package:audi_rep/features/settings/custom_color_section.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -550,6 +551,8 @@ class _PaletteStrip extends ConsumerWidget {
               physics: const BouncingScrollPhysics(),
               child: Row(
                 children: [
+                  _CustomSwatch(current: current),
+                  const SizedBox(width: 12),
                   for (final palette in AppPalette.all) ...[
                     Semantics(
                       button: true,
@@ -598,7 +601,54 @@ class _PaletteStrip extends ConsumerWidget {
               fontSize: 12,
             ),
           ),
+          const SizedBox(height: 8),
+          const CustomColorSection(),
         ],
+      ),
+    );
+  }
+}
+
+/// Primer círculo de la tira: el color personalizado. Muestra el último que
+/// se eligió y, al tocarlo, lo aplica.
+class _CustomSwatch extends ConsumerWidget {
+  const _CustomSwatch({required this.current});
+
+  final AppPalette current;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final notifier = ref.read(paletteProvider.notifier);
+    final selected = current.isCustom;
+    final color = Color(
+      0xFF000000 | (selected ? current.customRgb : notifier.lastCustom),
+    );
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: 'Color personalizado',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(24),
+        onTap: () =>
+            notifier.select(AppPalette.custom(notifier.lastCustom)),
+        child: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: color,
+            border: Border.all(
+              color: selected ? Colors.white : Colors.transparent,
+              width: 3,
+            ),
+          ),
+          child: Icon(
+            selected ? Icons.check_rounded : Icons.tune_rounded,
+            size: 18,
+            color: Colors.white,
+          ),
+        ),
       ),
     );
   }

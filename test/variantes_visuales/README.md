@@ -400,3 +400,28 @@ aplicado):**
   por si la hoja se cierra en el camino.
   Validación: **96 issues** ✓ → **167/167** ✓ → **sin build hasta que
   se ordene**.
+
+**Actualización posterior (parche `audirep-cola-y-color.patch`, revisado
+y aplicado):**
+
+- **Cola reordenable:** la hoja «Cola» muestra «Sonando ahora» y
+  «A continuación · N»; las pendientes se arrastran por las tres
+  líneas (el cambio solo toca la cola) y tocar una salta sin
+  reordenar. Se guarda ya el orden en que suena (aleatorio y cambios a
+  mano incluidos) y al reabrir se restaura sin re-barajar; compatible
+  con sesiones de versiones anteriores.
+- **Color personalizado:** círculo «Personalizado» primero en la tira
+  (recuerda el último color elegido) y sección debajo con barra de
+  tono (aplica al instante, throttle 70 ms), caja intensidad/brillo,
+  código hex y «Restablecer» a la paleta de entrada. Lo arrastrado sin
+  soltar se guarda al salir de la pantalla.
+- **Tests:** +21 (`color_math_test` 12 y `play_queue_test` +9).
+- Correcciones de validación: `Semantics` de la barra de tono sin
+  `increasedValue`/`decreasedValue` (crash en runtime al bombar
+  Ajustes, hacía fallar `screens_redesign_test`) y `onReorder`
+  deprecado en Flutter 3.44 → migrado a `onReorderItem` (newIndex ya
+  ajustado).
+- **Nueva base de analyze: 94 issues** (antes 96; el parche quitó 2
+  `prefer_const` y añadió 1 deprecado, corregido). Validación:
+  **94 issues** ✓ → **188/188** ✓ → **sin build hasta que se
+  ordene**.

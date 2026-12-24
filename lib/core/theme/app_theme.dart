@@ -1,3 +1,4 @@
+import 'package:audi_rep/core/theme/color_math.dart';
 import 'package:flutter/material.dart';
 
 /// Colores de un tema. El texto es el mismo en todos (todos son oscuros).
@@ -186,8 +187,43 @@ class AppPalette {
     ),
   ];
 
-  static AppPalette byId(String? id) =>
-      all.firstWhere((p) => p.id == id, orElse: () => blue);
+  /// Prefijo del id de una paleta hecha por el usuario: `custom:E8590C`.
+  static const String customPrefix = 'custom:';
+
+  /// Color por defecto del selector personalizado.
+  static const int defaultCustomRgb = 0xE8590C;
+
+  /// Paleta hecha a partir de un solo color; el resto sale de él (ver
+  /// [deriveColors]).
+  factory AppPalette.custom(int rgb) {
+    final d = deriveColors(rgb);
+    Color c(int v) => Color(0xFF000000 | v);
+    return AppPalette(
+      id: '$customPrefix${formatHex(rgb).substring(1)}',
+      name: 'Personalizado',
+      primary: c(d.primary),
+      primaryLight: c(d.primaryLight),
+      accent: c(d.accent),
+      surface: c(d.surface),
+      card: c(d.card),
+      cardHover: c(d.cardHover),
+      nav: c(d.nav),
+    );
+  }
+
+  bool get isCustom => id.startsWith(customPrefix);
+
+  /// Color elegido por el usuario (solo si [isCustom]).
+  int get customRgb =>
+      parseHex(id.substring(customPrefix.length)) ?? defaultCustomRgb;
+
+  static AppPalette byId(String? id) {
+    if (id != null && id.startsWith(customPrefix)) {
+      final rgb = parseHex(id.substring(customPrefix.length));
+      if (rgb != null) return AppPalette.custom(rgb);
+    }
+    return all.firstWhere((p) => p.id == id, orElse: () => blue);
+  }
 }
 
 /// Tema de la aplicación: Material Design 3 con paleta elegible y modo

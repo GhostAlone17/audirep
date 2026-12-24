@@ -696,3 +696,47 @@ correcciones necesarias:
   escuchan con `ref.listen` en `build` → el conteo y las canciones se
   actualizan sin volver a entrar. El notifier se lee **antes** de los
   `await` (la hoja puede cerrarse en medio) — patrón correcto.
+
+**Actualización posterior (parche `audirep-cola-y-color.patch`):**
+revisado, aplicado y validado — **94 issues** (ver abajo) · **188/188**
+✓ (+21 tests). Cola reordenable y color personalizado compacto:
+
+- **Cola reordenable** (`queue_sheet`): la hoja pasa a
+  `ReorderableListView` con encabezados «Cola actual» / «Sonando ahora» /
+  «A continuación · N»; las pendientes se arrastran por las tres líneas
+  (solo se mueve la copia que suena: ni biblioteca ni playlists) y
+  tocar una salta sin reordenar. `PlayQueue` gana
+  `playOrder`/`position`/`upcomingCount`/`moveUpcoming`/`jumpTo`/
+  `restore`; `_saveQueue` ahora guarda el **orden en que suena** (con
+  aleatorio y cambios a mano, ventana desplazada sobre `position`) y la
+  restauración usa `restore` sin re-barajar — compatible con sesiones
+  guardadas por versiones anteriores (mismo formato de ids).
+- **Color personalizado:** `AppPalette.custom(rgb)` (id `custom:RRGGBB`)
+  con `color_math.dart` puro (HSV/HSL + `deriveColors` con luminosidad
+  acotada 0.32–0.70), primer círculo «Personalizado» en la tira que
+  recuerda el último color (`theme.customLast`), y
+  `CustomColorSection` debajo: barra de tono con throttle de 70 ms,
+  caja intensidad/brillo desplegable («Más ajustes»), código hex con
+  validación y «Restablecer» (vuelve a la paleta de al abrir Ajustes).
+  Persistencia segura: un arrastre sin soltar se guarda en `dispose`
+  vía `scheduleMicrotask` (sin `ref` colgado); arrastrar aplica al
+  instante (`select(save: false)`) y solo se guarda al soltar.
+- **Tests nuevos:** `color_math_test` (12, Dart puro) y
+  `play_queue_test` (+9: mover pendientes, límites, `jumpTo`,
+  `restore`, aleatorio on/off).
+- **Correcciones mías durante la validación (2):**
+  1. `Semantics(slider:)` de la barra de tono sin `increasedValue`/
+     `decreasedValue`: con `onIncrease`/`onDecrease`, Flutter exige
+     `value` + `increasedValue` (o ninguno) — revienta en runtime al
+     bombar Ajustes y hacía fallar `screens_redesign_test` (3
+     excepciones).
+  2. `onReorder` de `ReorderableListView` deprecado en Flutter 3.44
+     (info nueva `deprecated_member_use`) → migrado a `onReorderItem`,
+     que ya entrega `newIndex` ajustado tras quitar la fila (se quitó
+     el `newIndex--` manual; semántica equivalente verificada en el
+     código del SDK).
+- **Nueva base de analyze: 94 issues (antes 96).** El parche eliminó
+  2 `prefer_const` netas de `queue_sheet` y añadió 1 info de deprecado
+  (corregida en la migración): 96 → 95 → 94. Verificado por diff
+  completo de la salida: 0 errores, 0 warnings, 94 infos — todos de
+  las mismas categorías que antes.

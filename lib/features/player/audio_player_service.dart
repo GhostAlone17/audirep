@@ -93,6 +93,26 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState>
   List<Song> get queueSongs => _queue.songs;
   int get queueIndex => _queue.currentIndex;
 
+  /// Cola en el orden en que suena y posición de la actual (hoja "Cola").
+  List<Song> get queuePlayOrder => _queue.playOrder;
+  int get queuePosition => _queue.position;
+
+  /// Mueve una canción pendiente dentro de la cola actual. Solo cambia la
+  /// copia que se está reproduciendo, nunca la biblioteca ni las playlists.
+  void moveInQueue(int from, int to) {
+    if (!_queue.moveUpcoming(from, to)) return;
+    _syncQueueFlags();
+    unawaited(_saveQueue());
+  }
+
+  /// Reproduce la canción que está en esa posición de la cola, sin cambiar
+  /// el orden de las demás.
+  Future<void> playQueueAt(int position) async {
+    final song = _queue.jumpTo(position);
+    if (song == null) return;
+    await _load(song);
+  }
+
   /// Próximas canciones en orden de reproducción (para el widget de inicio).
   List<Song> upcomingSongs(int count) => _queue.upcoming(count);
 
@@ -420,11 +440,12 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState>
     final prefs = _prefs;
     final current = _queue.current;
     if (prefs == null || current == null) return;
-    final songs = _queue.songs;
+    // Se guarda en el orden en que suena (aleatorio y cambios a mano).
+    final songs = _queue.playOrder;
     var start = 0;
     var end = songs.length;
     if (songs.length > _persistWindow) {
-      start = (_queue.currentIndex - _persistWindow ~/ 2)
+      start = (_queue.position - _persistWindow ~/ 2)
           .clamp(0, songs.length - _persistWindow)
           .toInt();
       end = start + _persistWindow;
@@ -485,7 +506,7 @@ class AudioPlayerService extends StateNotifier<AudioPlayerState>
       final index = songs.indexWhere((s) => s.id == info['id']);
       if (index < 0) return;
 
-      _queue.setSongs(songs, index);
+      _queue.restore(songs, index); // ya viene en orden de reproducción
       final ok = await _load(
         songs[index],
         autoPlay: false,
