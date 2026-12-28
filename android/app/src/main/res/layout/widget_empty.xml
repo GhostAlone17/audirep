@@ -1,34 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Estado vacío: no hay nada en reproducción -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Estado vacío -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/wg_container"
     android:layout_width="match_parent"
+    android:layout_height="match_parent">
+<ImageView
+    android:id="@+id/wg_bg"
+    android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/wg_bg"
-    android:gravity="center"
+    android:contentDescription="@null"
+    android:scaleType="fitXY"
+    android:src="@drawable/wg_surface" />
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
     android:orientation="vertical"
+    android:gravity="center"
     android:padding="10dp">
-
-    <ImageView
-        android:layout_width="24dp"
-        android:layout_height="24dp"
-        android:contentDescription="@null"
-        android:src="@drawable/wg_ic_music" />
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="5dp"
-        android:text="Nada en reproducción"
-        android:textColor="#EAEAEA"
-        android:textSize="12sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="1dp"
-        android:text="Toca para abrir AudiRep"
-        android:textColor="#5B6474"
-        android:textSize="10sp" />
+<ImageView
+    android:id="@+id/wg_art"
+    android:layout_width="28dp"
+    android:layout_height="28dp"
+    android:contentDescription="@null"
+    android:src="@drawable/wg_ic_music" />
+<TextView
+    android:id="@+id/wg_title"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="5dp"
+    android:text="Nada en reproducción"
+    android:textSize="13sp"
+    android:textStyle="bold" />
+<TextView
+    android:id="@+id/wg_artist"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:text="Toca para abrir AudiRep"
+    android:textSize="11sp" />
 </LinearLayout>
+</FrameLayout>

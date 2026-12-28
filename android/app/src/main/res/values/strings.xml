@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_description">Reproducción actual, siguientes canciones y atajos de AudiRep</string>
+    <string name="widget_description">Reproductor. Estíralo para ver lo que sigue.</string>
+    <string name="widget_waves_description">Reproductor con ondas y duración</string>
 </resources>

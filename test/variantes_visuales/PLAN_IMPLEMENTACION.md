@@ -835,3 +835,51 @@ tono:
 - **Tests nuevos** `ringtone_notice_test`: 6 (reloj, rango, formulario
   sin aviso, guardando sin botones, listo con tramo/duración, y
   permisos/fallo con salida).
+
+**Actualización posterior (parche `audirep-widgets.patch`):**
+revisado, aplicado y validado — **94 issues** ✓ (base mantenida, diff
+completo: 0 infos nuevos) · **199/199** ✓ (+1 test). **Una corrección
+propia** (ver abajo). Widgets de pantalla de inicio rediseñados:
+
+- **Tres diseños según tamaño:** el widget principal («AudiRep ·
+  Reproductor») elige entre **compacto 4×1** (`widget_compact.xml`),
+  **reproductor 4×2** (`widget_player.xml`, con «A continuación» y
+  hasta 3 filas) o **reproductor con cola** según el alto disponible
+  (`onAppWidgetOptionsChanged` reevalúa al redimensionar); widget
+  nuevo **«AudiRep · Ondas»** 4×2 (`widget_waves.xml`) con barras de
+  ondas dibujadas por código, cronómetro y duración.
+- **Nativo:** `WidgetUi.kt` (nuevo) extrae las piezas comunes (fondo,
+  carátula con esquinas redondeadas, textos, botones, tiempos con
+  `Chronometer` que avanza solo, progreso y ondas como `Bitmap`);
+  `WidgetColors` lee `widget.color.*` para que el widget combine con
+  el tema; se eliminan los drawables antiguos (`wg_bg`, `wg_art_bg`,
+  `wg_btn_play`, `wg_progress`) y los layouts `widget_w1`/`widget_w3`.
+- **Aleatorio y favorito desde el widget:** `WidgetActionReceiver`
+  (nuevo) se conecta con `MediaBrowserCompat` a `audio_service` y
+  envía `toggleShuffle`/`toggleFavorite` como `customAction`
+  (`goAsync()` con tope de 5 s); dependencia `androidx.media:media:1.7.0`
+  (misma versión que audio_service).
+- **Lado Dart:** `WidgetBridge` gana claves `widget.song.shuffle`,
+  `widget.song.favorite`, `widget.song.artId` (evita mostrar la
+  carátula de otra canción), `widget.song.positionAt` (el nativo
+  estima la posición mientras no llega redibujado) y `widget.color.*`
+  (6 colores del tema); envío encadenado (`_pending`) para que dos
+  actualizaciones no mezclen canciones, firma de todo el payload
+  (salvo posición) para no redibujar sin cambios, salto > 3 s detectado
+  como scrub; `refresh()`/`scheduleRefresh()` re-dibujan al cambiar
+  favorito o tema (`ref.listen` en el servicio); `customAction` del
+  handler atiende `toggleShuffle`.
+- **Mi corrección (1):** `WidgetUi.base()` asignaba click a `wg_art`
+  en **todos** los layouts, pero `widget_waves.xml` no tiene carátula →
+  `RemoteViews` lanzaría excepción al aplicar (el widget de ondas no
+  se dibujaría). Movido el click de `wg_art` a
+  `AudiRepWidgetProvider.draw()` (compacto y player sí la tienen).
+- **Verificaciones previas:** cruce automatizado completo de recursos
+  (0 `R.id`/`R.layout`/`R.drawable`/`@drawable`/`@string`/`@xml`
+  rotos), claves `widget.*` idénticas entre Kotlin y Dart (6 colores a
+  juego), `shuffle` en `AudioPlayerState`, `toggleShuffle` en el
+  servicio, `paletteProvider`/`themeModeProvider`, miembros de
+  `AppTheme`, `toARGB32` en el SDK y `wg_progress` como `ImageView`
+  en los 4 layouts.
+- **Test nuevo** `home_widgets_test`: payload con aleatorio,
+  favorito y momento de posición.

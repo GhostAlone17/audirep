@@ -475,3 +475,26 @@ revisado y aplicado):**
   prueban sin widgets.
   Validación: **94 issues** ✓ → **198/198** ✓ → **sin build hasta
   que se ordene**.
+
+**Actualización posterior (parche `audirep-widgets.patch`, revisado y
+aplicado):**
+
+- **Widgets rediseñados:** el principal se adapta al tamaño
+  (compacto 4×1 con barra de progreso; reproductor 4×2 con «A
+  continuación» y hasta 3 filas), y hay un widget nuevo de **Ondas**
+  (barras, cronómetro que avanza solo y duración). Ambos usan los
+  colores del tema de la app y muestran la carátula redondeada.
+- **Aleatorio y favorito desde el widget:** los botones envían la
+  orden a la sesión de audio sin abrir la app; el estado (corazón
+  lleno/vacío, aleatorio activo) se refresca al cambiar.
+- **Sin redibujos inútiles:** solo se actualiza cuando cambia algo
+  (canción, estado, colores, favorito) o cada 15 s con música en
+  marcha; el reproductor estima la posición él solo entre redibujos.
+- **Corrección aplicada:** el widget de ondas no tenía la carátula y
+  el código le asignaba igual un click → movido al provider que sí
+  la tiene (si no, el widget de ondas no se habría dibujado).
+- Verificado: cruce completo de recursos Kotlin/Android (0 ids,
+  layouts, drawables o strings rotos), claves SharedPreferences
+  idénticas entre Kotlin y Dart y APIs Dart existentes.
+  Validación: **94 issues** ✓ → **199/199** ✓ → **sin build hasta
+  que se ordene**.

@@ -110,5 +110,18 @@ void main() {
       expect(payload[WidgetBridge.kQueue], '[{"t":"Canción 1","a":"Artista"},'
           '{"t":"Canción 2","a":"Artista"}]');
     });
+  
+    test('lleva aleatorio, favorito y el momento de la posición', () {
+      final at = DateTime.fromMillisecondsSinceEpoch(1000);
+      final payload = WidgetBridge.buildPayload(
+        AudioPlayerState(currentSong: _songs(1).first, shuffle: true),
+        const [],
+        favorite: true,
+        now: at,
+      );
+      expect(payload[WidgetBridge.kShuffle], '1');
+      expect(payload[WidgetBridge.kFavorite], '1');
+      expect(payload[WidgetBridge.kPositionAt], '1000');
+    });
   });
 }

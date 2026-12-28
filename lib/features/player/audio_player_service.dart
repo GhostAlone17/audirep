@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:audi_rep/core/providers/theme_provider.dart';
 import 'package:audi_rep/core/native/audio_native_bridge.dart';
 import 'package:audi_rep/core/preferences/app_preferences.dart';
 import 'package:audi_rep/data/scanner/implementation/audio_scanner_service.dart';
@@ -641,15 +642,22 @@ final audioPlayerServiceProvider =
       toggleFavorite: (id) =>
           ref.read(libraryProvider.notifier).toggleFavorite(id),
       isFavorite: (id) => ref.read(favoriteIdsProvider).contains(id),
+      toggleShuffle: service.toggleShuffle,
     );
-    // El favorito puede cambiar sin que cambie el reproductor: hay que
-    // redibujar el corazón de la notificación.
-    ref.listen(favoriteIdsProvider, (_, __) => handler.refreshControls());
     final removeListener =
         service.addListener(handler.publish, fireImmediately: false);
     // Widgets de pantalla de inicio: reciben canción, carátula y cola.
     final bridge = WidgetBridge.instance;
+    bridge.isFavorite = (id) => ref.read(favoriteIdsProvider).contains(id);
     bridge.attachHandler(handler);
+    // El favorito y el tema cambian sin que cambie el reproductor: hay que
+    // redibujar la notificación y los widgets.
+    ref.listen(favoriteIdsProvider, (_, __) {
+      handler.refreshControls();
+      bridge.refresh();
+    });
+    ref.listen(paletteProvider, (_, __) => bridge.scheduleRefresh());
+    ref.listen(themeModeProvider, (_, __) => bridge.scheduleRefresh());
     final removeWidgetListener = service.addListener(
       (s) => bridge.sync(
         s,

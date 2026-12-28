@@ -121,3 +121,9 @@ tasks.configureEach {
         dependsOn(stripNativeLibsManually)
     }
 }
+
+dependencies {
+    // MediaBrowserCompat: aleatorio y favorito desde los widgets. Misma
+    // versión que usa audio_service.
+    implementation("androidx.media:media:1.7.0")
+}
