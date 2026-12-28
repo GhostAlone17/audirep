@@ -2,7 +2,7 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_waves_description"
     android:initialLayout="@layout/widget_empty"
-    android:previewLayout="@layout/widget_waves"
+    android:previewLayout="@layout/widget_preview_waves"
     android:minWidth="250dp"
     android:minHeight="110dp"
     android:minResizeWidth="180dp"

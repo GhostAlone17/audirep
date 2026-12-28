@@ -10,7 +10,8 @@
     android:layout_height="match_parent"
     android:contentDescription="@null"
     android:scaleType="fitXY"
-    android:src="@drawable/wg_surface" />
+    android:src="@drawable/wg_surface"
+    android:tint="#16213E" />
 <LinearLayout
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -39,14 +40,16 @@
     android:ellipsize="end"
     android:maxLines="1"
     android:textSize="13sp"
-    android:textStyle="bold" />
+    android:textStyle="bold"
+    android:textColor="#EAEAEA" />
 <TextView
     android:id="@+id/wg_artist"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:ellipsize="end"
     android:maxLines="1"
-    android:textSize="11sp" />
+    android:textSize="11sp"
+    android:textColor="#B2B2B2" />
 <ImageView
     android:id="@+id/wg_progress"
     android:layout_width="match_parent"
@@ -63,7 +66,8 @@
     android:contentDescription="Anterior"
     android:padding="7dp"
     android:scaleType="fitCenter"
-    android:src="@drawable/wg_ic_prev" />
+    android:src="@drawable/wg_ic_prev"
+    android:tint="#EAEAEA" />
 <FrameLayout
     android:layout_width="38dp"
     android:layout_height="38dp">
@@ -72,7 +76,8 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:contentDescription="@null"
-    android:src="@drawable/wg_circle" />
+    android:src="@drawable/wg_circle"
+    android:tint="#0984E3" />
 <ImageButton
     android:id="@+id/wg_play"
     android:layout_width="38dp"
@@ -81,7 +86,8 @@
     android:contentDescription="Reproducir o pausar"
     android:padding="9dp"
     android:scaleType="fitCenter"
-    android:src="@drawable/wg_ic_play" />
+    android:src="@drawable/wg_ic_play"
+    android:tint="#FFFFFF" />
 </FrameLayout>
 <ImageButton
     android:id="@+id/wg_next"
@@ -91,6 +97,7 @@
     android:contentDescription="Siguiente"
     android:padding="7dp"
     android:scaleType="fitCenter"
-    android:src="@drawable/wg_ic_next" />
+    android:src="@drawable/wg_ic_next"
+    android:tint="#EAEAEA" />
 </LinearLayout>
 </FrameLayout>

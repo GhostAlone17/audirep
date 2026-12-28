@@ -883,3 +883,55 @@ propia** (ver abajo). Widgets de pantalla de inicio rediseñados:
   en los 4 layouts.
 - **Test nuevo** `home_widgets_test`: payload con aleatorio,
   favorito y momento de posición.
+
+**Actualización posterior (parche `audirep-widgets-ajustes.patch`):**
+revisado, aplicado y validado — **94 issues** ✓ (base mantenida, diff
+completo: 0 infos nuevos) · **199/199** ✓ (sin tests nuevos).
+**Una corrección propia** (ver abajo). Ajustes de widgets:
+
+- **Widget «AudiRep · Con cola» (4×4), nuevo:** receiver
+  `AudiRepQueueWidgetProvider` + `widget_queue.xml` + `audi_rep_queue_info.xml`;
+  cabecera grande con carátula, transporte y «A continuación» con
+  hasta 3 filas **con mini-carátula** (el JSON de cola ahora lleva
+  `p` = ruta de imagen por canción). El reproductor 4×2 deja de
+  mostrar la cola (ahora es un widget aparte).
+- **Ondas animadas:** `widget_waves.xml` gana un `ViewFlipper` con 6
+  cuadros (`wg_f0…wg_f5`, soportado por `RemoteViews`); mientras
+  suena se alternan cada 220 ms (`waves(progress, colors, frame)`
+  escala las barras con `sin()`), en pausa se muestra la barra fija.
+  Gradiente vertical en las barras ya reproducidas.
+- **Vista previa en el selector:** layouts estáticos
+  `widget_preview_player/queue/waves` (+ drawables `wg_preview_*`)
+  para que el selector muestre el widget con datos de mentira en vez
+  del layout real.
+- **Colores fijos en los layouts** (`android:tint` de fondo, botones
+  y textos) para que el primer dibujado —antes de que Flutter envíe
+  el tema— ya se vea bien; el tema sigue mandando después.
+- **Carátulas fuera de MediaStore:** `audio_handler` deja de
+  publicar la carátula en `MediaStore` (aparecía en la **galería**);
+  se publica una sola vez `pruneArtwork([])` para borrar las
+  anteriores y `artUri` pasa a `file://`. La notificación sigue
+  con su bitmap (el fondo nítido de One UI v al `content://` —
+  posible pérdida de nitidez del fondo, decidida en el parche).
+- **Carátulas de widgets por canción:** nuevo `widget_art.dart`
+  (`widgetArtPath`: carátula del usuario o incrustada de 200 px en
+  la carpeta temporal, podada a 20); `WidgetBridge` ya no escucha
+  `mediaItem` (`attachHandler` eliminado) sino que pide `artPath`
+  por canción en cada envío y recalca `kArt`/`kQueue`; `reloadArt()`
+  redibuja al cambiar una carátula personalizada
+  (`ref.listen(customCoversProvider)`).
+- **Redibujos:** intervalo de progreso de 15 s → 5 s (el nativo
+  estima entre envíos); los 3 providers se redibujan en cada envío.
+- **Mi corrección (1):** el parche quitaba el tap de la carátula
+  (antes abría la app) y el comentario de `WidgetUi.base()` apuntaba
+  a un llamante que ya no lo ponía; restaurado
+  `setOnClickPendingIntent(wg_art)` en `AudiRepWidgetProvider` y
+  `AudiRepQueueWidgetProvider` (los tres layouts con carátula la
+  tienen; ondas y vacío no).
+- **Verificaciones previas:** `buildPayload` devuelve `{}` sin
+  canción (el `song!` de `sync` es seguro), `customCoversProvider`
+  (`Map<String, String>`) ya importado, `AlbumArtService.instance.artwork(int, int)`,
+  `pruneArtwork(List<String>)` admite `const []`, `p.` sigue usado
+  en `audio_handler` (sin import huérfano), ningún test usa
+  `attachHandler`/`kArtId`, y cruce completo de recursos (0 ids,
+  layouts, drawables, strings o xml rotos).

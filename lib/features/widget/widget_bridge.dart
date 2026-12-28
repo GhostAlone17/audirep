@@ -1,17 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/domain/entities/song.dart';
-import 'package:audi_rep/features/player/audio_handler.dart';
 import 'package:audi_rep/features/player/audio_player_state.dart';
-import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show Brightness, Color, Colors, ThemeData;
 import 'package:home_widget/home_widget.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 /// Puente entre el reproductor y los widgets de pantalla de inicio.
 ///
@@ -30,6 +25,8 @@ class WidgetBridge {
   /// Clase nativa que recibe las actualizaciones.
   static const String providerName =
       'com.example.audi_rep.widget.AudiRepWidgetProvider';
+  static const String queueProviderName =
+      'com.example.audi_rep.widget.AudiRepQueueWidgetProvider';
   static const String wavesProviderName =
       'com.example.audi_rep.widget.AudiRepWavesWidgetProvider';
 
@@ -49,7 +46,6 @@ class WidgetBridge {
   static const kFavorite = 'widget.song.favorite';
   static const kShuffle = 'widget.song.shuffle';
   static const kPositionAt = 'widget.song.positionAt';
-  static const kArtId = 'widget.song.artId';
   static const kColorPrefix = 'widget.color.';
 
   /// Diferencia de posición que delata un salto en la barra.
@@ -59,7 +55,7 @@ class WidgetBridge {
   static const int upcomingCount = 3;
 
   /// Cadencia mínima entre redibujados por progreso.
-  static const Duration _positionInterval = Duration(seconds: 15);
+  static const Duration _positionInterval = Duration(seconds: 5);
 
   /// Dice si una canción es favorita. La pone el reproductor.
   bool Function(String songId)? isFavorite;
@@ -72,8 +68,9 @@ class WidgetBridge {
   bool _wasPlaying = false;
   Future<void> _pending = Future.value();
   Timer? _themeTimer;
-  StreamSubscription<MediaItem?>? _artSub;
-  String? _lastArtSource;
+  /// Ruta de la imagen de una canción (null si no tiene). La pone el
+  /// reproductor.
+  Future<String?> Function(Song song)? artPath;
 
   /// Actualiza los datos del widget con el estado actual del reproductor.
   /// [upcoming] son las próximas canciones en orden de reproducción.
@@ -107,7 +104,8 @@ class WidgetBridge {
       _lastPosition = state.position;
       _wasPlaying = state.isPlaying;
       // Encadenado: dos envíos a la vez podrían mezclar canciones.
-      _pending = _pending.then((_) => _push({...payload, ...colors}));
+      final songs = [if (payload.isNotEmpty) song!, ...upcoming];
+      _pending = _pending.then((_) => _push({...payload, ...colors}, songs));
     } catch (e) {
       debugPrint('Widget no actualizado: $e');
     }
@@ -117,6 +115,12 @@ class WidgetBridge {
   void refresh() {
     final state = _lastState;
     if (state != null) sync(state, _lastUpcoming);
+  }
+
+  /// Redibuja aunque los textos no hayan cambiado (cambió una carátula).
+  void reloadArt() {
+    _lastSignature = null;
+    refresh();
   }
 
   /// Como [refresh], pero esperando a que el tema termine de cambiar (al
@@ -175,100 +179,46 @@ class WidgetBridge {
     };
   }
 
-  Future<void> _push(Map<String, String> values) async {
+  /// Añade las carátulas: se piden aquí, por canción, para que nunca quede la
+  /// de otra ni dependa de la notificación.
+  Future<void> _push(Map<String, String> values, List<Song> songs) async {
     try {
+      if (values.containsKey(kId) && songs.isNotEmpty) {
+        final paths = [for (final s in songs) await _art(s)];
+        values[kArt] = paths.first;
+        values[kQueue] = jsonEncode([
+          for (var i = 1; i < songs.length; i++)
+            {'t': songs[i].title, 'a': songs[i].artist, 'p': paths[i]},
+        ]);
+      }
       // Sin canción se borra el id: el widget nativo pasa al estado vacío.
       await HomeWidget.saveWidgetData<String>(kId, values[kId]);
       for (final entry in values.entries) {
         if (entry.key == kId) continue;
         await HomeWidget.saveWidgetData<String>(entry.key, entry.value);
       }
-      await _redraw();
+      for (final name in [providerName, queueProviderName, wavesProviderName]) {
+        await HomeWidget.updateWidget(qualifiedAndroidName: name);
+      }
     } catch (e) {
       debugPrint('Widget no actualizado: $e');
     }
   }
 
-  Future<void> _redraw() async {
-    await HomeWidget.updateWidget(qualifiedAndroidName: providerName);
-    await HomeWidget.updateWidget(qualifiedAndroidName: wavesProviderName);
-  }
-
-  /// Escucha la carátula que publica `audio_service` (la misma que la
-  /// notificación) y guarda una copia para el widget.
-  void attachHandler(AudiRepAudioHandler? handler) {
-    _artSub?.cancel();
-    _artSub = null;
-    if (handler == null) return;
-    _artSub = handler.mediaItem.listen(
-      _onMediaItem,
-      onError: (Object e) => debugPrint('Carátula del widget: $e'),
-    );
-    final current = handler.mediaItem.value;
-    if (current != null) unawaited(_onMediaItem(current));
+  /// Cadena vacía = sin imagen (el widget dibuja la nota).
+  Future<String> _art(Song song) async {
+    try {
+      return await artPath?.call(song) ?? '';
+    } catch (e) {
+      debugPrint('Carátula del widget: $e');
+      return '';
+    }
   }
 
   void detach() {
-    unawaited(_artSub?.cancel());
-    _artSub = null;
     _themeTimer?.cancel();
     isFavorite = null;
-  }
-
-  Future<void> _onMediaItem(MediaItem? item) async {
-    try {
-      // La ruta la publica audio_handler en extras['artCacheFile'] (el
-      // artUri ahora es el content:// de MediaStore que usa One UI para el
-      // fondo de la notificación; ver _loadArt). Se acepta también un
-      // artUri file:// por si acaso.
-      final extras = item?.extras;
-      final fromExtras = extras?['artCacheFile'];
-      final uri = item?.artUri;
-      final source = fromExtras is String
-          ? fromExtras
-          : (uri?.scheme == 'file' ? uri!.toFilePath() : null);
-      if (item == null || source == null) return;
-      final key = '${item.id}|$source';
-      if (key == _lastArtSource) return;
-      final src = File(source);
-      if (!await src.exists()) return;
-
-      // Copia propia con nombre estable: la carátula de la notificación se
-      // poda (se conservan 15) y el widget no debe quedarse sin imagen.
-      final dir = await getTemporaryDirectory();
-      final dst = File(p.join(dir.path, 'widget_art_${p.basename(source)}'));
-      if (p.basename(dst.path) != p.basename(src.path)) {
-        await src.copy(dst.path);
-      }
-      _lastArtSource = key;
-      await HomeWidget.saveWidgetData<String>(kArt, dst.path);
-      // Para no mostrar la carátula de otra canción.
-      await HomeWidget.saveWidgetData<String>(kArtId, item.id);
-      await _redraw();
-      await _pruneArtCache(dir);
-    } catch (e) {
-      debugPrint('Carátula del widget no guardada: $e');
-    }
-  }
-
-  static const int _maxArtFiles = 4;
-
-  Future<void> _pruneArtCache(Directory dir) async {
-    try {
-      final files = <File>[
-        await for (final e in dir.list())
-          if (e is File && p.basename(e.path).startsWith('widget_art_')) e,
-      ];
-      if (files.length <= _maxArtFiles) return;
-      files.sort(
-        (a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()),
-      );
-      for (final old in files.skip(_maxArtFiles)) {
-        await old.delete();
-      }
-    } catch (_) {
-      // Limpiar la caché no es crítico.
-    }
+    artPath = null;
   }
 
   /// Guarda el estilo de onda elegido (lo lee el widget W2, Fase 2).

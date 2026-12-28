@@ -498,3 +498,27 @@ aplicado):**
   idénticas entre Kotlin y Dart y APIs Dart existentes.
   Validación: **94 issues** ✓ → **199/199** ✓ → **sin build hasta
   que se ordene**.
+
+**Actualización posterior (parche `audirep-widgets-ajustes.patch`,
+revisado y aplicado):**
+
+- **Widget «Con cola» aparte (4×4):** cabecera con carátula y
+  transporte más «A continuación» con 3 filas que llevan su propia
+  mini-carátula. El reproductor 4×2 ya no incluye la cola.
+- **Ondas en movimiento:** mientras suena, las barras del widget de
+  ondas se animan (6 cuadros que se alternan); en pausa queda la
+  barra fija con el progreso.
+- **Vista previa real** en el selector de widgets para los tres
+  diseños (antes mostraba el layout vacío).
+- **Carátulas limpias:** las imágenes de las canciones ya no se
+  publican en MediaStore, así que **no aparecen en la galería** (las
+  publicadas antes se borran); los widgets las piden directamente
+  por canción, incluidas las miniaturas de la cola, y se refrescan
+  si cambias una carátula personalizada. La notificación conserva
+  su carátula.
+- **Corrección aplicada:** se restauró el toque en la carátula de
+  los widgets con carátula (abre la app, como antes).
+- Verificado: 0 recursos rotos, símbolos Dart existentes y 0 infos
+  nuevos en el analyzer (diff completo).
+  Validación: **94 issues** ✓ → **199/199** ✓ → **sin build hasta
+  que se ordene**.

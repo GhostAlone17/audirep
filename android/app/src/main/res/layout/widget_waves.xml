@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Ondas 4×2 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/wg_container"
     android:layout_width="match_parent"
@@ -8,14 +7,16 @@
     android:id="@+id/wg_bg"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:contentDescription="@null"
     android:scaleType="fitXY"
+    android:tint="#16213E"
+    android:contentDescription="@null"
     android:src="@drawable/wg_surface" />
 <LinearLayout
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:padding="14dp"
+    android:gravity="center_vertical">
 <LinearLayout
     android:id="@+id/wg_meta"
     android:layout_width="match_parent"
@@ -25,36 +26,85 @@
     android:id="@+id/wg_title"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:ellipsize="end"
+    android:textSize="16sp"
+    android:textColor="#EAEAEA"
     android:maxLines="1"
-    android:textSize="15sp"
+    android:ellipsize="end"
     android:textStyle="bold" />
 <TextView
     android:id="@+id/wg_artist"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:ellipsize="end"
+    android:textSize="13sp"
+    android:textColor="#B2B2B2"
     android:maxLines="1"
-    android:textSize="12sp" />
+    android:ellipsize="end" />
 </LinearLayout>
+<ViewFlipper
+    android:id="@+id/wg_flipper"
+    android:layout_width="match_parent"
+    android:layout_height="0dp"
+    android:layout_weight="1"
+    android:layout_marginTop="8dp"
+    android:autoStart="true"
+    android:flipInterval="220">
+<ImageView
+    android:id="@+id/wg_f0"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:scaleType="fitXY"
+    android:contentDescription="@null" />
+<ImageView
+    android:id="@+id/wg_f1"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:scaleType="fitXY"
+    android:contentDescription="@null" />
+<ImageView
+    android:id="@+id/wg_f2"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:scaleType="fitXY"
+    android:contentDescription="@null" />
+<ImageView
+    android:id="@+id/wg_f3"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:scaleType="fitXY"
+    android:contentDescription="@null" />
+<ImageView
+    android:id="@+id/wg_f4"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:scaleType="fitXY"
+    android:contentDescription="@null" />
+<ImageView
+    android:id="@+id/wg_f5"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:scaleType="fitXY"
+    android:contentDescription="@null" />
+</ViewFlipper>
 <ImageView
     android:id="@+id/wg_progress"
     android:layout_width="match_parent"
     android:layout_height="0dp"
-    android:contentDescription="@null"
     android:scaleType="fitXY"
     android:layout_weight="1"
-    android:layout_marginTop="6dp"
-    android:layout_marginBottom="2dp" />
+    android:layout_marginTop="8dp"
+    android:visibility="gone"
+    android:contentDescription="@null" />
 <LinearLayout
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="horizontal">
+    android:orientation="horizontal"
+    android:layout_marginTop="2dp">
 <Chronometer
     android:id="@+id/wg_elapsed"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    android:textSize="11sp" />
+    android:textSize="11sp"
+    android:textColor="#B2B2B2" />
 <FrameLayout
     android:layout_width="0dp"
     android:layout_height="1dp"
@@ -65,96 +115,103 @@
     android:id="@+id/wg_total"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    android:textSize="11sp" />
+    android:textSize="11sp"
+    android:textColor="#B2B2B2" />
 </LinearLayout>
 <LinearLayout
     android:layout_width="match_parent"
-    android:layout_height="44dp"
+    android:layout_height="52dp"
     android:orientation="horizontal">
 <FrameLayout
     android:layout_width="0dp"
-    android:layout_height="44dp"
+    android:layout_height="match_parent"
     android:layout_weight="1">
 <ImageButton
     android:id="@+id/wg_shuffle"
     android:layout_width="44dp"
     android:layout_height="44dp"
     android:background="@android:color/transparent"
-    android:layout_gravity="center"
     android:contentDescription="Aleatorio"
     android:padding="11dp"
     android:scaleType="fitCenter"
-    android:src="@drawable/wg_ic_shuffle" />
+    android:src="@drawable/wg_ic_shuffle"
+    android:tint="#74B9FF"
+    android:layout_gravity="center" />
 </FrameLayout>
 <FrameLayout
     android:layout_width="0dp"
-    android:layout_height="44dp"
+    android:layout_height="match_parent"
     android:layout_weight="1">
 <ImageButton
     android:id="@+id/wg_prev"
     android:layout_width="44dp"
     android:layout_height="44dp"
     android:background="@android:color/transparent"
-    android:layout_gravity="center"
     android:contentDescription="Anterior"
-    android:padding="11dp"
+    android:padding="10dp"
     android:scaleType="fitCenter"
-    android:src="@drawable/wg_ic_prev" />
+    android:src="@drawable/wg_ic_prev"
+    android:tint="#EAEAEA"
+    android:layout_gravity="center" />
 </FrameLayout>
 <FrameLayout
     android:layout_width="0dp"
-    android:layout_height="44dp"
+    android:layout_height="match_parent"
     android:layout_weight="1">
 <FrameLayout
-    android:layout_width="44dp"
-    android:layout_height="44dp"
+    android:layout_width="52dp"
+    android:layout_height="52dp"
     android:layout_gravity="center">
 <ImageView
     android:id="@+id/wg_play_bg"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:tint="#0984E3"
     android:contentDescription="@null"
     android:src="@drawable/wg_circle" />
 <ImageButton
     android:id="@+id/wg_play"
-    android:layout_width="44dp"
-    android:layout_height="44dp"
+    android:layout_width="52dp"
+    android:layout_height="52dp"
     android:background="@android:color/transparent"
     android:contentDescription="Reproducir o pausar"
-    android:padding="11dp"
+    android:padding="15dp"
     android:scaleType="fitCenter"
-    android:src="@drawable/wg_ic_play" />
+    android:src="@drawable/wg_ic_play"
+    android:tint="#FFFFFF" />
 </FrameLayout>
 </FrameLayout>
 <FrameLayout
     android:layout_width="0dp"
-    android:layout_height="44dp"
+    android:layout_height="match_parent"
     android:layout_weight="1">
 <ImageButton
     android:id="@+id/wg_next"
     android:layout_width="44dp"
     android:layout_height="44dp"
     android:background="@android:color/transparent"
-    android:layout_gravity="center"
     android:contentDescription="Siguiente"
-    android:padding="11dp"
+    android:padding="10dp"
     android:scaleType="fitCenter"
-    android:src="@drawable/wg_ic_next" />
+    android:src="@drawable/wg_ic_next"
+    android:tint="#EAEAEA"
+    android:layout_gravity="center" />
 </FrameLayout>
 <FrameLayout
     android:layout_width="0dp"
-    android:layout_height="44dp"
+    android:layout_height="match_parent"
     android:layout_weight="1">
 <ImageButton
     android:id="@+id/wg_fav"
     android:layout_width="44dp"
     android:layout_height="44dp"
     android:background="@android:color/transparent"
-    android:layout_gravity="center"
     android:contentDescription="Favorito"
     android:padding="11dp"
     android:scaleType="fitCenter"
-    android:src="@drawable/ic_stat_heart_outline" />
+    android:src="@drawable/ic_stat_heart_outline"
+    android:tint="#EAEAEA"
+    android:layout_gravity="center" />
 </FrameLayout>
 </LinearLayout>
 </LinearLayout>

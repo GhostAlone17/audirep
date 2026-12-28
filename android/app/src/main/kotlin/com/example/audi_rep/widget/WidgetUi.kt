@@ -9,6 +9,7 @@ import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
@@ -18,6 +19,8 @@ import android.widget.RemoteViews
 import com.example.audi_rep.MainActivity
 import com.example.audi_rep.R
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
+import kotlin.math.abs
+import kotlin.math.sin
 
 /** Colores del tema de la app, enviados por `WidgetBridge`. */
 internal class WidgetColors(data: SharedPreferences) {
@@ -27,7 +30,18 @@ internal class WidgetColors(data: SharedPreferences) {
     val accent = read(data, "accent", "#0984E3")
     val onAccent = read(data, "onAccent", "#FFFFFF")
     val highlight = read(data, "highlight", "#74B9FF")
-    val track = (text and 0x00FFFFFF) or 0x33000000
+    // Opacos: con transparencia, el filtro sobre una forma blanca se ve blanco.
+    val track = blend(text, surface, 0.2f)
+    val idleWave = blend(accent, surface, 0.45f)
+
+    private fun blend(top: Int, bottom: Int, amount: Float): Int {
+        fun mix(a: Int, b: Int) = (a * amount + b * (1 - amount)).toInt()
+        return Color.rgb(
+            mix(Color.red(top), Color.red(bottom)),
+            mix(Color.green(top), Color.green(bottom)),
+            mix(Color.blue(top), Color.blue(bottom)),
+        )
+    }
 
     private fun read(data: SharedPreferences, name: String, fallback: String): Int {
         val value = data.getString("widget.color.$name", null)?.toLongOrNull()
@@ -136,40 +150,46 @@ internal object WidgetUi {
         return bitmap
     }
 
-    /** Barras de adorno; las ya reproducidas van con el color del tema. */
-    fun waves(progress: Float, colors: WidgetColors): Bitmap {
-        val heights = intArrayOf(
-            30, 52, 40, 70, 58, 86, 64, 92, 50, 76, 98, 60, 84, 46,
-            72, 90, 56, 66, 38, 80, 54, 68, 42, 74, 34, 58, 44, 28,
-        )
-        val bitmap = Bitmap.createBitmap(560, 120, Bitmap.Config.ARGB_8888)
+    private val waveHeights = intArrayOf(
+        30, 52, 40, 70, 58, 86, 64, 92, 50, 76, 98, 60, 84, 46,
+        72, 90, 56, 66, 38, 80, 54, 68, 42, 74, 34, 58, 44, 28,
+    )
+
+    /** Un cuadro de las ondas; con [frame] >= 0 las barras cambian de altura. */
+    fun waves(progress: Float, colors: WidgetColors, frame: Int = -1): Bitmap {
+        val bitmap = Bitmap.createBitmap(336, 100, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        heights.forEachIndexed { i, h ->
-            paint.color = if ((i + 0.5f) / heights.size <= progress) colors.accent else colors.track
-            val left = i * 20f + 4f
-            val top = 120f - h * 1.2f
-            canvas.drawRoundRect(RectF(left, top, left + 12f, 120f), 5f, 5f, paint)
+        val played = LinearGradient(0f, 100f, 0f, 0f, colors.accent, colors.highlight, Shader.TileMode.CLAMP)
+        waveHeights.forEachIndexed { i, h ->
+            val done = (i + 0.5f) / waveHeights.size <= progress
+            paint.shader = if (done) played else null
+            paint.color = if (done) colors.accent else colors.idleWave
+            val scale = if (frame < 0) 1f else 0.45f + 0.55f * abs(sin(i * 0.9f + frame * (Math.PI / 6).toFloat()))
+            val left = i * 12f + 2f
+            canvas.drawRoundRect(RectF(left, 100f - h * scale, left + 8f, 100f), 3f, 3f, paint)
         }
         return bitmap
     }
 
-    /** Carátula de la canción actual con esquinas redondeadas, o la nota. */
-    fun art(data: SharedPreferences, views: RemoteViews, colors: WidgetColors) {
-        val id = data.getString("widget.song.id", null)
-        val path = data.getString("widget.song.art", null)
-        val bitmap = if (id != null && id == data.getString("widget.song.artId", null) && path != null) {
-            rounded(path)
-        } else {
-            null
+    /** Pone la imagen de [path] con esquinas redondeadas, o la nota. */
+    fun cover(context: Context, views: RemoteViews, id: Int, path: String?, colors: WidgetColors) {
+        val bitmap = path?.takeIf { it.isNotEmpty() }?.let { rounded(it) }
+        views.setImageViewBitmap(id, bitmap ?: placeholder(context, colors))
+    }
+
+    private fun placeholder(context: Context, colors: WidgetColors): Bitmap {
+        val result = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(result)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.color = colors.idleWave
+        canvas.drawRoundRect(RectF(0f, 0f, 192f, 192f), 44f, 44f, paint)
+        context.getDrawable(R.drawable.wg_ic_music)?.apply {
+            setBounds(52, 52, 140, 140)
+            setTint(colors.text)
+            draw(canvas)
         }
-        if (bitmap != null) {
-            tint(views, R.id.wg_art, Color.TRANSPARENT)
-            views.setImageViewBitmap(R.id.wg_art, bitmap)
-        } else {
-            views.setImageViewResource(R.id.wg_art, R.drawable.wg_ic_music)
-            tint(views, R.id.wg_art, colors.sub)
-        }
+        return result
     }
 
     private fun rounded(path: String): Bitmap? {
@@ -185,7 +205,7 @@ internal object WidgetUi {
         val result = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         paint.shader = BitmapShader(scaled, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-        Canvas(result).drawRoundRect(RectF(0f, 0f, 192f, 192f), 40f, 40f, paint)
+        Canvas(result).drawRoundRect(RectF(0f, 0f, 192f, 192f), 44f, 44f, paint)
         return result
     }
 

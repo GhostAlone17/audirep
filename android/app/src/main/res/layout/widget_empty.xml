@@ -10,7 +10,8 @@
     android:layout_height="match_parent"
     android:contentDescription="@null"
     android:scaleType="fitXY"
-    android:src="@drawable/wg_surface" />
+    android:src="@drawable/wg_surface"
+    android:tint="#16213E" />
 <LinearLayout
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -22,7 +23,8 @@
     android:layout_width="28dp"
     android:layout_height="28dp"
     android:contentDescription="@null"
-    android:src="@drawable/wg_ic_music" />
+    android:src="@drawable/wg_ic_music"
+    android:tint="#B2B2B2" />
 <TextView
     android:id="@+id/wg_title"
     android:layout_width="wrap_content"
@@ -30,12 +32,14 @@
     android:layout_marginTop="5dp"
     android:text="Nada en reproducción"
     android:textSize="13sp"
-    android:textStyle="bold" />
+    android:textStyle="bold"
+    android:textColor="#EAEAEA" />
 <TextView
     android:id="@+id/wg_artist"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:text="Toca para abrir AudiRep"
-    android:textSize="11sp" />
+    android:textSize="11sp"
+    android:textColor="#B2B2B2" />
 </LinearLayout>
 </FrameLayout>

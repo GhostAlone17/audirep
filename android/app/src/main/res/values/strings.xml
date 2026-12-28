@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_description">Reproductor. Estíralo para ver lo que sigue.</string>
-    <string name="widget_waves_description">Reproductor con ondas y duración</string>
+    <string name="widget_description">Carátula, progreso y controles</string>
+    <string name="widget_queue_description">Reproductor con las canciones que siguen</string>
+    <string name="widget_waves_description">Ondas en movimiento, duración y controles</string>
 </resources>

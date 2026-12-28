@@ -13,6 +13,7 @@ import 'package:audi_rep/features/player/audio_player_state.dart';
 import 'package:audi_rep/features/player/play_counter.dart';
 import 'package:audi_rep/features/player/play_queue.dart';
 import 'package:audi_rep/features/visualizer/beat_chart.dart';
+import 'package:audi_rep/features/widget/widget_art.dart';
 import 'package:audi_rep/features/widget/widget_bridge.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
@@ -649,7 +650,9 @@ final audioPlayerServiceProvider =
     // Widgets de pantalla de inicio: reciben canción, carátula y cola.
     final bridge = WidgetBridge.instance;
     bridge.isFavorite = (id) => ref.read(favoriteIdsProvider).contains(id);
-    bridge.attachHandler(handler);
+    bridge.artPath = (song) =>
+        widgetArtPath(song, ref.read(customCoversProvider)[song.id]);
+    ref.listen(customCoversProvider, (_, __) => bridge.reloadArt());
     // El favorito y el tema cambian sin que cambie el reproductor: hay que
     // redibujar la notificación y los widgets.
     ref.listen(favoriteIdsProvider, (_, __) {
