@@ -807,3 +807,31 @@ correcciones necesarias. Formato y tono de llamada:
   está deprecado; ningún test existente monta `SongDetailSheet`.
 - **Tests nuevos** `ringtone_test`: 3 (límites de `fitRingtoneRange`,
   `fileExtension` y la hoja moviendo el inicio).
+
+**Actualización posterior (parche `audirep-aviso-tono.patch`):**
+revisado, aplicado y validado — **94 issues** ✓ (base mantenida, diff
+completo: 0 infos nuevos) · **198/198** ✓ (+6 tests). Sin
+correcciones necesarias. Aviso a pantalla completa en la hoja del
+tono:
+
+- **Máquina de estados** `RingtoneStage` (form/saving/done/
+  permission/storage/failed) con sus textos en puro Dart
+  (`ringtone_notice.dart`): `clock`/`rangeLabel` extraídos (sin
+  colisiones — verificado en todo `lib/`) y `ringtoneNotice()` que
+  devuelve el aviso de cada etapa (`null` en `form`).
+- **La hoja pasa a dos vistas** con `AnimatedSwitcher` (clave por
+  etapa): el formulario o la pantalla de aviso con círculo grande —
+  spinner en «Poniendo tu tono…», check verde en «¡Listo!», aviso
+  ámbar para permisos y rojo para fallo — con botón principal
+  (Continuar/Intentar de nuevo/Terminar) y secundario (Ahora no/
+  Elegir otro tramo/Volver al formulario con el mismo tramo).
+- **Detalles de flujo:** `PopScope(canPop: !_saving)` impide cerrar
+  mientras guarda (se perdería el aviso); mínimo 700 ms en «guardando»
+  para que no parpadee si todo sale rápido; háptico medio al tener
+  éxito; los sliders del formulario ya no se deshabilitan (las vistas
+  no conviven); el aviso sale anunciado al lector de pantalla
+  (`Semantics(liveRegion)`); respeta «reducir animaciones»
+  (`disableAnimationsOf` → duración cero en el salto del círculo).
+- **Tests nuevos** `ringtone_notice_test`: 6 (reloj, rango, formulario
+  sin aviso, guardando sin botones, listo con tramo/duración, y
+  permisos/fallo con salida).

@@ -459,3 +459,19 @@ revisado y aplicado):**
   deprecar y 0 infos nuevos en el analyzer (diff completo).
   Validación: **94 issues** ✓ → **192/192** ✓ → **sin build hasta
   que se ordene**.
+
+**Actualización posterior (parche `audirep-aviso-tono.patch`,
+revisado y aplicado):**
+
+- **Aviso a pantalla completa al poner el tono:** al tocar «Usar como
+  tono», el formulario se sustituye por pantallas de estado —
+  «Poniendo tu tono…» (no se puede cerrar la hoja), «¡Listo! Ya es
+  tu tono» con el tramo y la duración, y avisos claros para permisos
+  y fallos, cada uno con su botón (Continuar / Intentar de nuevo /
+  Terminar / Volver al tramo).
+- Detalles: transición animada entre vistas, vibración al tener
+  éxito, anuncio al lector de pantalla y respeto de «reducir
+  animaciones». Los textos de cada aviso viven en Dart puro y se
+  prueban sin widgets.
+  Validación: **94 issues** ✓ → **198/198** ✓ → **sin build hasta
+  que se ordene**.
