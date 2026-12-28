@@ -23,6 +23,7 @@ class MainActivity : AudioServiceActivity() {
     // intenciones del sistema, así que va por instancia (no en el companion,
     // que sobrevive a la actividad y dejaría una referencia vieja).
     private var fileActions: FileActions? = null
+    private var ringtoneActions: RingtoneActions? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -35,6 +36,8 @@ class MainActivity : AudioServiceActivity() {
         }
         fileActions?.dispose()
         fileActions = FileActions(this, messenger)
+        ringtoneActions?.dispose()
+        ringtoneActions = RingtoneActions(this, messenger)
     }
 
     /**
@@ -53,6 +56,8 @@ class MainActivity : AudioServiceActivity() {
     override fun onDestroy() {
         fileActions?.dispose()
         fileActions = null
+        ringtoneActions?.dispose()
+        ringtoneActions = null
         super.onDestroy()
     }
 }

@@ -442,3 +442,20 @@ y aplicado):**
 - **Test nuevo** que despliega «Más ajustes» dentro de una lista.
   Validación: **94 issues** ✓ → **189/189** ✓ → **sin build hasta
   que se ordene**.
+
+**Actualización posterior (parche `audirep-formato-y-tono.patch`,
+revisado y aplicado):**
+
+- **Formato:** el detalle de canción muestra el formato del archivo
+  (MP3, M4A…) como chip y como fila de detalles.
+- **Tono de llamada:** desde el detalle de canción, «Usar como tono
+  de llamada» abre una hoja para elegir el tramo (5–40 s) con vista
+  previa; el recorte se hace en nativo (MP3/AAC sin recomprimir, el
+  resto a WAV) y se publica en Ringtones/AudiRep sin tocar la canción
+  original. En Android 10+ pide «Modificar ajustes del sistema» una
+  vez. Los recortes quedan fuera del escaneo de la biblioteca.
+- Verificado: manifest con `xmlns:tools`, permisos de almacenamiento
+  ya presentes, símbolos Dart existentes, `Slider.activeColor` sin
+  deprecar y 0 infos nuevos en el analyzer (diff completo).
+  Validación: **94 issues** ✓ → **192/192** ✓ → **sin build hasta
+  que se ordene**.

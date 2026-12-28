@@ -38,7 +38,11 @@ class OnAudioQuerySongRepository implements SongRepository {
   Future<void> _doSync(bool force) async {
     final deviceSongs = await _query.querySongs();
     final music = deviceSongs
-        .where((s) => (s.isMusic ?? true) && s.data.isNotEmpty)
+        .where((s) =>
+            (s.isMusic ?? true) &&
+            s.data.isNotEmpty &&
+            // Los tonos recortados por la app no son canciones.
+            !s.data.contains('/Ringtones/AudiRep/'))
         .toList();
 
     // Sin permiso (o sin música) el MediaStore devuelve vacío: no borramos

@@ -769,3 +769,41 @@ Sin correcciones necesarias:
 - **Test nuevo** `custom_color_section_test`: despliega «Más ajustes»
   dentro de una lista, comprueba que no lanza excepción, que aparece
   «Restablecer» y que la sección queda por debajo de 600 px.
+
+**Actualización posterior (parche `audirep-formato-y-tono.patch`):**
+revisado, aplicado y validado — **94 issues** ✓ (base mantenida, diff
+completo: 0 infos nuevos) · **192/192** ✓ (+3 tests). Sin
+correcciones necesarias. Formato y tono de llamada:
+
+- **Formato en el detalle de canción:** `fileExtension()` (nuevo en
+  `core/files/ringtone.dart`) muestra el formato («MP3», «M4A»…) como
+  chip de metadatos y como fila «Formato» en los detalles.
+- **Tono de llamada:**
+  - **Nativo (Kotlin):** `RingtoneActions.kt` (nuevo) expone el canal
+    `audi_rep/ringtone` con `preview`/`stopPreview`/`setRingtone`.
+    Recorta con `MediaExtractor`: MP3 y AAC se copian trama a trama
+    (sin recomprimir, recorriendo desde el inicio por precisión en
+    tasa variable); el resto se decodifica a WAV 16 bits (con manejo
+    de PCM float). Publica en `MediaStore` (`Ringtones/AudiRep/`,
+    `IS_PENDING` en Android 10+; archivo directo antes) y lo pone como
+    tono por defecto con `WRITE_SETTINGS` (permiso especial que el
+    usuario concede en Ajustes del sistema; manejado con
+    `needs_permission` + `ACTION_MANAGE_WRITE_SETTINGS`).
+  - **Dart:** `RingtoneService` (canal con `MissingPluginException`
+    tolerado en pruebas), `fitRingtoneRange` (tramo siempre dentro de
+    la canción: 5–40 s) y `RingtoneSheet`: sliders de inicio y
+    duración con ±1 s, vista previa (pausa el reproductor, se detiene
+    al cambiar el tramo o al salir de la hoja) y «Usar como tono» con
+    mensajes de resultado.
+  - **Detalle de canción:** opción «Usar como tono de llamada» tras
+    «Elegir carátula».
+  - **Escaneo:** el scanner excluye `/Ringtones/AudiRep/` para que los
+    recortes no aparezcan como canciones duplicadas.
+- **Verificaciones previas:** `xmlns:tools` en el manifest (sin él el
+  build de Android falla), `permission_handler` en pubspec,
+  `WRITE_EXTERNAL_STORAGE` ya presente para Android ≤ 9 (donde pide
+  `Permission.storage`), `getSdkInt`, `AppTheme.accent`, `pause()` y
+  firma de `Song` coincidente con el test; `Slider.activeColor` no
+  está deprecado; ningún test existente monta `SongDetailSheet`.
+- **Tests nuevos** `ringtone_test`: 3 (límites de `fitRingtoneRange`,
+  `fileExtension` y la hoja moviendo el inicio).

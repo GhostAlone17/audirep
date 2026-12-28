@@ -1,4 +1,5 @@
 import 'package:audi_rep/core/files/file_actions.dart';
+import 'package:audi_rep/core/files/ringtone.dart';
 import 'package:audi_rep/core/native/audio_native_bridge.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/domain/entities/song.dart';
@@ -6,6 +7,7 @@ import 'package:audi_rep/features/library/custom_covers.dart';
 import 'package:audi_rep/features/library/hidden_songs.dart';
 import 'package:audi_rep/features/library/library_provider.dart';
 import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
+import 'package:audi_rep/features/library/widgets/ringtone_sheet.dart';
 import 'package:audi_rep/features/playlists/playlist_picker_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -226,6 +228,7 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
     );
     final hasCustomCover =
         ref.watch(customCoversProvider).containsKey(song.id);
+    final extension = fileExtension(song.data);
 
     // La hoja mide lo que mida su contenido (con tope del 90 % de la pantalla,
     // y desplazable si no cabe), en vez de un alto fijo con mucho vacío.
@@ -340,6 +343,11 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
                     icon: Icons.access_time_rounded,
                     label: _formatDuration(song.durationMs),
                   ),
+                  if (extension.isNotEmpty)
+                    _MetadataChip(
+                      icon: Icons.audio_file_rounded,
+                      label: extension,
+                    ),
                   _MetadataChip(
                     icon: Icons.calendar_today_rounded,
                     label: _formatDate(song.fileDate),
@@ -437,6 +445,30 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
                     const Divider(height: 1, indent: 56),
                     ListTile(
                       leading: Icon(
+                        Icons.ring_volume_rounded,
+                        color: AppTheme.accent,
+                        size: 22,
+                      ),
+                      title: Text(
+                        'Usar como tono de llamada',
+                        style: TextStyle(
+                          color: AppTheme.textPrimary,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'Elige el tramo que sonará',
+                        style: TextStyle(
+                          color: AppTheme.textSecondary,
+                          fontSize: 12,
+                        ),
+                      ),
+                      onTap: () => RingtoneSheet.show(context, song),
+                    ),
+                    const Divider(height: 1, indent: 56),
+                    ListTile(
+                      leading: Icon(
                         Icons.visibility_off_rounded,
                         color: AppTheme.textPrimary,
                         size: 22,
@@ -513,6 +545,8 @@ class _SongDetailSheetState extends ConsumerState<SongDetailSheet> {
                     _DetailRow(
                         label: 'Duración',
                         value: _formatDuration(song.durationMs)),
+                    if (extension.isNotEmpty)
+                      _DetailRow(label: 'Formato', value: extension),
                     _DetailRow(
                       label: 'Archivo',
                       value: _formatDate(song.fileDate),
