@@ -935,3 +935,68 @@ completo: 0 infos nuevos) · **199/199** ✓ (sin tests nuevos).
   en `audio_handler` (sin import huérfano), ningún test usa
   `attachHandler`/`kArtId`, y cruce completo de recursos (0 ids,
   layouts, drawables, strings o xml rotos).
+
+**Actualización posterior (parche `audirep-widgets-cola.patch`):**
+revisado, aplicado y validado — **94 issues** ✓ (base mantenida, diff
+completo: 0 infos nuevos) · **199/199** ✓ (sin tests nuevos).
+**Dos correcciones propias** (ver abajo). Reescritura de widgets:
+
+- **3 diseños en un solo archivo:** se borran
+  `AudiRepWidgetProvider.kt`/`AudiRepQueueWidgetProvider.kt`/`AudiRepWavesWidgetProvider.kt`
+  y nace `NowWidget.kt`: clase abstracta `NowWidget(list, split)` +
+  3 receivers concretos — A «Reproductor» (sin cola), C «Todo en
+  uno» (cola), D «Dos tarjetas» (fondo partido en dos bandas).
+  Manifest: ondas → `AudiRepCardsWidgetProvider`
+  (`@xml/audi_rep_cards_info`), cola → etiqueta «Todo en uno»,
+  nuevo `<service .widget.QueueService BIND_REMOTEVIEWS>`.
+- **Cola real deslizable:** `widget_now.xml` con `ListView` +
+  `QueueService` (`RemoteViewsService`, factory `Rows` que infla
+  `widget_row`); `setRemoteAdapter` + `setPendingIntentTemplate` y,
+  al actualizar, `setScrollPosition(pos-1)` +
+  `notifyAppWidgetViewDataChanged`. Cada fila rellena `index`
+  (`setOnClickFillInIntent`) → acción `playAt` →
+  `audio_handler._playAt` (`extras['index']`) →
+  `service.playQueueAt(int)`. La fila actual se resalta en negrita
+  con «▶».
+- **Cola en Dart:** `WidgetBridge._list()` envía `widget.list`
+  (JSON: número, título, artista, duración; ≤300 canciones
+  alrededor de la actual), `widget.list.position` y
+  `widget.list.header`; `audio_player_service` pasa
+  `queue: service.queuePlayOrder` y `position: service.queuePosition`
+  a `sync`.
+- **Botón «+» (agregar a playlist):** `wg_add` usa
+  `HomeWidgetLaunchIntent.getActivity(context, MainActivity,
+  Uri.parse("audirep://playlist"))`; `library_screen` escucha
+  `HomeWidget.widgetClicked` + `initiallyLaunchedFromHomeWidget()`
+  → `showPlaylistPicker(context, song)` con la canción en
+  reproducción (en Riverpod `ref.read(provider)` devuelve el
+  estado, no el notifier — por eso `.currentSong` es válido).
+- **Color por carátula:** `WidgetColors` extrae el tono dominante
+  de `widget.song.art` (HSV en 24 bins ponderados por
+  saturación×valor → fondo claro y textos oscuros; carátula en
+  grises → fondo neutro; sin carátula → tema de la app).
+- **Diseño nuevo:** cabecera fija de 124dp (carátula 84dp,
+  título/artista centrados, fila fav/anterior/play/siguiente/+)
+  + cola debajo. **El nuevo layout no lleva barra de progreso,
+  cronómetro ni dado de aleatorio** (decisión del parche);
+  `base()`/`extras()`/`times()`/`progressBar()`/`waves()` quedan
+  sin llamadores (código muerto, inofensivo).
+- **Mi corrección (1):** `num.clamp()` devuelve `num` en Dart →
+  añadido `.toInt()` en `_list()` (`start` y `end`); sin ello,
+  `_queue[i]` daba error de tipos.
+- **Mi corrección (2):** restaurado
+  `setOnClickPendingIntent(wg_art)` en `NowWidget.onUpdate` (mi
+  corrección del parche anterior se perdía al reescribirse el
+  archivo; el tap de la cabecera `wg_head` ya abría la app, pero
+  la carátula queda explícita).
+- **Verificaciones previas:** `playQueueAt(int)`,
+  `queuePlayOrder`, `queuePosition` y `showPlaylistPicker(BuildContext, Song)`
+  existen; `widgetClicked`/`initiallyLaunchedFromHomeWidget` en
+  home_widget 0.11.0; `HomeWidgetLaunchIntent.getActivity(Context, Class, Uri?)`
+  existe en el Kotlin del paquete; `RemoteViews.setScrollPosition`
+  es API 11 (minSdk 21 ✓); `template()` con `FLAG_MUTABLE`
+  (API 31+) y requestCode 20 sin colisión (los demás usan 4/5);
+  imports nuevos sin duplicados; todos los `R.id` referenciados
+  existen en `widget_now`/`widget_row`; los `initialLayout` de los
+  3 `*_info.xml` apuntan a `widget_empty` (existe); claves
+  `widget.*` de Kotlin ⊆ las de Dart; cruce de recursos 0 rotos.

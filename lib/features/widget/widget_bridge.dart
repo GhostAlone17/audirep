@@ -27,8 +27,8 @@ class WidgetBridge {
       'com.example.audi_rep.widget.AudiRepWidgetProvider';
   static const String queueProviderName =
       'com.example.audi_rep.widget.AudiRepQueueWidgetProvider';
-  static const String wavesProviderName =
-      'com.example.audi_rep.widget.AudiRepWavesWidgetProvider';
+  static const String cardsProviderName =
+      'com.example.audi_rep.widget.AudiRepCardsWidgetProvider';
 
   // Claves leídas por `AudiRepWidgetProvider` (todas String).
   static const kId = 'widget.song.id';
@@ -74,7 +74,14 @@ class WidgetBridge {
 
   /// Actualiza los datos del widget con el estado actual del reproductor.
   /// [upcoming] son las próximas canciones en orden de reproducción.
-  void sync(AudioPlayerState state, List<Song> upcoming) {
+  void sync(
+    AudioPlayerState state,
+    List<Song> upcoming, {
+    List<Song>? queue,
+    int? position,
+  }) {
+    _queue = queue ?? _queue;
+    _queuePosition = position ?? _queuePosition;
     try {
       _lastState = state;
       _lastUpcoming = upcoming;
@@ -92,6 +99,7 @@ class WidgetBridge {
         for (final e in payload.entries)
           if (e.key != kPositionMs && e.key != kPositionAt) e.value,
         ...colors.values,
+        ..._list().values,
       ]);
       final elapsed = now.difference(_lastPush);
       final expected = _lastPosition + (_wasPlaying ? elapsed : Duration.zero);
@@ -105,10 +113,37 @@ class WidgetBridge {
       _wasPlaying = state.isPlaying;
       // Encadenado: dos envíos a la vez podrían mezclar canciones.
       final songs = [if (payload.isNotEmpty) song!, ...upcoming];
-      _pending = _pending.then((_) => _push({...payload, ...colors}, songs));
+      _pending = _pending.then((_) => _push({...payload, ...colors, ..._list()}, songs));
     } catch (e) {
       debugPrint('Widget no actualizado: $e');
     }
+  }
+
+  List<Song> _queue = const [];
+  int _queuePosition = 0;
+
+  /// Cola para los widgets: como máximo 300 canciones alrededor de la actual.
+  Map<String, String> _list() {
+    final total = _queue.length;
+    final start =
+        (_queuePosition - 100).clamp(0, total > 300 ? total - 300 : 0).toInt();
+    final end = (start + 300).clamp(0, total).toInt();
+    String time(int ms) =>
+        '${ms ~/ 60000}:${(ms ~/ 1000 % 60).toString().padLeft(2, '0')}';
+    return {
+      'widget.list': jsonEncode([
+        for (var i = start; i < end; i++)
+          {
+            'i': i,
+            'n': '${i + 1}',
+            't': _queue[i].title,
+            'a': _queue[i].artist,
+            'd': time(_queue[i].durationMs),
+          },
+      ]),
+      'widget.list.position': '${_queuePosition - start}',
+      'widget.list.header': 'Cola actual (${_queuePosition + 1}/$total)',
+    };
   }
 
   /// Vuelve a revisar el último estado (cambió un favorito).
@@ -197,7 +232,7 @@ class WidgetBridge {
         if (entry.key == kId) continue;
         await HomeWidget.saveWidgetData<String>(entry.key, entry.value);
       }
-      for (final name in [providerName, queueProviderName, wavesProviderName]) {
+      for (final name in [providerName, queueProviderName, cardsProviderName]) {
         await HomeWidget.updateWidget(qualifiedAndroidName: name);
       }
     } catch (e) {

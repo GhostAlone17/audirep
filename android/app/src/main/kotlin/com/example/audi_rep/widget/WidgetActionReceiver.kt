@@ -33,7 +33,9 @@ class WidgetActionReceiver : BroadcastReceiver() {
             override fun onConnected() {
                 val token = browser?.sessionToken
                 if (token != null) {
-                    MediaControllerCompat(app, token).transportControls.sendCustomAction(action, null)
+                    MediaControllerCompat(app, token).transportControls.sendCustomAction(action, android.os.Bundle().apply {
+                        putInt("index", intent.getIntExtra("index", -1))
+                    })
                 }
                 handler.post(finish)
             }
@@ -50,6 +52,14 @@ class WidgetActionReceiver : BroadcastReceiver() {
 
     companion object {
         private const val EXTRA_ACTION = "action"
+
+        /** Base de los toques en la cola; cada fila añade su índice. */
+        fun template(context: Context): PendingIntent = PendingIntent.getBroadcast(
+            context, 20,
+            Intent(context, WidgetActionReceiver::class.java).putExtra(EXTRA_ACTION, "playAt"),
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                (if (android.os.Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0),
+        )
 
         fun intent(context: Context, action: String, requestCode: Int): PendingIntent {
             val intent = Intent(context, WidgetActionReceiver::class.java)

@@ -644,6 +644,7 @@ final audioPlayerServiceProvider =
           ref.read(libraryProvider.notifier).toggleFavorite(id),
       isFavorite: (id) => ref.read(favoriteIdsProvider).contains(id),
       toggleShuffle: service.toggleShuffle,
+      playAt: service.playQueueAt,
     );
     final removeListener =
         service.addListener(handler.publish, fireImmediately: false);
@@ -665,6 +666,8 @@ final audioPlayerServiceProvider =
       (s) => bridge.sync(
         s,
         service.upcomingSongs(WidgetBridge.upcomingCount),
+        queue: service.queuePlayOrder,
+        position: service.queuePosition,
       ),
       fireImmediately: false,
     );

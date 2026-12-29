@@ -1,3 +1,8 @@
+import 'dart:async';
+import 'dart:io' show Platform;
+
+import 'package:audi_rep/features/playlists/playlist_picker_sheet.dart';
+import 'package:home_widget/home_widget.dart';
 import 'package:audi_rep/core/permissions/permissions_service.dart';
 import 'package:audi_rep/core/preferences/app_preferences.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
@@ -42,12 +47,23 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   /// null = aún preguntando; true/false = resultado del permiso de audio.
   bool? _permissionGranted;
   SortOrder _sortOrder = SortOrder.titleAsc;
+  StreamSubscription<Uri?>? _widgetClicks;
+
+  /// El botón "agregar a playlist" del widget abre la app con este enlace.
+  void _onWidgetUri(Uri? uri) {
+    if (!mounted || uri?.host != 'playlist') return;
+    final song = ref.read(audioPlayerServiceProvider).currentSong;
+    if (song != null) unawaited(showPlaylistPicker(context, song));
+  }
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 7, vsync: this);
     WidgetsBinding.instance.addObserver(this);
+    if (Platform.isAndroid) {
+      _widgetClicks = HomeWidget.widgetClicked.listen(_onWidgetUri);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // Una selección de una sesión anterior no debe reaparecer al volver.
       ref.read(selectionProvider.notifier).clear();
@@ -92,6 +108,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
             .read(audioPlayerServiceProvider.notifier)
             .restoreLastSession(ref.read(libraryProvider).songs);
       }
+      if (Platform.isAndroid) {
+        _onWidgetUri(await HomeWidget.initiallyLaunchedFromHomeWidget());
+      }
       if (mounted) await notifier.rescanDevice(); // sincroniza cambios
       // Al final, para que el diálogo no tape la carga de la biblioteca.
       if (granted && mounted) {
@@ -107,6 +126,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _widgetClicks?.cancel();
     _tabController.dispose();
     super.dispose();
   }

@@ -522,3 +522,30 @@ revisado y aplicado):**
   nuevos en el analyzer (diff completo).
   Validación: **94 issues** ✓ → **199/199** ✓ → **sin build hasta
   que se ordene**.
+
+**Actualización posterior (parche `audirep-widgets-cola.patch`,
+revisado y aplicado):**
+
+- **Tres diseños nuevos:** «AudiRep · Reproductor» (sin cola),
+  «AudiRep · Todo en uno» (4×4 con cola) y «AudiRep · Dos
+  tarjetas» (el que era «Ondas» — su layout de ondas desaparece).
+  Los tres comparten un solo layout con cabecera fija.
+- **Cola deslizable y jugable:** la cola es una lista real que se
+  desliza; tocar una fila salta a esa canción; la actual aparece
+  en negrita con «▶» y el encabezado dice en qué posición estás.
+- **Color de la carátula:** fondo y textos del widget siguen el
+  tono dominante de la carátula (fondo claro y texto oscuro; si es
+  en grises, neutro; sin carátula, el tema de la app).
+- **Botón «+» en el widget:** agrega la canción en reproducción a
+  una playlist (abre el selector desde el widget).
+- **Correcciones aplicadas:** tipos del `clamp` en la cola Dart
+  (`.toInt()`) y toque en la carátula restaurado (abre la app).
+- **A tener en cuenta:** el nuevo diseño ya no muestra barra de
+  progreso, cronómetro ni el dado de aleatorio (el diseño los dejó
+  fuera); si los echas de menos, se devuelven en el siguiente
+  parche.
+- Verificado: APIs de home_widget y `setScrollPosition` (API 11)
+  comprobadas, 0 recursos rotos y 0 infos nuevos en el analyzer
+  (diff completo).
+  Validación: **94 issues** ✓ → **199/199** ✓ → **sin build hasta
+  que se ordene**.

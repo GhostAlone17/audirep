@@ -49,6 +49,7 @@ class AudiRepAudioHandler extends BaseAudioHandler {
 
   /// Activa o desactiva el aleatorio (botón de los widgets).
   Future<void> Function()? _toggleShuffle;
+  Future<void> Function(int position)? _playAt;
 
   // Lo último publicado, para no avisar al sistema en cada tick de posición.
   String? _publishedSongId;
@@ -90,12 +91,14 @@ class AudiRepAudioHandler extends BaseAudioHandler {
     Future<void> Function(String songId)? toggleFavorite,
     bool Function(String songId)? isFavorite,
     Future<void> Function()? toggleShuffle,
+    Future<void> Function(int position)? playAt,
   }) {
     _controls = controls;
     _customCover = customCover;
     _toggleFavorite = toggleFavorite;
     _isFavorite = isFavorite;
     _toggleShuffle = toggleShuffle;
+    _playAt = playAt;
   }
 
   void detach() {
@@ -134,6 +137,10 @@ class AudiRepAudioHandler extends BaseAudioHandler {
     String name, [
     Map<String, dynamic>? extras,
   ]) async {
+    final index = extras?['index'];
+    if (name == 'playAt' && index is int && index >= 0) {
+      await _playAt?.call(index);
+    }
     if (name == 'toggleShuffle') {
       await _toggleShuffle?.call();
     }

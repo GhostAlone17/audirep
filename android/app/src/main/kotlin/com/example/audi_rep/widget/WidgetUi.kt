@@ -24,12 +24,41 @@ import kotlin.math.sin
 
 /** Colores del tema de la app, enviados por `WidgetBridge`. */
 internal class WidgetColors(data: SharedPreferences) {
-    val surface = read(data, "surface", "#16213E")
-    val text = read(data, "text", "#EAEAEA")
-    val sub = read(data, "sub", "#B2B2B2")
-    val accent = read(data, "accent", "#0984E3")
-    val onAccent = read(data, "onAccent", "#FFFFFF")
-    val highlight = read(data, "highlight", "#74B9FF")
+    private val album = albumColors(data.getString("widget.song.art", null))
+
+    /** Fondo claro y textos oscuros del tono dominante de la carátula. */
+    private fun albumColors(path: String?): IntArray? {
+        if (path.isNullOrEmpty()) return null
+        val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 8 }
+        val bmp = android.graphics.BitmapFactory.decodeFile(path, opts) ?: return null
+        val weight = FloatArray(24)
+        val sat = FloatArray(24)
+        val hsv = FloatArray(3)
+        for (x in 0 until bmp.width step 2) for (y in 0 until bmp.height step 2) {
+            Color.colorToHSV(bmp.getPixel(x, y), hsv)
+            val w = hsv[1] * hsv[2]
+            val bin = (hsv[0] / 15f).toInt() % 24
+            weight[bin] += w
+            sat[bin] += w * hsv[1]
+        }
+        val best = weight.indices.maxByOrNull { weight[it] } ?: return null
+        // Carátula en grises: fondo neutro.
+        val s = if (weight[best] > 1f) sat[best] / weight[best] else 0f
+        val h = best * 15f + 7.5f
+        fun color(sv: Float, value: Float) = Color.HSVToColor(floatArrayOf(h, sv, value))
+        return intArrayOf(
+            color((s * 0.6f).coerceAtMost(0.5f), 0.95f),
+            color(if (s > 0f) 0.8f else 0f, 0.28f),
+            color(if (s > 0f) 0.45f else 0f, 0.42f),
+        )
+    }
+
+    val surface = album?.get(0) ?: read(data, "surface", "#16213E")
+    val text = album?.get(1) ?: read(data, "text", "#EAEAEA")
+    val sub = album?.get(2) ?: read(data, "sub", "#B2B2B2")
+    val accent = album?.get(1) ?: read(data, "accent", "#0984E3")
+    val onAccent = album?.get(0) ?: read(data, "onAccent", "#FFFFFF")
+    val highlight = album?.get(1) ?: read(data, "highlight", "#74B9FF")
     // Opacos: con transparencia, el filtro sobre una forma blanca se ve blanco.
     val track = blend(text, surface, 0.2f)
     val idleWave = blend(accent, surface, 0.45f)
@@ -210,7 +239,7 @@ internal object WidgetUi {
     }
 
     /** Botón de transporte hacia el receptor MediaButton de `audio_service`. */
-    private fun mediaButton(context: Context, keyCode: Int, requestCode: Int): PendingIntent {
+    fun mediaButton(context: Context, keyCode: Int, requestCode: Int): PendingIntent {
         val intent = Intent(Intent.ACTION_MEDIA_BUTTON).apply {
             `package` = context.packageName
             putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
