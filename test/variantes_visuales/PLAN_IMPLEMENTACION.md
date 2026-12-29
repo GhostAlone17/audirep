@@ -1080,3 +1080,17 @@ propias; una decisión visual señalada abajo.
   diseño** → revertido a `split = false`: fondo completo otra vez;
   C y D intactos y `wg_gap` (`split && list`) sigue correcto para
   los tres.
+
+**Actualización posterior (parche `audirep-widget-a-compacto.patch`):**
+revisado, aplicado y validado — **94 issues** ✓ (diff completo: 0
+infos nuevos) · **199/199** ✓ (sin tests nuevos). Sin correcciones
+propias.
+
+- **Tarjeta compacta en Reproductor (A):** a petición explícita, el
+  widget A vuelve a `split = true` (mismo cambio revertido en
+  `809ea11`, ahora aceptado): con `list = false` solo se pinta
+  `wg_bg_top` detrás de la cabecera de 100dp y `wg_bg` queda
+  oculto, así que **el Reproductor se ve como una tarjeta flotante
+  de 100dp sobre el fondo del escritorio** — a tamaño mínimo
+  (100dp) se pinta entero; si se estira más, la parte inferior
+  muestra el escritorio. «Todo en uno» y «Dos tarjetas» intactos.

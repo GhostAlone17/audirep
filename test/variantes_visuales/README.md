@@ -593,3 +593,15 @@ revisado y aplicado):**
 - Verificado: 0 recursos rotos y 0 infos nuevos (diff completo).
   Validación: **94 issues** ✓ → **199/199** ✓ → **sin build hasta
   que se ordene**.
+
+**Actualización posterior (parche `audirep-widget-a-compacto.patch`,
+revisado y aplicado):**
+
+- **«Reproductor» (sin cola) como tarjeta compacta:** a petición
+  explícita vuelve a pintar solo la banda de 100dp de la cabecera
+  (el resto, el fondo del escritorio) — a tamaño mínimo se ve la
+  tarjeta completa; si lo estiras, lo de abajo queda transparente.
+  «Todo en uno» y «Dos tarjetas» no se tocan.
+- Verificado: 0 recursos rotos y 0 infos nuevos (diff completo).
+  Validación: **94 issues** ✓ → **199/199** ✓ → **sin build hasta
+  que se ordene**.
