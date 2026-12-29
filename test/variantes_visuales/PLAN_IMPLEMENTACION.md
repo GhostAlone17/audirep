@@ -1094,3 +1094,39 @@ propias.
   de 100dp sobre el fondo del escritorio** — a tamaño mínimo
   (100dp) se pinta entero; si se estira más, la parte inferior
   muestra el escritorio. «Todo en uno» y «Dos tarjetas» intactos.
+
+**Actualización posterior (parche `audirep-widget-arranque.patch`):**
+revisado, aplicado y validado — **94 issues** ✓ (diff completo: 0
+infos nuevos) · **199/199** ✓ (sin tests nuevos). Sin correcciones
+propias.
+
+- **Reproducir desde el widget con la app cerrada:**
+  - `NowWidget.kt`: prev/play/sig → dejan de usar
+    `WidgetUi.mediaButton` (KeyEvent al receiver de audio_service,
+    que exige el servicio ya corriendo) y pasan a
+    `WidgetActionReceiver.intent(...)` con `previous` /
+    `playPause` / `next`. `WidgetUi.mediaButton` sigue vivo para
+    el path de `WidgetUi.base` (otro widget) — sin import muerto.
+  - `WidgetActionReceiver.kt`: en frío espera a que la sesión de
+    audio_service tenga canción (metadata + PLAYING/PAUSED),
+    reintentando cada 200 ms hasta 30 veces (6 s); entonces manda
+    `play()/pause()/skipToPrevious()/skipToNext()` (acciones
+    nativas de transporte, no `customAction`). Margen de 1,5 s
+    para que el servicio pase a primer plano y red de seguridad
+    del receptor subida de 5 s → 9 s (`goAsync` < 10 s). El
+    flag `done` evita doble `finish`.
+  - `main.dart`: `ProviderScope` → `UncontrolledProviderScope`
+    con el `ProviderContainer` propio; tras `runApp`,
+    `_restoreSession()` (solo Android) crea el reproductor
+    (conecta los botones del sistema) y restaura la última
+    sesión con la biblioteca de la BD — **sin depender de que se
+    abra `LibraryScreen`**.
+  - **Verificado:** `restoreLastSession` ya tiene guard
+    `_sessionRestored` (la llamada posterior de `LibraryScreen`
+    queda en no-op) y no se marca restaurada si la biblioteca
+    está vacía (primer arranque → la pantalla lo reintenta);
+    `loadFromDatabase` es recarga simple (doble llamada inocua);
+    ningún test importa `main.dart` (los 7 `ProviderScope` son
+    propios); `NowWidget.kt` no usa `WidgetUi.base` (sin pisado
+    de intents); import `KeyEvent` eliminado solo donde ya no se
+    usa.

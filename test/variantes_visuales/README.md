@@ -605,3 +605,20 @@ revisado y aplicado):**
 - Verificado: 0 recursos rotos y 0 infos nuevos (diff completo).
   Validación: **94 issues** ✓ → **199/199** ✓ → **sin build hasta
   que se ordene**.
+
+**Actualización posterior (parche `audirep-widget-arranque.patch`,
+revisado y aplicado):**
+
+- **Botones del widget con la app cerrada:** antes, con AudiRep
+  cerrado, play/pausa/ant/sig del widget no hacían nada (la orden
+  se mandaba a un servicio que aún no existía). Ahora el receptor
+  espera a que audio_service arranque (hasta ~6 s) y luego manda
+  las órdenes de transporte directas; al abrir la app en frío
+  también se restaura la última sesión sin pasar por la pantalla
+  de la biblioteca.
+- **Riesgo conocido:** al tocar play con la app cerrada puede
+  tardar hasta ~6 s en reaccionar la primera vez (arranque en
+  frío de Flutter); después, instantáneo.
+- Verificado: 0 recursos rotos y 0 infos nuevos (diff completo).
+  Validación: **94 issues** ✓ → **199/199** ✓ → **sin build hasta
+  que se ordene**.

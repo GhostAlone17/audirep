@@ -4,7 +4,6 @@ import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.*
 import android.net.Uri
-import android.view.KeyEvent
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
@@ -43,9 +42,9 @@ abstract class NowWidget(private val list: Boolean, private val split: Boolean) 
             for (b in intArrayOf(R.id.wg_fav, R.id.wg_prev, R.id.wg_play, R.id.wg_next, R.id.wg_add)) {
                 WidgetUi.tint(v, b, c.text)
             }
-            v.setOnClickPendingIntent(R.id.wg_prev, WidgetUi.mediaButton(context, KeyEvent.KEYCODE_MEDIA_PREVIOUS, 1))
-            v.setOnClickPendingIntent(R.id.wg_play, WidgetUi.mediaButton(context, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 2))
-            v.setOnClickPendingIntent(R.id.wg_next, WidgetUi.mediaButton(context, KeyEvent.KEYCODE_MEDIA_NEXT, 3))
+            v.setOnClickPendingIntent(R.id.wg_prev, WidgetActionReceiver.intent(context, "previous", 1))
+            v.setOnClickPendingIntent(R.id.wg_play, WidgetActionReceiver.intent(context, "playPause", 2))
+            v.setOnClickPendingIntent(R.id.wg_next, WidgetActionReceiver.intent(context, "next", 3))
             v.setOnClickPendingIntent(R.id.wg_fav, WidgetActionReceiver.intent(context, "toggleFavorite", 5))
             v.setOnClickPendingIntent(R.id.wg_head, WidgetUi.openApp(context))
             v.setOnClickPendingIntent(R.id.wg_art, WidgetUi.openApp(context))

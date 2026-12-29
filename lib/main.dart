@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'package:audi_rep/app.dart';
 import 'package:audi_rep/core/preferences/app_preferences.dart';
 import 'package:audi_rep/core/providers/theme_provider.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
+import 'package:audi_rep/features/library/library_provider.dart';
 import 'package:audi_rep/features/player/audio_handler.dart';
 import 'package:audi_rep/features/player/audio_player_service.dart';
 import 'package:flutter/material.dart';
@@ -39,18 +41,36 @@ void main() {
       WidgetsBinding.instance.platformDispatcher.platformBrightness,
     );
 
+    final container = ProviderContainer(
+      overrides: [
+        appPreferencesProvider.overrideWithValue(prefs),
+        audioHandlerProvider.overrideWithValue(handler),
+        initialKeepPlayingProvider.overrideWithValue(keepPlaying),
+      ],
+    );
     runApp(
-      ProviderScope(
-        overrides: [
-          appPreferencesProvider.overrideWithValue(prefs),
-          audioHandlerProvider.overrideWithValue(handler),
-          initialKeepPlayingProvider.overrideWithValue(keepPlaying),
-        ],
+      UncontrolledProviderScope(
+        container: container,
         child: const AudiRepApp(),
       ),
     );
+    unawaited(_restoreSession(container));
   }, (error, stack) {
     debugPrint('UNCAUGHT ERROR: $error');
     debugPrint('STACK: $stack');
   });
+}
+
+/// Deja lista la última sesión sin depender de ninguna pantalla: un toque en
+/// el widget puede arrancar la app sin abrirla.
+Future<void> _restoreSession(ProviderContainer container) async {
+  if (!Platform.isAndroid) return;
+  try {
+    // Crear el reproductor también lo conecta con los botones del sistema.
+    final player = container.read(audioPlayerServiceProvider.notifier);
+    await container.read(libraryProvider.notifier).loadFromDatabase();
+    await player.restoreLastSession(container.read(libraryProvider).songs);
+  } catch (e) {
+    debugPrint('Sesión no restaurada al arrancar: $e');
+  }
 }

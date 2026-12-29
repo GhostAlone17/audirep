@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.support.v4.media.MediaBrowserCompat
 import android.support.v4.media.session.MediaControllerCompat
+import android.support.v4.media.session.PlaybackStateCompat
 
 /**
  * Aleatorio y favorito no tienen botón multimedia: se envían como acción
@@ -29,15 +30,35 @@ class WidgetActionReceiver : BroadcastReceiver() {
                 pending.finish()
             }
         }
+        val index = intent.getIntExtra("index", -1)
         val callback = object : MediaBrowserCompat.ConnectionCallback() {
             override fun onConnected() {
-                val token = browser?.sessionToken
-                if (token != null) {
-                    MediaControllerCompat(app, token).transportControls.sendCustomAction(action, android.os.Bundle().apply {
-                        putInt("index", intent.getIntExtra("index", -1))
-                    })
+                val token = browser?.sessionToken ?: run { handler.post(finish); return }
+                val controller = MediaControllerCompat(app, token)
+                // En frío, Flutter tarda en cargar la sesión: se espera a que
+                // haya canción en pausa o sonando antes de mandar la orden.
+                fun send(triesLeft: Int) {
+                    if (done) return
+                    val state = controller.playbackState?.state
+                    val playing = state == PlaybackStateCompat.STATE_PLAYING
+                    val ready = controller.metadata != null &&
+                        (playing || state == PlaybackStateCompat.STATE_PAUSED)
+                    if (!ready && triesLeft > 0) {
+                        handler.postDelayed({ send(triesLeft - 1) }, 200)
+                        return
+                    }
+                    val controls = controller.transportControls
+                    when (action) {
+                        "playPause" -> if (playing) controls.pause() else controls.play()
+                        "previous" -> controls.skipToPrevious()
+                        "next" -> controls.skipToNext()
+                        else -> controls.sendCustomAction(
+                            action, android.os.Bundle().apply { putInt("index", index) })
+                    }
+                    // Margen para que el servicio pase a primer plano.
+                    handler.postDelayed(finish, 1500)
                 }
-                handler.post(finish)
+                send(30)
             }
 
             override fun onConnectionFailed() {
@@ -47,7 +68,7 @@ class WidgetActionReceiver : BroadcastReceiver() {
         val service = ComponentName(app, "com.ryanheise.audioservice.AudioService")
         browser = MediaBrowserCompat(app, service, callback, null).also { it.connect() }
         // Red de seguridad: el receptor no puede quedarse abierto.
-        handler.postDelayed(finish, 5000)
+        handler.postDelayed(finish, 9000)
     }
 
     companion object {
