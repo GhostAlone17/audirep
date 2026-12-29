@@ -71,7 +71,7 @@ abstract class NowWidget(private val list: Boolean, private val split: Boolean) 
     }
 }
 
-class AudiRepWidgetProvider : NowWidget(list = false, split = true)
+class AudiRepWidgetProvider : NowWidget(list = false, split = false)
 class AudiRepQueueWidgetProvider : NowWidget(list = true, split = false)
 class AudiRepCardsWidgetProvider : NowWidget(list = true, split = true)
 

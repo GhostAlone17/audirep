@@ -1072,10 +1072,11 @@ propias; una decisión visual señalada abajo.
 - **`wg_gap`:** ahora visible solo si `split && list` (coherente
   con A pasando a `split=true`, para que no muestre separador sin
   cola).
-- **Señalado — decisión del parche, no error:** `AudiRepWidgetProvider`
-  («Reproductor», sin cola) pasa a `split = true` → en ese diseño
-  `wg_bg` (fondo completo) queda oculto, solo se pinta `wg_bg_top`
-  detrás de la cabecera de 100dp y `wg_bg_bottom` está dentro de
-  `wg_bottom` (oculto sin cola), así que **el resto del widget A
-  queda transparente** (se ve el fondo del escritorio). Si se
-  quería fondo completo, basta volver `split = false` para A.
+- **Señalado y resuelto (corrección propia):** el parche pasaba
+  `AudiRepWidgetProvider` a `split = true`, lo que dejaba el widget
+  «Reproductor» (sin cola) solo con la banda de 100dp pintada y el
+  resto transparente (`wg_bg_bottom` está dentro de `wg_bottom`,
+  oculto sin cola). Confirmado que el efecto **solo afectaba a ese
+  diseño** → revertido a `split = false`: fondo completo otra vez;
+  C y D intactos y `wg_gap` (`split && list`) sigue correcto para
+  los tres.
