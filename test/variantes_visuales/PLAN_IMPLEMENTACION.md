@@ -1000,3 +1000,21 @@ completo: 0 infos nuevos) · **199/199** ✓ (sin tests nuevos).
   existen en `widget_now`/`widget_row`; los `initialLayout` de los
   3 `*_info.xml` apuntan a `widget_empty` (existe); claves
   `widget.*` de Kotlin ⊆ las de Dart; cruce de recursos 0 rotos.
+
+**Actualización posterior (cola sin límite):**
+eliminada la ventana de 300 canciones de `_list()` — el widget de
+cola lista **toda** la cola, de donde venga la reproducción (carpeta,
+playlist, sección…). Para que no pese con colas grandes:
+
+- **Dart:** huella `Object.hashAll` de los ids decide si cambió la
+  cola; el JSON solo se reconstruye si cambió, `widget.list` solo se
+  reescribe en preferencias si cambió (confirmado tras el envío con
+  `_sentList`), y la firma ya no incrusta el JSON completo (antes
+  re-codificaba cientos de KB en cada tick). Posición y encabezado
+  se envían siempre. El `.toInt()` del `clamp` desaparece con la
+  ventana (ya no hay `clamp`).
+- **Kotlin:** `Rows.onDataSetChanged` solo vuelve a parsear el JSON
+  si cambió (antes lo re-parseaba en cada avance de 5 s);
+  posición y colores se leen siempre.
+  Validación: **94 issues** ✓ (diff completo: 0 infos nuevos) ·
+  **199/199** ✓ → **sin build hasta que se ordene**.

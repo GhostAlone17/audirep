@@ -549,3 +549,14 @@ revisado y aplicado):**
   (diff completo).
   Validación: **94 issues** ✓ → **199/199** ✓ → **sin build hasta
   que se ordene**.
+
+**Actualización posterior (cola sin límite):**
+
+- El widget de cola («Todo en uno» y «Dos tarjetas») lista **todas**
+  las canciones de la cola, sin tope de 300, venga de donde venga la
+  reproducción (carpeta, playlist, sección…).
+- Optimización para que no gaste batería con colas grandes: la lista
+  solo se reescribe cuando la cola cambia (el número de posición sí
+  se actualiza siempre) y solo se relee si cambió.
+  Validación: **94 issues** ✓ → **199/199** ✓ → **sin build hasta
+  que se ordene**.

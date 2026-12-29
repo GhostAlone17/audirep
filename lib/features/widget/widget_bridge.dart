@@ -47,6 +47,9 @@ class WidgetBridge {
   static const kShuffle = 'widget.song.shuffle';
   static const kPositionAt = 'widget.song.positionAt';
   static const kColorPrefix = 'widget.color.';
+  static const kList = 'widget.list';
+  static const kListPosition = 'widget.list.position';
+  static const kListHeader = 'widget.list.header';
 
   /// Diferencia de posición que delata un salto en la barra.
   static const Duration _jump = Duration(seconds: 3);
@@ -94,12 +97,21 @@ class WidgetBridge {
         now: now,
       );
       final colors = themeColors();
+      // Cola completa: la huella cambia solo si cambian las canciones o su
+      // orden; el JSON grande se reconstruye solo en ese caso.
+      final listSig = Object.hashAll([
+        _queue.length,
+        for (final s in _queue) s.id,
+      ]);
+      final list = _list(listSig);
       // Todo lo que obliga a redibujar, menos el avance normal del tiempo.
       final signature = jsonEncode([
         for (final e in payload.entries)
           if (e.key != kPositionMs && e.key != kPositionAt) e.value,
         ...colors.values,
-        ..._list().values,
+        listSig,
+        list[kListPosition],
+        list[kListHeader],
       ]);
       final elapsed = now.difference(_lastPush);
       final expected = _lastPosition + (_wasPlaying ? elapsed : Duration.zero);
@@ -113,7 +125,15 @@ class WidgetBridge {
       _wasPlaying = state.isPlaying;
       // Encadenado: dos envíos a la vez podrían mezclar canciones.
       final songs = [if (payload.isNotEmpty) song!, ...upcoming];
-      _pending = _pending.then((_) => _push({...payload, ...colors, ..._list()}, songs));
+      final values = {...payload, ...colors, ...list};
+      // La cola es un JSON grande: solo se reescribe si cambió.
+      final listJson = list[kList]!;
+      final listPending = listJson != _sentList;
+      if (!listPending) values.remove(kList);
+      _pending = _pending.then((_) async {
+        await _push(values, songs);
+        _sentList = listJson;
+      });
     } catch (e) {
       debugPrint('Widget no actualizado: $e');
     }
@@ -121,18 +141,23 @@ class WidgetBridge {
 
   List<Song> _queue = const [];
   int _queuePosition = 0;
+  /// JSON de la cola construido: se reutiliza mientras no cambie.
+  String? _builtList;
+  int? _builtListSig;
+  /// JSON de la cola ya escrito en preferencias (se confirma tras el envío).
+  String? _sentList;
 
-  /// Cola para los widgets: como máximo 300 canciones alrededor de la actual.
-  Map<String, String> _list() {
+  /// Cola **completa** para los widgets, sin límite: de donde venga la
+  /// reproducción (carpeta, playlist, sección…). La posición va siempre; el
+  /// JSON solo se reconstruye si cambian las canciones o su orden ([sig]).
+  Map<String, String> _list(int sig) {
     final total = _queue.length;
-    final start =
-        (_queuePosition - 100).clamp(0, total > 300 ? total - 300 : 0).toInt();
-    final end = (start + 300).clamp(0, total).toInt();
-    String time(int ms) =>
-        '${ms ~/ 60000}:${(ms ~/ 1000 % 60).toString().padLeft(2, '0')}';
-    return {
-      'widget.list': jsonEncode([
-        for (var i = start; i < end; i++)
+    if (_builtList == null || sig != _builtListSig) {
+      _builtListSig = sig;
+      String time(int ms) =>
+          '${ms ~/ 60000}:${(ms ~/ 1000 % 60).toString().padLeft(2, '0')}';
+      _builtList = jsonEncode([
+        for (var i = 0; i < total; i++)
           {
             'i': i,
             'n': '${i + 1}',
@@ -140,9 +165,12 @@ class WidgetBridge {
             'a': _queue[i].artist,
             'd': time(_queue[i].durationMs),
           },
-      ]),
-      'widget.list.position': '${_queuePosition - start}',
-      'widget.list.header': 'Cola actual (${_queuePosition + 1}/$total)',
+      ]);
+    }
+    return {
+      kList: _builtList!,
+      kListPosition: '$_queuePosition',
+      kListHeader: 'Cola actual (${_queuePosition + 1}/$total)',
     };
   }
 
