@@ -560,3 +560,21 @@ revisado y aplicado):**
   se actualiza siempre) y solo se relee si cambió.
   Validación: **94 issues** ✓ → **199/199** ✓ → **sin build hasta
   que se ordene**.
+
+**Actualización posterior (parche `audirep-botones-caratula.patch`,
+revisado y aplicado):**
+
+- **Carátula nítida de nuevo en la notificación** (la observación
+  que no debió pasar): el fondo vuelve a mostrarse nítido en One UI,
+  sin volver a publicar imágenes en la galería — la app sirve sus
+  propias carátulas por una vía privada de solo lectura.
+- **Botones más grandes y con efecto:** los 5 botones del widget
+  pasan de 40 a 60dp con un destello (ripple) al pulsar; las filas
+  de la cola también reaccionan al tocarlas.
+- **Cabecera más alta** (164dp): el widget ya no se puede
+  redimensionar a 4×1; «Todo en uno» queda sin el separador entre
+  cabecera y cola, «Dos tarjetas» lo conserva.
+- Verificado: 0 recursos rotos, provider y rutas de imágenes
+  consistentes, 0 infos nuevos (diff completo).
+  Validación: **94 issues** ✓ → **199/199** ✓ → **sin build hasta
+  que se ordene**.

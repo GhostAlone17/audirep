@@ -1018,3 +1018,40 @@ playlist, sección…). Para que no pese con colas grandes:
   posición y colores se leen siempre.
   Validación: **94 issues** ✓ (diff completo: 0 infos nuevos) ·
   **199/199** ✓ → **sin build hasta que se ordene**.
+
+**Actualización posterior (parche `audirep-botones-caratula.patch`):**
+revisado, aplicado y validado — **94 issues** ✓ (diff completo: 0
+infos nuevos) · **199/199** ✓ (sin tests nuevos). Sin correcciones
+propias.
+
+- **Carátula nítida en la notificación (la observación que no debió
+  pasar):** nuevo `ArtProvider.kt` (ContentProvider propio,
+  authority `${applicationId}.art` = `com.example.audi_rep.art`,
+  registrado en el Manifest); `audio_handler` vuelve a enviar
+  `artUri` como `content://…/notif_art_<id>_<hash>.jpg` en vez de
+  `file://` — One UI recupera el fondo nítido **sin** volver a
+  publicar en MediaStore (la galería sigue limpia). El provider
+  sirve solo lectura desde `cacheDir` con regex estricta
+  (`notif_art_[A-Za-z0-9_-]+\.jpg`, modo `"r"`) — sin path
+  traversal.
+- **Verificado:** audio_service 0.18.19 carga `content://` con
+  `getContentResolver().openFileDescriptor` (compatible con
+  providers propios, no solo MediaStore); `getTemporaryDirectory()`
+  = `getCacheDir()` (coincide con el directorio del provider);
+  `_contentHash` en hex + id numérico → casan con la regex;
+  `applicationId` sin suffix → authority exacta; import `p` ya
+  presente para `p.basename`; ningún test usa `artUri`/`Uri.file`.
+- **Botones grandes con efecto al pulsar:** `widget_now.xml` —
+  cabecera 124→164dp, fila de botones separada de la columna de
+  textos, botones 40→60dp (padding 13dp) con nuevo drawable
+  `wg_press` (ripple con máscara de 18dp); `widget_row.xml` gana el
+  mismo ripple en cada fila. Ripple = API 21+ (minSdk 21 ✓).
+- **Ajustes del parche:** `wg_gap` visible solo en «Dos tarjetas»
+  (`split`) — «Todo en uno» queda sin el separador de 6dp;
+  `audi_rep_widget_info.xml` minHeight/minResizeHeight → 164dp (ya
+  no se puede redimensionar a 4×1 — coherente con el header fijo;
+  la vista compacta no existe desde el rediseño).
+- **Nota:** si un `song.id` tuviera caracteres fuera de
+  `[A-Za-z0-9_-]`, el provider rechazaría esa imagen (afectaría
+  solo a la notificación, sin crashear); los ids de MediaStore son
+  numéricos.

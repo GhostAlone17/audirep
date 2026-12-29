@@ -328,7 +328,9 @@ class AudiRepAudioHandler extends BaseAudioHandler {
       final current = mediaItem.value;
       if (current != null && current.id == song.id) {
         mediaItem.add(current.copyWith(
-          artUri: Uri.file(file.path),
+          artUri: Uri.parse(
+            'content://com.example.audi_rep.art/${p.basename(file.path)}',
+          ),
           extras: <String, dynamic>{'artCacheFile': file.path},
         ));
       }

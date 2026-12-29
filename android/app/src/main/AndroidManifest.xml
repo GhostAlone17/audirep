@@ -69,6 +69,11 @@
             </intent-filter>
         </receiver>
 
+        <provider
+            android:name=".ArtProvider"
+            android:authorities="${applicationId}.art"
+            android:exported="true" />
+
         <!-- Widgets de pantalla de inicio -->
         <receiver
             android:name=".widget.AudiRepWidgetProvider"
