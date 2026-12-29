@@ -1055,3 +1055,27 @@ propias.
   `[A-Za-z0-9_-]`, el provider rechazaría esa imagen (afectaría
   solo a la notificación, sin crashear); los ids de MediaStore son
   numéricos.
+
+**Actualización posterior (parche `audirep-widgets-compactos.patch`):**
+revisado, aplicado y validado — **94 issues** ✓ (diff completo: 0
+infos nuevos) · **199/199** ✓ (sin tests nuevos). Sin correcciones
+propias; una decisión visual señalada abajo.
+
+- **Cabecera compacta 164 → 100dp:** `wg_head` vuelve a estructura
+  horizontal (arte 76dp + columna con título/artista y la fila de
+  botones de 48dp con ripple; padding 14/8);
+  `audi_rep_widget_info` minHeight/minResizeHeight 164 → 100dp
+  (vuelve a poder redimensionar bajo, hasta ~4×1).
+- **Prioridad a la cola:** `wg_gap` 6 → 4dp, padding del bloque de
+  cola 8 → 6dp y filas de 48 → 46dp (más canciones visibles sin
+  deslizar).
+- **`wg_gap`:** ahora visible solo si `split && list` (coherente
+  con A pasando a `split=true`, para que no muestre separador sin
+  cola).
+- **Señalado — decisión del parche, no error:** `AudiRepWidgetProvider`
+  («Reproductor», sin cola) pasa a `split = true` → en ese diseño
+  `wg_bg` (fondo completo) queda oculto, solo se pinta `wg_bg_top`
+  detrás de la cabecera de 100dp y `wg_bg_bottom` está dentro de
+  `wg_bottom` (oculto sin cola), así que **el resto del widget A
+  queda transparente** (se ve el fondo del escritorio). Si se
+  quería fondo completo, basta volver `split = false` para A.

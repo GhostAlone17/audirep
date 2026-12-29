@@ -52,7 +52,7 @@ abstract class NowWidget(private val list: Boolean, private val split: Boolean) 
             v.setOnClickPendingIntent(R.id.wg_add, HomeWidgetLaunchIntent.getActivity(
                 context, MainActivity::class.java, Uri.parse("audirep://playlist")))
             v.setViewVisibility(R.id.wg_bottom, if (list) View.VISIBLE else View.GONE)
-            v.setViewVisibility(R.id.wg_gap, if (split) View.VISIBLE else View.GONE)
+            v.setViewVisibility(R.id.wg_gap, if (split && list) View.VISIBLE else View.GONE)
             if (list) {
                 val pos = data.getString("widget.list.position", "0")?.toIntOrNull() ?: 0
                 v.setTextViewText(R.id.wg_header, data.getString("widget.list.header", "Cola actual"))
@@ -71,7 +71,7 @@ abstract class NowWidget(private val list: Boolean, private val split: Boolean) 
     }
 }
 
-class AudiRepWidgetProvider : NowWidget(list = false, split = false)
+class AudiRepWidgetProvider : NowWidget(list = false, split = true)
 class AudiRepQueueWidgetProvider : NowWidget(list = true, split = false)
 class AudiRepCardsWidgetProvider : NowWidget(list = true, split = true)
 

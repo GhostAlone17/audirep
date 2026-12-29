@@ -578,3 +578,19 @@ revisado y aplicado):**
   consistentes, 0 infos nuevos (diff completo).
   Validación: **94 issues** ✓ → **199/199** ✓ → **sin build hasta
   que se ordene**.
+
+**Actualización posterior (parche `audirep-widgets-compactos.patch`,
+revisado y aplicado):**
+
+- **Cabecera más compacta:** de 164 a 100dp — carátula de 76dp y
+  botones de 48dp; el widget vuelve a poder redimensionarse bajo
+  (casi hasta 4×1).
+- **Más cola en pantalla:** filas de 46dp y márgenes reducidos — se
+  ven más canciones sin tener que deslizar.
+- **Ojo con el «Reproductor» (sin cola):** en este parche su fondo
+  solo se pinta detrás de la cabecera y el resto del widget queda
+  transparente (se ve el escritorio). Si no es lo que buscabas, se
+  revierte fácil con un cambio.
+- Verificado: 0 recursos rotos y 0 infos nuevos (diff completo).
+  Validación: **94 issues** ✓ → **199/199** ✓ → **sin build hasta
+  que se ordene**.
