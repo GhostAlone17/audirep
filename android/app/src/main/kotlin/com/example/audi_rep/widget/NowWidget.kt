@@ -86,7 +86,7 @@ class QueueService : RemoteViewsService() {
 
         override fun onDataSetChanged() {
             val data = HomeWidgetPlugin.getData(context)
-            val json = data.getString("widget.list", "[]")
+            val json = data.getString("widget.list", "[]") ?: "[]"
             position = data.getString("widget.list.position", "0")?.toIntOrNull() ?: 0
             colors = WidgetColors(data)
             // La cola completa puede ser enorme: solo se vuelve a parsear si cambió.
