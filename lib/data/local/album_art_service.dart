@@ -58,8 +58,11 @@ class AlbumArtService {
     if (cached == null) {
       future.then((bytes) {
         // Solo si la entrada sigue vigente (no se expulsó ni se limpió).
-        if (bytes != null && identical(_cache[key], future)) {
+        if (!identical(_cache[key], future)) return;
+        if (bytes != null) {
           _ready[key] = bytes;
+        } else {
+          _cache.remove(key); // falló: se vuelve a intentar la próxima vez
         }
       });
     }

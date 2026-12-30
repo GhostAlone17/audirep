@@ -53,15 +53,21 @@ abstract class NowWidget(private val list: Boolean, private val split: Boolean) 
             v.setViewVisibility(R.id.wg_bottom, if (list) View.VISIBLE else View.GONE)
             v.setViewVisibility(R.id.wg_gap, if (split && list) View.VISIBLE else View.GONE)
             if (list) {
-                val pos = data.getString("widget.list.position", "0")?.toIntOrNull() ?: 0
                 v.setTextViewText(R.id.wg_header, data.getString("widget.list.header", "Cola actual"))
                 v.setTextColor(R.id.wg_header, c.text)
                 v.setRemoteAdapter(R.id.wg_list, Intent(context, QueueService::class.java))
                 v.setPendingIntentTemplate(R.id.wg_list, WidgetActionReceiver.template(context))
-                v.setScrollPosition(R.id.wg_list, (pos - 1).coerceAtLeast(0))
             }
             manager.updateAppWidget(id, v)
-            if (list) manager.notifyAppWidgetViewDataChanged(id, R.id.wg_list)
+            if (list) {
+                manager.notifyAppWidgetViewDataChanged(id, R.id.wg_list)
+                val current = data.getString("widget.list.position", "0")?.toIntOrNull() ?: 0
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    val scroll = RemoteViews(context.packageName, R.layout.widget_now)
+                    scroll.setScrollPosition(R.id.wg_list, current)
+                    manager.partiallyUpdateAppWidget(id, scroll)
+                }, 500)
+            }
         }
     }
 

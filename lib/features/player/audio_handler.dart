@@ -121,6 +121,10 @@ class AudiRepAudioHandler extends BaseAudioHandler {
   @override
   Future<void> stop() async => _controls?.stop();
 
+  /// Deslizar la notificación la oculta, sin borrar la canción ni la cola.
+  @override
+  Future<void> onNotificationDeleted() => pause();
+
   @override
   Future<void> skipToNext() async => _controls?.next();
 

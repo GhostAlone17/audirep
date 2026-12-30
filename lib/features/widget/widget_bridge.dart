@@ -51,14 +51,10 @@ class WidgetBridge {
   static const kListPosition = 'widget.list.position';
   static const kListHeader = 'widget.list.header';
 
-  /// Diferencia de posición que delata un salto en la barra.
-  static const Duration _jump = Duration(seconds: 3);
 
   /// Cuántas canciones de "A continuación" se envían al widget W1.
   static const int upcomingCount = 3;
 
-  /// Cadencia mínima entre redibujados por progreso.
-  static const Duration _positionInterval = Duration(seconds: 5);
 
   /// Dice si una canción es favorita. La pone el reproductor.
   bool Function(String songId)? isFavorite;
@@ -66,9 +62,6 @@ class WidgetBridge {
   AudioPlayerState? _lastState;
   List<Song> _lastUpcoming = const [];
   String? _lastSignature;
-  DateTime _lastPush = DateTime.fromMillisecondsSinceEpoch(0);
-  Duration _lastPosition = Duration.zero;
-  bool _wasPlaying = false;
   Future<void> _pending = Future.value();
   Timer? _themeTimer;
   /// Ruta de la imagen de una canción (null si no tiene). La pone el
@@ -113,18 +106,12 @@ class WidgetBridge {
         list[kListPosition],
         list[kListHeader],
       ]);
-      final elapsed = now.difference(_lastPush);
-      final expected = _lastPosition + (_wasPlaying ? elapsed : Duration.zero);
-      final jumped = (state.position - expected).abs() > _jump;
-      final due =
-          song != null && state.isPlaying && elapsed >= _positionInterval;
-      if (signature == _lastSignature && !jumped && !due) return;
+      // Sin barra de progreso, el avance del tiempo no obliga a redibujar.
+      if (signature == _lastSignature) return;
       _lastSignature = signature;
-      _lastPush = now;
-      _lastPosition = state.position;
-      _wasPlaying = state.isPlaying;
       // Encadenado: dos envíos a la vez podrían mezclar canciones.
-      final songs = [if (payload.isNotEmpty) song!, ...upcoming];
+      // Solo la actual: la cola no muestra carátulas.
+      final songs = [if (payload.isNotEmpty) song!];
       final values = {...payload, ...colors, ...list};
       // La cola es un JSON grande: solo se reescribe si cambió.
       final listJson = list[kList]!;

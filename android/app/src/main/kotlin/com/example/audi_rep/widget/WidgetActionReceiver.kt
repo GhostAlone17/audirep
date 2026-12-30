@@ -21,6 +21,9 @@ class WidgetActionReceiver : BroadcastReceiver() {
         val app = context.applicationContext
         val pending = goAsync()
         val handler = Handler(Looper.getMainLooper())
+        // Antes de conectar: arranca el motor y le da el puente nativo.
+        val engine = com.ryanheise.audioservice.AudioServicePlugin.getFlutterEngine(app)
+        com.example.audi_rep.NativeBridge.register(app, engine.dartExecutor.binaryMessenger)
         var browser: MediaBrowserCompat? = null
         var done = false
         val finish = Runnable {

@@ -1130,3 +1130,45 @@ propias.
     propios); `NowWidget.kt` no usa `WidgetUi.base` (sin pisado
     de intents); import `KeyEvent` eliminado solo donde ya no se
     usa.
+
+**Actualización posterior (parche `audirep-estabilidad.patch`):**
+revisado, aplicado y validado — **94 issues** ✓ (diff completo: 0
+infos nuevos) · **199/199** ✓ (sin tests nuevos). Una corrección
+propia: `val pos` quedó sin uso en `NowWidget.kt` → eliminado.
+
+- **Motor desde el widget (arranque en frío):** nuevo
+  `NativeBridge.kt` (objeto con un solo `AudioPlugin` por motor,
+  registrado por la actividad **o** por el widget);
+  `WidgetActionReceiver` llama a `AudioServicePlugin.getFlutterEngine`
+  antes de conectar (arranca el motor de Flutter y le da el puente
+  nativo) — verificado que `getFlutterEngine(Context)` es público
+  y está en la caché de audio_service. `MainActivity` deja su
+  `companion` y delega en `NativeBridge` (misma lógica: no
+  recrear el plugin si el motor no cambió, para no perder el
+  ecualizador).
+- **Carátulas:**
+  - `widget_art.dart` toca el mtime del archivo en uso (evita
+    que `_prune`, que conserva los 20 más recientes, borre la
+    carátula que el widget está mostrando) y sube la resolución
+    200 → 300 px.
+  - `album_art_service.dart`: si la carga falla, se expulsa la
+    entrada del caché para reintentar en el próximo uso (antes
+    quedaba un fallo cacheado).
+- **Menos redibujos:** `widget_bridge.sync` deja de empujar cada
+  5 s por avance de posición ni por «saltos» (el widget no tiene
+  barra de progreso): solo se redibuja si cambia la firma
+  (canción, estado, colores, cola). `_jump`, `_positionInterval`,
+  `_lastPush`, `_lastPosition`, `_wasPlaying` eliminados.
+- **Solo la actual en `songs`:** `_push` ya no pide carátulas de
+  las próximas 3 canciones (el `kQueue` reconstruido queda vacío
+  — verificado que **ningún widget nativo lee `widget.queue`**;
+  `buildPayload` (que sí lo llena, con títulos) queda intacto y
+  sus tests pasan).
+- **Cola: scroll a la actual:** `setScrollPosition` sale del
+  `RemoteViews` de actualización (se aplicaba antes de que el
+  adaptador tuviera datos) y pasa a un `partiallyUpdateAppWidget`
+  500 ms después, con la posición actual.
+- **Notificación deslizada:** `onNotificationDeleted() => pause()`
+  en el handler — ocultar la notificación pausa sin borrar canción
+  ni cola (verificado que el método existe en
+  `BaseAudioHandler` de audio_service 0.18.19).

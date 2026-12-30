@@ -12,13 +12,6 @@ import io.flutter.plugin.common.BinaryMessenger
  */
 class MainActivity : AudioServiceActivity() {
 
-    companion object {
-        // El motor sobrevive a la actividad. Crear otro AudioPlugin al reabrir
-        // la app perdería el ecualizador de la canción que ya está sonando.
-        private var plugin: AudioPlugin? = null
-        private var pluginMessenger: BinaryMessenger? = null
-    }
-
     // Compartir / borrar / elegir carátula: necesitan la actividad para lanzar
     // intenciones del sistema, así que va por instancia (no en el companion,
     // que sobrevive a la actividad y dejaría una referencia vieja).
@@ -28,12 +21,7 @@ class MainActivity : AudioServiceActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
-        if (plugin == null || pluginMessenger !== messenger) {
-            plugin?.dispose()
-            // Registra el puente nativo (MethodChannel + EventChannel)
-            plugin = AudioPlugin(applicationContext, messenger)
-            pluginMessenger = messenger
-        }
+        NativeBridge.register(applicationContext, messenger)
         fileActions?.dispose()
         fileActions = FileActions(this, messenger)
         ringtoneActions?.dispose()

@@ -622,3 +622,28 @@ revisado y aplicado):**
 - Verificado: 0 recursos rotos y 0 infos nuevos (diff completo).
   Validación: **94 issues** ✓ → **199/199** ✓ → **sin build hasta
   que se ordene**.
+
+**Actualización posterior (parche `audirep-estabilidad.patch`,
+revisado y aplicado):**
+
+- **Widget con la app cerrada, más fiable:** el toque en el
+  widget ahora arranca el motor de Flutter y le conecta el puente
+  nativo antes de pedir la reproducción (antes dependía de que el
+  servicio lo hiciera solo).
+- **Carátulas:** el archivo en uso no se borra de la caché
+  aunque haya más de 20 (se refresca su fecha) y se pide en
+  300 px en vez de 200; una carátula que falle ya no se queda
+  fallada (se reintenta).
+- **Menos redibujos (batería):** el widget solo se actualiza si
+  cambia algo visible (canción, play/pausa, favorito, colores,
+  cola) — ya no cada 5 s por el avance del tiempo.
+- **Cola:** el scroll a la canción actual se aplica medio segundo
+  después de actualizar (antes se perdía porque llegaba antes que
+  los datos).
+- **Notificación:** deslizarla para ocultarla la pausa (no
+  borra la canción ni la cola).
+- Corrección propia: se limpió una variable sin uso que dejó el
+  parche en Kotlin.
+- Verificado: 0 recursos rotos y 0 infos nuevos (diff completo).
+  Validación: **94 issues** ✓ → **199/199** ✓ → **sin build hasta
+  que se ordene**.

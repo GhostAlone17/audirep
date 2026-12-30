@@ -16,8 +16,11 @@ Future<String?> widgetArtPath(Song song, String? customCover) async {
   if (id == null) return null;
   final dir = await getTemporaryDirectory();
   final file = File(p.join(dir.path, 'widget_art_$id.jpg'));
-  if (await file.exists()) return file.path;
-  final bytes = await AlbumArtService.instance.artwork(id, 200);
+  if (await file.exists()) {
+    await file.setLastModified(DateTime.now()); // en uso: que no se borre
+    return file.path;
+  }
+  final bytes = await AlbumArtService.instance.artwork(id, 300);
   if (bytes == null) return null;
   await file.writeAsBytes(bytes, flush: true);
   await _prune(dir);
