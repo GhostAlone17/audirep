@@ -647,3 +647,27 @@ revisado y aplicado):**
 - Verificado: 0 recursos rotos y 0 infos nuevos (diff completo).
   Validación: **94 issues** ✓ → **199/199** ✓ → **sin build hasta
   que se ordene**.
+
+**Actualización posterior (parche `audirep-widgets-estables.patch`,
+revisado y aplicado):**
+
+- **El widget ya no se queda vacío al parar:** conserva la última
+  canción y su carátula (los botones funcionan igual con la app
+  cerrada, así que no hace falta el estado vacío).
+- **Carátulas más seguras:** se guardan fuera del caché (donde
+  el sistema las podía borrar) con más margen (200 en vez de 20);
+  si una canción no tiene imagen se reintenta hasta 3 veces y
+  mientras se reutiliza la última buena.
+- **Cola sin límite de verdad:** la lista completa ahora viaja en
+  un archivo (SharedPreferences tiene tamaño máximo y la cola no
+  lo tiene) — corrección propia: también se hizo el lado nativo
+  que leía ese archivo, sin él la cola habría salido vacía.
+- **Reacción más rápida:** si el motor ya estaba corriendo, el
+  toque en el widget manda la orden al momento en vez de esperar.
+- **Favorito desde el widget:** ahora funciona también sin
+  canción «en curso» en el reproductor.
+- Incluido de referencia: `test/Musicolet/` (APK sin fallos de
+  widget) para comparar si algo se ve raro.
+- Verificado: 0 recursos rotos y 0 infos nuevos (diff completo).
+  Validación: **94 issues** ✓ → **199/199** ✓ → **sin build hasta
+  que se ordene**.

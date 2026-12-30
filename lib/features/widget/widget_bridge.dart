@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:async';
 import 'dart:convert';
 
@@ -7,6 +8,7 @@ import 'package:audi_rep/features/player/audio_player_state.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show Brightness, Color, Colors, ThemeData;
 import 'package:home_widget/home_widget.dart';
+import 'package:path_provider/path_provider.dart';
 
 /// Puente entre el reproductor y los widgets de pantalla de inicio.
 ///
@@ -89,6 +91,8 @@ class WidgetBridge {
         favorite: song != null && (isFavorite?.call(song.id) ?? false),
         now: now,
       );
+      // Sin canción (arrancando o cargando) se conserva lo último que se veía.
+      if (payload.isEmpty) return;
       final colors = themeColors();
       // Cola completa: la huella cambia solo si cambian las canciones o su
       // orden; el JSON grande se reconstruye solo en ese caso.
@@ -118,14 +122,20 @@ class WidgetBridge {
       final listPending = listJson != _sentList;
       if (!listPending) values.remove(kList);
       _pending = _pending.then((_) async {
-        await _push(values, songs);
-        _sentList = listJson;
+        if (await _push(values, songs)) {
+          _sentList = listJson;
+        } else {
+          _lastSignature = null; // se reintenta con el siguiente aviso
+        }
       });
     } catch (e) {
       debugPrint('Widget no actualizado: $e');
     }
   }
 
+  String _artSong = '';
+  String _artPathSent = '';
+  int _artTries = 0;
   List<Song> _queue = const [];
   int _queuePosition = 0;
   /// JSON de la cola construido: se reutiliza mientras no cambie.
@@ -207,9 +217,7 @@ class WidgetBridge {
     DateTime? now,
   }) {
     final song = state.currentSong;
-    // Detenido: sin servicio de audio los botones del widget no responden,
-    // así que se muestra vacío (tocarlo abre la app).
-    if (song == null || state.isStopped) return const {};
+    if (song == null) return const {};
     return {
       kId: song.id,
       kTitle: song.title,
@@ -231,17 +239,39 @@ class WidgetBridge {
 
   /// Añade las carátulas: se piden aquí, por canción, para que nunca quede la
   /// de otra ni dependa de la notificación.
-  Future<void> _push(Map<String, String> values, List<Song> songs) async {
+  Future<bool> _push(Map<String, String> values, List<Song> songs) async {
     try {
       if (values.containsKey(kId) && songs.isNotEmpty) {
         final paths = [for (final s in songs) await _art(s)];
         values[kArt] = paths.first;
+        final id = songs.first.id;
+        if (id != _artSong) {
+          _artSong = id;
+          _artPathSent = '';
+          _artTries = 0;
+        }
+        if (paths.first.isNotEmpty) {
+          _artPathSent = paths.first;
+        } else {
+          values[kArt] = _artPathSent;
+          // Con límite: hay canciones que de verdad no tienen imagen.
+          if (_artTries++ < 3) _lastSignature = null;
+        }
         values[kQueue] = jsonEncode([
           for (var i = 1; i < songs.length; i++)
             {'t': songs[i].title, 'a': songs[i].artist, 'p': paths[i]},
         ]);
       }
       // Sin canción se borra el id: el widget nativo pasa al estado vacío.
+      final list = values.remove(kList);
+      if (list != null) {
+        final dir = await getApplicationSupportDirectory();
+        final tmp = File('${dir.path}/widget_queue.tmp');
+        await tmp.writeAsString(list, flush: true);
+        final file = await tmp.rename('${dir.path}/widget_queue.json');
+        await HomeWidget.saveWidgetData<String>(kList, null);
+        await HomeWidget.saveWidgetData<String>('widget.list.file', file.path);
+      }
       await HomeWidget.saveWidgetData<String>(kId, values[kId]);
       for (final entry in values.entries) {
         if (entry.key == kId) continue;
@@ -250,8 +280,10 @@ class WidgetBridge {
       for (final name in [providerName, queueProviderName, cardsProviderName]) {
         await HomeWidget.updateWidget(qualifiedAndroidName: name);
       }
+      return true;
     } catch (e) {
       debugPrint('Widget no actualizado: $e');
+      return false;
     }
   }
 

@@ -149,7 +149,7 @@ class AudiRepAudioHandler extends BaseAudioHandler {
       await _toggleShuffle?.call();
     }
     if (name == 'toggleFavorite') {
-      final id = mediaItem.value?.id;
+      final id = mediaItem.value?.id ?? _lastState?.currentSong?.id;
       final toggle = _toggleFavorite;
       if (id != null && toggle != null) {
         try {

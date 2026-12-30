@@ -91,13 +91,29 @@ class QueueService : RemoteViewsService() {
 
         override fun onDataSetChanged() {
             val data = HomeWidgetPlugin.getData(context)
-            val json = data.getString("widget.list", "[]") ?: "[]"
+            val json = readList(data)
             position = data.getString("widget.list.position", "0")?.toIntOrNull() ?: 0
             colors = WidgetColors(data)
             // La cola completa puede ser enorme: solo se vuelve a parsear si cambió.
             if (json == lastJson && songs.length() > 0) return
             songs = try { JSONArray(json) } catch (e: Exception) { JSONArray() }
             lastJson = json
+        }
+
+        // La cola viaja en un archivo: SharedPreferences tiene tamano limite y
+        // la cola no lo tiene. Si aun no hay archivo (primera ejecucion), se
+        // lee la clave antigua.
+        private fun readList(data: SharedPreferences): String {
+            val path = data.getString("widget.list.file", null)
+            if (path != null) {
+                try {
+                    val f = java.io.File(path)
+                    if (f.exists()) return f.readText()
+                } catch (_: Exception) {
+                    // Archivo ilegible: se intenta con la clave antigua.
+                }
+            }
+            return data.getString("widget.list", "[]") ?: "[]"
         }
 
         override fun getViewAt(i: Int): RemoteViews {

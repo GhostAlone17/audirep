@@ -22,6 +22,8 @@ class WidgetActionReceiver : BroadcastReceiver() {
         val pending = goAsync()
         val handler = Handler(Looper.getMainLooper())
         // Antes de conectar: arranca el motor y le da el puente nativo.
+        val warm = io.flutter.embedding.engine.FlutterEngineCache.getInstance()
+            .contains(com.ryanheise.audioservice.AudioServicePlugin.getFlutterEngineId())
         val engine = com.ryanheise.audioservice.AudioServicePlugin.getFlutterEngine(app)
         com.example.audi_rep.NativeBridge.register(app, engine.dartExecutor.binaryMessenger)
         var browser: MediaBrowserCompat? = null
@@ -46,7 +48,9 @@ class WidgetActionReceiver : BroadcastReceiver() {
                     val playing = state == PlaybackStateCompat.STATE_PLAYING
                     val ready = controller.metadata != null &&
                         (playing || state == PlaybackStateCompat.STATE_PAUSED)
-                    if (!ready && triesLeft > 0) {
+                    val loading = state == PlaybackStateCompat.STATE_CONNECTING ||
+                        state == PlaybackStateCompat.STATE_BUFFERING
+                    if (!ready && !(warm && !loading) && triesLeft > 0) {
                         handler.postDelayed({ send(triesLeft - 1) }, 200)
                         return
                     }

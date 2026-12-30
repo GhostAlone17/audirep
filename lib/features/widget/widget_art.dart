@@ -14,7 +14,7 @@ Future<String?> widgetArtPath(Song song, String? customCover) async {
   }
   final id = int.tryParse(song.id);
   if (id == null) return null;
-  final dir = await getTemporaryDirectory();
+  final dir = await getApplicationSupportDirectory();
   final file = File(p.join(dir.path, 'widget_art_$id.jpg'));
   if (await file.exists()) {
     await file.setLastModified(DateTime.now()); // en uso: que no se borre
@@ -34,7 +34,7 @@ Future<void> _prune(Directory dir) async {
       if (e is File && p.basename(e.path).startsWith('widget_art_')) e,
   ];
   files.sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
-  for (final old in files.skip(20)) {
+  for (final old in files.skip(200)) {
     await old.delete();
   }
 }

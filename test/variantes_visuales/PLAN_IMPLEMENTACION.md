@@ -1172,3 +1172,50 @@ propia: `val pos` quedó sin uso en `NowWidget.kt` → eliminado.
   en el handler — ocultar la notificación pausa sin borrar canción
   ni cola (verificado que el método existe en
   `BaseAudioHandler` de audio_service 0.18.19).
+
+**Actualización posterior (parche `audirep-widgets-estables.patch`):**
+revisado, aplicado y validado — **94 issues** ✓ (diff completo: 0
+infos nuevos) · **199/199** ✓ (sin tests nuevos). **Corrección
+propia necesaria:** el parche movía la cola a un archivo
+(`widget.list.file`) y ponía `widget.list` a null, pero **ningún
+Kotlin leía la clave nueva** → la cola habría quedado vacía;
+implementado `readList` en `Rows.onDataSetChanged` (lee el
+archivo, con respaldo a la clave antigua).
+
+- **Conservar última canción y carátula:**
+  - `buildPayload` ya no vacía el widget cuando `isStopped`
+    (antes: «detenido = estado vacío»); ahora el widget conserva
+    lo último que se veía. `sync` hace `return` temprano si no
+    hay payload (sin redibujos inútiles parados).
+  - **Motivo:** los botones ya responden con la app cerrada
+    (el receptor arranca el motor), así que el estado vacío ya
+    no protege de nada.
+  - `audio_handler`: el «+»/favorito del widget usa
+    `mediaItem.value?.id ?? _lastState?.currentSong?.id` (antes
+    no hacía nada si no había MediaItem).
+- **Carátulas:**
+  - `widget_art.dart` se muda de `getTemporaryDirectory()` a
+    `getApplicationSupportDirectory()` (fuera del caché, que el
+    sistema puede borrar a su antojo) y retención 20 → 200.
+  - `_push` devuelve `bool`; si la carátula viene vacía se
+    reutiliza la última buena de esa canción y se reintenta
+    (máx. 3) reseteando la firma; si `_push` falla, la firma se
+    limpia para reenviar con el siguiente aviso.
+- **Cola en archivo (sin límite real):** `_push` escribe el JSON
+  en `widget_queue.tmp` → renombra a `widget_queue.json`
+  (atómico) en `getApplicationSupportDirectory()`, borra
+  `widget.list` de prefs (tenía límite de ~1 MB) y guarda la
+  ruta en `widget.list.file`.
+  - **Verificado:** `saveWidgetData(null)` → `prefs.remove` en
+    home_widget 0.11.0 ✓; `_prune` filtra por prefijo
+    `widget_art_` → no borra el JSON de la cola ✓; compatibilidad
+    hacia atrás con la clave antigua ✓.
+- **Receptor más listo (`warm`):** si el motor ya estaba en la
+  caché de Flutter y el estado no está cargando
+  (CONNECTING/BUFFERING), no espera los 30 reintentos — manda
+  ya la orden; si arranca en frío, sigue esperando a que haya
+  sesión (máx. ~6 s). `FlutterEngineCache.contains` y
+  `getFlutterEngineId` verificados como públicos.
+- **Nota:** `test/Musicolet/` (APK de referencia, sin fallos de
+  widget) queda disponible para comparar comportamiento si algo
+  se ve raro en las pruebas.
