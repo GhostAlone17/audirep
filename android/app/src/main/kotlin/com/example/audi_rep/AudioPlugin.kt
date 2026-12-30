@@ -238,7 +238,14 @@ class AudioPlugin(
 
     /** Imagen incrustada; solo se reduce si supera bastante [maxSide]. */
     private fun embeddedArtwork(id: Long, maxSide: Int): ByteArray? {
-        val original = withMetadata(id) { it.embeddedPicture } ?: return null
+        // Sin imagen dentro del archivo se usa la del sistema (carpeta o
+        // álbum). Así los widgets no dependen de on_audio_query, que solo
+        // funciona cuando la app se abrió en pantalla.
+        val original = try {
+            withMetadata(id) { it.embeddedPicture }
+        } catch (e: Exception) {
+            null
+        } ?: return systemArtwork(id, maxSide)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(original, 0, original.size, bounds)
         val side = maxOf(bounds.outWidth, bounds.outHeight)
@@ -260,6 +267,29 @@ class AudioPlugin(
         val out = ByteArrayOutputStream()
         scaled.compress(Bitmap.CompressFormat.JPEG, 92, out)
         return out.toByteArray()
+    }
+
+    /** La miniatura que Android conoce para esa canción; null si no hay. */
+    private fun systemArtwork(id: Long, maxSide: Int): ByteArray? {
+        return try {
+            val song = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+            val bitmap = if (Build.VERSION.SDK_INT >= 29) {
+                context.contentResolver.loadThumbnail(song, android.util.Size(maxSide, maxSide), null)
+            } else {
+                val albumId = context.contentResolver.query(
+                    song, arrayOf(MediaStore.Audio.Media.ALBUM_ID), null, null, null,
+                )?.use { if (it.moveToFirst()) it.getLong(0) else null } ?: return null
+                val art = ContentUris.withAppendedId(
+                    Uri.parse("content://media/external/audio/albumart"), albumId,
+                )
+                context.contentResolver.openInputStream(art)?.use { BitmapFactory.decodeStream(it) }
+            } ?: return null
+            val out = ByteArrayOutputStream()
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
+            out.toByteArray()
+        } catch (e: Exception) {
+            null
+        }
     }
 
     /**

@@ -18,7 +18,14 @@ class PlayQueue {
   List<Song> _songs = const [];
 
   /// Índices de [_songs] en el orden en que van a sonar.
-  List<int> _order = const [];
+  List<int> _indices = const [];
+  List<int> get _order => _indices;
+  set _order(List<int> value) {
+    _indices = value;
+    _playOrder = null;
+  }
+
+  List<Song>? _playOrder;
   int _position = -1;
   bool _shuffle = false;
 
@@ -37,8 +44,10 @@ class PlayQueue {
   int get position => _position;
 
   /// Las canciones en el orden en que van a sonar (respeta aleatorio y los
-  /// cambios hechos a mano). Es una copia: modificarla no afecta la cola.
-  List<Song> get playOrder => [for (final i in _order) _songs[i]];
+  /// cambios hechos a mano). No se puede modificar, y es la misma lista
+  /// mientras el orden no cambie (así se detecta un cambio sin recorrerla).
+  List<Song> get playOrder =>
+      _playOrder ??= List<Song>.unmodifiable([for (final i in _order) _songs[i]]);
 
   /// Cuántas quedan después de la que suena.
   int get upcomingCount => isEmpty ? 0 : _order.length - _position - 1;

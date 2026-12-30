@@ -1219,3 +1219,55 @@ archivo, con respaldo a la clave antigua).
 - **Nota:** `test/Musicolet/` (APK de referencia, sin fallos de
   widget) queda disponible para comparar comportamiento si algo
   se ve raro en las pruebas.
+
+**Actualización posterior (parche `audirep-widgets-fallas.patch`,
+con el análisis `widgets_musicolet_vs_audirep.md`):** revisado,
+aplicado y validado — **94 issues** ✓ (diff completo: 0 infos
+nuevos) · **199/199** ✓ (sin tests nuevos). Sin correcciones
+propias (todas las verificaciones previas pasaron).
+
+**Causas de las fallas reportadas (según el análisis de Musicolet):**
+- **Carátulas ausentes:** `on_audio_query` solo se inicializa con
+  una Activity → en arranque desde widget sus consultas fallan.
+- **Texto blanco:** fondo y filas calculaban color por separado.
+- **Cola sin posición:** `setScrollPosition` con retardo fijo.
+- **Lentitud:** `sync` cada 250 ms con redibujos y decodificaciones
+  repetidas.
+- **Notificación quitada en pausa:** el arranque en frío no
+  alcanzaba (queda **pendiente**).
+
+**Qué aplica el parche:**
+- **Carátulas sin depender de `on_audio_query`:**
+  `AudioPlugin.embeddedArtwork` → si no hay imagen incrustada,
+  usa la miniatura del sistema (`loadThumbnail` en API 29+, arte
+  de álbum vía `content://media/.../albumart` antes); y
+  `AlbumArtService._load` reintenta con `embeddedArtwork` cuando
+  la consulta de Android viene vacía (tamaños ≤ 200 px).
+  `AlbumArtWidget` (biblioteca) reintenta al volver a la app
+  (`WidgetsBindingObserver` + `peek`).
+- **Colores compartidos entre fondo y filas:** `WidgetColors` con
+  `from`/`published`/`publish` — el fondo publica sus colores en
+  prefs propias (`widget_colors`) y las filas de la cola usan
+  exactamente los mismos (además: caché `LruCache` por ruta de
+  carátula para no recalcular el histograma).
+- **Scroll a la actual:** `setScrollPosition` vuelve al
+  `RemoteViews` principal (como Musicolet, sin retardo) **y**
+  `QueueService` lo repite a los 150/700 ms cuando las filas ya
+  se recargaron (dos intentos, para los dos widgets de cola).
+- **Menos trabajo:** firma del widget reducida a lo visible
+  (canción/estado/favorito + colores + huella de cola + posición;
+  ya ni tiempo ni duración), huella de cola solo si cambia la
+  identidad de la lista, **debounce de 120 ms** (un cambio de
+  canción avisa varias veces: se envía solo lo último), caché de
+  carátula decodificada (`LruCache` 4) y de colores por carátula
+  (8), reintento de carátula con `Timer` de 2 s (máx. 3).
+- **Limpieza:** eliminado código muerto de `WidgetUi`
+  (`base/extras/times/progress/waves/progressBar/mediaButton`) —
+  verificado **0 usos** en todo el Kotlin antes de aplicar.
+- **`PlayQueue.playOrder` cacheado** (misma lista mientras el
+  orden no cambie, inmutable) — verificado que ningún llamador
+  lo muta (`sublist`/índices/`.map`).
+- **Nota Musicolet:** su cola se lee de la memoria del servicio
+  (nativo puro); AudiRep no puede copiarlo igual porque la
+  reproducción vive en Dart — misma técnica, distinto origen de
+  datos.

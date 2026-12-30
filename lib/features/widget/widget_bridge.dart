@@ -64,6 +64,10 @@ class WidgetBridge {
   AudioPlayerState? _lastState;
   List<Song> _lastUpcoming = const [];
   String? _lastSignature;
+  Timer? _debounce;
+  Timer? _artRetry;
+  List<Song>? _hashedQueue;
+  int _queueSig = 0;
   Future<void> _pending = Future.value();
   Timer? _themeTimer;
   /// Ruta de la imagen de una canción (null si no tiene). La pone el
@@ -94,39 +98,41 @@ class WidgetBridge {
       // Sin canción (arrancando o cargando) se conserva lo último que se veía.
       if (payload.isEmpty) return;
       final colors = themeColors();
-      // Cola completa: la huella cambia solo si cambian las canciones o su
-      // orden; el JSON grande se reconstruye solo en ese caso.
-      final listSig = Object.hashAll([
-        _queue.length,
-        for (final s in _queue) s.id,
-      ]);
-      final list = _list(listSig);
-      // Todo lo que obliga a redibujar, menos el avance normal del tiempo.
+      // Esto corre cada 250 ms: la cola solo se recorre si es otra lista.
+      if (!identical(_queue, _hashedQueue)) {
+        _hashedQueue = _queue;
+        _queueSig = Object.hashAll([for (final s in _queue) s.id]);
+      }
+      // Solo lo que el widget muestra: ni el tiempo ni la duración.
       final signature = jsonEncode([
-        for (final e in payload.entries)
-          if (e.key != kPositionMs && e.key != kPositionAt) e.value,
+        for (final key in const [kId, kTitle, kArtist, kPlaying, kFavorite])
+          payload[key],
         ...colors.values,
-        listSig,
-        list[kListPosition],
-        list[kListHeader],
+        _queueSig,
+        _queue.length,
+        _queuePosition,
       ]);
-      // Sin barra de progreso, el avance del tiempo no obliga a redibujar.
       if (signature == _lastSignature) return;
       _lastSignature = signature;
+      final list = _list(_queueSig);
       // Encadenado: dos envíos a la vez podrían mezclar canciones.
       // Solo la actual: la cola no muestra carátulas.
       final songs = [if (payload.isNotEmpty) song!];
       final values = {...payload, ...colors, ...list};
-      // La cola es un JSON grande: solo se reescribe si cambió.
-      final listJson = list[kList]!;
-      final listPending = listJson != _sentList;
-      if (!listPending) values.remove(kList);
-      _pending = _pending.then((_) async {
-        if (await _push(values, songs)) {
-          _sentList = listJson;
-        } else {
-          _lastSignature = null; // se reintenta con el siguiente aviso
-        }
+      // Un cambio de canción avisa varias veces seguidas: se espera un
+      // momento y se envía solo lo último.
+      _debounce?.cancel();
+      _debounce = Timer(const Duration(milliseconds: 120), () {
+        // La cola es un JSON grande: solo se reescribe si cambió.
+        final listJson = values[kList]!;
+        if (listJson == _sentList) values.remove(kList);
+        _pending = _pending.then((_) async {
+          if (await _push(values, songs)) {
+            _sentList = listJson;
+          } else {
+            _lastSignature = null; // se reintenta con el siguiente aviso
+          }
+        });
       });
     } catch (e) {
       debugPrint('Widget no actualizado: $e');
@@ -254,8 +260,11 @@ class WidgetBridge {
           _artPathSent = paths.first;
         } else {
           values[kArt] = _artPathSent;
-          // Con límite: hay canciones que de verdad no tienen imagen.
-          if (_artTries++ < 3) _lastSignature = null;
+          // Se reintenta más tarde, con límite: hay canciones sin imagen.
+          if (_artTries++ < 3) {
+            _artRetry?.cancel();
+            _artRetry = Timer(const Duration(seconds: 2), reloadArt);
+          }
         }
         values[kQueue] = jsonEncode([
           for (var i = 1; i < songs.length; i++)
@@ -299,6 +308,8 @@ class WidgetBridge {
 
   void detach() {
     _themeTimer?.cancel();
+    _debounce?.cancel();
+    _artRetry?.cancel();
     isFavorite = null;
     artPath = null;
   }

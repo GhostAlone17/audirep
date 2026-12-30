@@ -22,7 +22,8 @@ abstract class NowWidget(private val list: Boolean, private val split: Boolean) 
                 manager.updateAppWidget(id, WidgetUi.empty(context, data))
                 continue
             }
-            val c = WidgetColors(data)
+            val c = WidgetColors.from(data)
+            c.publish(context)
             val v = RemoteViews(context.packageName, R.layout.widget_now)
             v.setViewVisibility(R.id.wg_bg, if (split) View.GONE else View.VISIBLE)
             for (bg in intArrayOf(R.id.wg_bg_top, R.id.wg_bg_bottom)) {
@@ -56,23 +57,40 @@ abstract class NowWidget(private val list: Boolean, private val split: Boolean) 
                 v.setTextViewText(R.id.wg_header, data.getString("widget.list.header", "Cola actual"))
                 v.setTextColor(R.id.wg_header, c.text)
                 v.setRemoteAdapter(R.id.wg_list, Intent(context, QueueService::class.java))
+                v.setScrollPosition(R.id.wg_list, queuePosition(data))
                 v.setPendingIntentTemplate(R.id.wg_list, WidgetActionReceiver.template(context))
             }
             manager.updateAppWidget(id, v)
-            if (list) {
-                manager.notifyAppWidgetViewDataChanged(id, R.id.wg_list)
-                val current = data.getString("widget.list.position", "0")?.toIntOrNull() ?: 0
-                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                    val scroll = RemoteViews(context.packageName, R.layout.widget_now)
-                    scroll.setScrollPosition(R.id.wg_list, current)
-                    manager.partiallyUpdateAppWidget(id, scroll)
-                }, 500)
-            }
+            // Las filas se recargan aparte; al terminar, QueueService mueve la
+            // lista a la canción actual.
+            if (list) manager.notifyAppWidgetViewDataChanged(id, R.id.wg_list)
         }
     }
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: android.os.Bundle) {
         onUpdate(context, manager, intArrayOf(id), HomeWidgetPlugin.getData(context))
+    }
+}
+
+private fun queuePosition(data: SharedPreferences) =
+    data.getString("widget.list.position", "0")?.toIntOrNull() ?: 0
+
+/** Lleva las listas a la canción actual cuando las filas nuevas ya están. */
+private fun scrollToCurrent(context: Context) {
+    val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    // Dos intentos: la primera vez el lanzador puede no haber terminado.
+    for (delay in longArrayOf(150, 700)) {
+        handler.postDelayed({
+            val manager = AppWidgetManager.getInstance(context)
+            val current = queuePosition(HomeWidgetPlugin.getData(context))
+            for (type in arrayOf(AudiRepQueueWidgetProvider::class.java, AudiRepCardsWidgetProvider::class.java)) {
+                for (id in manager.getAppWidgetIds(ComponentName(context, type))) {
+                    val scroll = RemoteViews(context.packageName, R.layout.widget_now)
+                    scroll.setScrollPosition(R.id.wg_list, current)
+                    manager.partiallyUpdateAppWidget(id, scroll)
+                }
+            }
+        }, delay)
     }
 }
 
@@ -92,8 +110,9 @@ class QueueService : RemoteViewsService() {
         override fun onDataSetChanged() {
             val data = HomeWidgetPlugin.getData(context)
             val json = readList(data)
-            position = data.getString("widget.list.position", "0")?.toIntOrNull() ?: 0
-            colors = WidgetColors(data)
+            position = queuePosition(data)
+            colors = WidgetColors.published(context, data)
+            scrollToCurrent(context)
             // La cola completa puede ser enorme: solo se vuelve a parsear si cambió.
             if (json == lastJson && songs.length() > 0) return
             songs = try { JSONArray(json) } catch (e: Exception) { JSONArray() }

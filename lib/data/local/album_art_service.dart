@@ -93,7 +93,14 @@ class AlbumArtService {
         size: pixels,
         quality: 95,
       );
-      return (bytes == null || bytes.isEmpty) ? null : bytes;
+      if (bytes != null && bytes.isNotEmpty) return bytes;
+    } catch (_) {
+      // Arrancando desde un widget on_audio_query no está disponible.
+    }
+    // En grande ya se intentó arriba.
+    if (pixels > _thumbnailLimit) return null;
+    try {
+      return await _native.embeddedArtwork(audioId, pixels);
     } catch (_) {
       return null; // sin permiso o sin plugin: se usa el icono por defecto
     }

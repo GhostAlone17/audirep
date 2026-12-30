@@ -671,3 +671,27 @@ revisado y aplicado):**
 - Verificado: 0 recursos rotos y 0 infos nuevos (diff completo).
   Validación: **94 issues** ✓ → **199/199** ✓ → **sin build hasta
   que se ordene**.
+
+**Actualización posterior (parche `audirep-widgets-fallas.patch` +
+análisis `widgets_musicolet_vs_audirep.md`, revisado y aplicado):**
+
+- **Carátulas que no fallan al arrancar desde el widget:** si
+  Android no deja consultar sus miniaturas (on_audio_query solo
+  funciona con la app abierta), se usa la imagen incrustada del
+  archivo o la miniatura del sistema; en biblioteca, las que
+  fallen se piden otra vez al volver a la app.
+- **Sin texto blanco:** las filas de la cola usan ahora los
+  mismos colores que el fondo recién dibujado.
+- **Cola parada en la actual:** el salto va en el redibujado
+  principal (como Musicolet) y se repite cuando las filas nuevas
+  ya cargaron.
+- **Más fluido:** los toques seguidos se agrupan (120 ms) y solo
+  se redibuja lo que cambia de verdad; la carátula y los colores
+  se guardan en caché.
+- **Limpieza:** código sin uso eliminado (verificado que nadie
+  lo llamaba).
+- **Pendiente (señalado en el análisis):** el arranque en frío
+  tras quitar la notificación en pausa.
+- Verificado: 0 recursos rotos y 0 infos nuevos (diff completo).
+  Validación: **94 issues** ✓ → **199/199** ✓ → **sin build hasta
+  que se ordene**.

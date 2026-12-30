@@ -41,9 +41,34 @@ class AlbumArtWidget extends ConsumerStatefulWidget {
   ConsumerState<AlbumArtWidget> createState() => _AlbumArtWidgetState();
 }
 
-class _AlbumArtWidgetState extends ConsumerState<AlbumArtWidget> {
+class _AlbumArtWidgetState extends ConsumerState<AlbumArtWidget>
+    with WidgetsBindingObserver {
   Future<Uint8List?>? _artwork;
   int? _pixels;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Al volver a la app se piden otra vez las carátulas que fallaron (por
+  /// ejemplo, si la app arrancó desde un widget, sin pantalla).
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final pixels = _pixels;
+    if (state != AppLifecycleState.resumed || pixels == null) return;
+    if (AlbumArtService.instance.peek(widget.audioId, pixels) != null) return;
+    setState(() {
+      _artwork = AlbumArtService.instance.artwork(widget.audioId, pixels);
+    });
+  }
 
   @override
   void didChangeDependencies() {
