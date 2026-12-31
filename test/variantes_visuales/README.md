@@ -731,3 +731,24 @@ revisado y aplicado):**
 - Verificado: 0 recursos rotos y 0 infos nuevos (diff
   normalizado). Validación: **94 issues** ✓ → **201/201** ✓ →
   **sin build hasta que se ordene**.
+
+**Actualización posterior (parche `audirep-cancion-actual.patch`,
+revisado y aplicado):**
+
+- **La canción que suena se marca en todas las listas:** fondo
+  teñido con el color del tema y texto en el acento, en
+  Biblioteca, Favoritos, álbumes/carpetas, playlists y
+  Búsqueda.
+- **Ecualizador en la carátula:** encima de la carátula de la
+  canción actual aparecen 3 barritas que se mueven mientras
+  suena (quietas en pausa y si el sistema pide quitar
+  animaciones).
+- **La lista va a la canción actual:** al abrir una lista se
+  centra en lo que está sonando; si cambia de canción y la nueva
+  queda fuera de vista, la lista la sigue sola (sin molestar si
+  estás arrastrando o seleccionando); si se sale, aparece un
+  botón para volver a ella.
+- En Búsqueda no: los resultados se leen desde el principio.
+- Verificado: imports cuadrados y margenes de lista correctos;
+  0 infos nuevos. Validación: **94 issues** ✓ → **201/201** ✓ →
+  **sin build hasta que se ordene**.

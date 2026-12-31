@@ -1,3 +1,4 @@
+import 'package:audi_rep/features/player/widgets/now_playing.dart';
 import 'dart:async';
 import 'dart:io' show Platform;
 
@@ -786,7 +787,10 @@ class _SongsTab extends ConsumerWidget {
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
     final extraHeight = (38 * textScale - 52).clamp(0.0, 80.0);
 
-    return FastScrollbar(
+    return SongScrollbar(
+      songIds: [for (final s in songs) s.id],
+      top: 16,
+      bottom: 80,
       builder: (controller) => ListView.builder(
         controller: controller,
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 80),
@@ -843,6 +847,7 @@ class _SongTile extends ConsumerWidget {
       favoriteIdsProvider.select((ids) => ids.contains(song.id)),
     );
     final selected = ref.watch(selectionProvider.select((ids) => ids.contains(song.id)));
+    final current = ref.watch(isNowPlayingProvider(song.id));
 
     return GestureDetector(
       onTap: onTap,
@@ -851,7 +856,9 @@ class _SongTile extends ConsumerWidget {
         margin: EdgeInsets.only(bottom: 8),
         padding: EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: AppTheme.cardDark,
+          color: current
+              ? nowPlayingFill(AppTheme.cardDark)
+              : AppTheme.cardDark,
           borderRadius: BorderRadius.circular(16),
           border: selected
               ? Border.all(color: AppTheme.primary, width: 2)
@@ -865,7 +872,12 @@ class _SongTile extends ConsumerWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  AlbumArtWidget(audioId: int.tryParse(song.id) ?? 0, size: 52),
+                  NowPlayingArt(
+                    current: current,
+                    size: 52,
+                    child: AlbumArtWidget(
+                        audioId: int.tryParse(song.id) ?? 0, size: 52),
+                  ),
                   if (selected)
                     const Align(
                       alignment: Alignment.bottomRight,
@@ -884,7 +896,7 @@ class _SongTile extends ConsumerWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: AppTheme.textPrimary,
+                      color: current ? nowPlayingText : AppTheme.textPrimary,
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
                     ),
@@ -1289,7 +1301,10 @@ class _FavoritesTab extends ConsumerWidget {
 
     return FilteredSongs(
       songs: favorites,
-      builder: (visible) => FastScrollbar(
+      builder: (visible) => SongScrollbar(
+      songIds: [for (final s in visible) s.id],
+      top: 16,
+      bottom: 80,
       builder: (controller) => ListView.builder(
         controller: controller,
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 80),

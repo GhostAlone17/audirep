@@ -1328,3 +1328,35 @@ ecualizador animadas mientras arrancan los servicios:
   `MaterialApp` → usa `MediaQuery.maybeOf` (null-safe) y
   `Directionality` lo aporta el gate ✓; `AppTheme.bgDark/primary/
   textPrimary/textSecondary` existen como getters estáticos ✓.
+
+**Actualización posterior (parche `audirep-cancion-actual.patch`):**
+revisado, aplicado y validado — **94 issues** ✓ (diff completo
+normalizado: 0 infos nuevos, ni en el archivo nuevo) ·
+**201/201** ✓ (sin tests nuevos). Sin correcciones propias.
+
+**La canción actual, marcada en todas las listas:**
+- **Nuevo `now_playing.dart`:**
+  - `isNowPlayingProvider(songId)` — cada fila solo se redibuja
+    cuando su respuesta cambia (select sobre `currentSong`).
+  - Fila sonando: relleno con `AppTheme.primary` al 22 % sobre el
+    color base (`nowPlayingFill`) y texto en el acento del tema
+    (`nowPlayingText`).
+  - `NowPlayingArt`: mini ecualizador de 3 barras sobre la
+    carátula de la canción actual (quieto en pausa y con
+    «quitar animaciones»).
+  - `SongScrollbar`: scrollbar que **abre centrado en la
+    canción actual**, la **sigue sola** si se estaba viendo (no
+    si se está arrastrando, seleccionando o tocando la lista) y
+    muestra un botón flotante para volver a ella cuando queda
+    fuera de vista.
+- **Pantallas que lo usan:** Biblioteca (canciones y favoritos),
+  Favoritos, álbum/carpetas de colección, detalle de playlist,
+  Búsqueda (aquí `openAtCurrent: false`: los resultados se leen
+  desde el principio) y playlists.
+- **Verificado:** imports cuadrados (los 4 archivos que quitan
+  `fast_scrollbar` no conservan ningún uso de `FastScrollbar`;
+  `library_screen`/`playlists` lo conservan porque aún lo usan);
+  `selectionProvider` es `Set<String>` (`.isNotEmpty` ✓);
+  `FastScrollbar(builder:)` aporta el controller ✓; los
+  `top`/`bottom` de cada `SongScrollbar` coinciden con el
+  padding real de su lista (matemática del centrado) ✓.

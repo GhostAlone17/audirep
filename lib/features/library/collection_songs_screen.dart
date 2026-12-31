@@ -1,4 +1,4 @@
-import 'package:audi_rep/core/widgets/fast_scrollbar.dart';
+import 'package:audi_rep/features/player/widgets/now_playing.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/domain/entities/song.dart';
 import 'package:audi_rep/features/library/widgets/album_art_widget.dart';
@@ -109,24 +109,34 @@ class CollectionSongsScreen extends ConsumerWidget {
               ),
             ),
             Expanded(
-              child: FastScrollbar(
+              child: SongScrollbar(
+                songIds: [for (final s in songs) s.id],
+                bottom: 16,
                 builder: (controller) => ListView.builder(
                   controller: controller,
                   padding: EdgeInsets.fromLTRB(8, 0, 8, 16),
                   itemCount: songs.length,
                   itemBuilder: (context, index) {
                     final Song song = songs[index];
-                    return ListTile(
-                      leading: AlbumArtWidget(
+                    return NowPlaying(
+                    songId: song.id,
+                    builder: (context, current) => ListTile(
+                    tileColor: current
+                        ? nowPlayingFill(AppTheme.bgDark)
+                        : null,
+                      leading: NowPlayingArt(
+                      current: current,
+                      size: 48,
+                      child: AlbumArtWidget(
                         audioId: int.tryParse(song.id) ?? 0,
-                        size: 48,
-                      ),
+                        size: 48),
+                    ),
                       title: Text(
                         song.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: AppTheme.textPrimary,
+                          color: current ? nowPlayingText : AppTheme.textPrimary,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -145,7 +155,8 @@ class CollectionSongsScreen extends ConsumerWidget {
                       ),
                       onTap: () => player.playSongFromQueue(songs, index),
                       onLongPress: () => SongDetailSheet.show(context, song),
-                    );
+                    ),
+                  );
                   },
                 ),
               ),

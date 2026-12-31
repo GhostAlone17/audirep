@@ -1,4 +1,4 @@
-import 'package:audi_rep/core/widgets/fast_scrollbar.dart';
+import 'package:audi_rep/features/player/widgets/now_playing.dart';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/domain/entities/song.dart';
 import 'package:audi_rep/features/favorites/favorites_filter.dart';
@@ -143,7 +143,8 @@ class FavoritesScreen extends ConsumerWidget {
   }
 
   Widget _buildFavoritesList(List<Song> favorites, WidgetRef ref) {
-    return FastScrollbar(
+    return SongScrollbar(
+      songIds: [for (final s in favorites) s.id], bottom: 40,
       builder: (controller) => ListView.builder(
         controller: controller,
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
@@ -193,19 +194,28 @@ class _FavoriteTile extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      NowPlaying(songId: song.id, builder: _tile);
+
+  Widget _tile(BuildContext context, bool current) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
         margin: EdgeInsets.only(bottom: 8),
         padding: EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: AppTheme.cardDark,
+          color: current
+              ? nowPlayingFill(AppTheme.cardDark)
+              : AppTheme.cardDark,
           borderRadius: BorderRadius.circular(16),
         ),
         child: Row(
           children: [
-            AlbumArtWidget(audioId: int.tryParse(song.id) ?? 0, size: 52),
+            NowPlayingArt(
+              current: current,
+              size: 52,
+              child: AlbumArtWidget(audioId: int.tryParse(song.id) ?? 0, size: 52),
+            ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -216,7 +226,7 @@ class _FavoriteTile extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: AppTheme.textPrimary,
+                      color: current ? nowPlayingText : AppTheme.textPrimary,
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
                     ),

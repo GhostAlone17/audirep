@@ -1,3 +1,4 @@
+import 'package:audi_rep/features/player/widgets/now_playing.dart';
 import 'dart:io';
 
 import 'package:audi_rep/core/widgets/dashed_box.dart';
@@ -900,7 +901,8 @@ class _PlaylistDetailScreenState extends ConsumerState<_PlaylistDetailScreen> {
   /// Lista ya ordenada: los índices de reproducción coinciden con lo que
   /// se ve en pantalla (si no, tocar la tercera fila reproduciría otra).
   Widget _buildSongList(List<Song> visible) {
-    return FastScrollbar(
+    return SongScrollbar(
+      songIds: [for (final s in visible) s.id], bottom: 40,
       builder: (controller) => ListView.builder(
         controller: controller,
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
@@ -955,14 +957,19 @@ class _PlaylistSongTile extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      NowPlaying(songId: song.id, builder: _tile);
+
+  Widget _tile(BuildContext context, bool current) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
         margin: EdgeInsets.only(bottom: 6),
         padding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: AppTheme.cardDark,
+          color: current
+              ? nowPlayingFill(AppTheme.cardDark)
+              : AppTheme.cardDark,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
@@ -980,10 +987,13 @@ class _PlaylistSongTile extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            AlbumArtWidget(
+            NowPlayingArt(
+              current: current,
+              size: 40,
+              child: AlbumArtWidget(
               key: ValueKey(song.id),
               audioId: int.tryParse(song.id) ?? 0,
-              size: 40,
+              size: 40),
             ),
             const SizedBox(width: 12),
             // Info
@@ -996,7 +1006,7 @@ class _PlaylistSongTile extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: AppTheme.textPrimary,
+                      color: current ? nowPlayingText : AppTheme.textPrimary,
                       fontSize: 14,
                       fontWeight: FontWeight.w500,
                     ),

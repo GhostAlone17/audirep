@@ -1,6 +1,6 @@
+import 'package:audi_rep/features/player/widgets/now_playing.dart';
 import 'package:audi_rep/core/widgets/icon_row.dart';
 import 'package:audi_rep/core/widgets/segmented_control.dart';
-import 'package:audi_rep/core/widgets/fast_scrollbar.dart';
 import 'dart:async';
 import 'package:audi_rep/core/theme/app_theme.dart';
 import 'package:audi_rep/domain/entities/song.dart';
@@ -414,7 +414,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   Widget _buildResultsList(List<Song> results) {
-    return FastScrollbar(
+    return SongScrollbar(
+      songIds: [for (final s in results) s.id], top: 12, bottom: 40, openAtCurrent: false,
       builder: (controller) => ListView.builder(
         controller: controller,
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
@@ -459,19 +460,28 @@ class _SearchResultTile extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      NowPlaying(songId: song.id, builder: _tile);
+
+  Widget _tile(BuildContext context, bool current) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
         margin: EdgeInsets.only(bottom: 8),
         padding: EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: AppTheme.cardDark,
+          color: current
+              ? nowPlayingFill(AppTheme.cardDark)
+              : AppTheme.cardDark,
           borderRadius: BorderRadius.circular(16),
         ),
         child: Row(
           children: [
-            AlbumArtWidget(audioId: int.tryParse(song.id) ?? 0, size: 48),
+            NowPlayingArt(
+              current: current,
+              size: 48,
+              child: AlbumArtWidget(audioId: int.tryParse(song.id) ?? 0, size: 48),
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -482,7 +492,7 @@ class _SearchResultTile extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: AppTheme.textPrimary,
+                      color: current ? nowPlayingText : AppTheme.textPrimary,
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                     ),
