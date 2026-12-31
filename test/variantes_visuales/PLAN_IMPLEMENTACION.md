@@ -1271,3 +1271,30 @@ propias (todas las verificaciones previas pasaron).
   (nativo puro); AudiRep no puede copiarlo igual porque la
   reproducción vive en Dart — misma técnica, distinto origen de
   datos.
+
+**Actualización posterior (parche `audirep-fix-escaneo-sin-actividad.patch`):**
+revisado, aplicado y validado — **94 issues** ✓ (diff completo: los
+mismos 22 infos del archivo, solo desplazados +21 líneas) ·
+**199/199** ✓ (sin tests nuevos). Sin correcciones propias.
+
+**El detalle extraño:** un widget puede arrancar Flutter **sin
+abrir la app** (motor en segundo plano). En ese caso no hay
+Activity → `on_audio_query` falla («lateinit property context») y
+no se pueden pedir permisos, pero `_autoScan` corría igual desde
+`initState`.
+
+**Qué hace el parche:**
+- **Guarda de actividad** en `_autoScan`: en Android, si el
+  `WidgetsBinding.instance.lifecycleState` no es `resumed` ni
+  `inactive` (o es `null`, que es nullable en Flutter 3.44), no
+  escanea — marca `_waitingForActivity = true` y sale.
+- **Al volver a la pantalla** (`didChangeAppLifecycleState` →
+  `resumed`): si estaba esperando, lanza `_autoScan` directamente
+  (sin volver a comprobar permisos: `_autoScan` ya los pide
+  dentro con `requestAudioStoragePermission`).
+- **Verificado:** el observer se registra en `initState` *antes*
+  del `postFrameCallback` que llama a `_autoScan` → no hay
+  ventana de carrera (si el `resumed` llega antes, el estado ya
+  es `resumed` y escanea; si llega después, el observer lo
+  captura). En tests (Windows) `Platform.isAndroid` = false →
+  guarda saltada, tests intactos.

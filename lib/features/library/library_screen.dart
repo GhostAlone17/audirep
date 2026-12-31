@@ -44,6 +44,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   bool _initialScanDone = false;
   bool _scanInProgress = false;
 
+  /// El escaneo quedó pendiente porque aún no había actividad.
+  bool _waitingForActivity = false;
+
   /// null = aún preguntando; true/false = resultado del permiso de audio.
   bool? _permissionGranted;
   SortOrder _sortOrder = SortOrder.titleAsc;
@@ -78,13 +81,31 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
     if (_initialScanDone || _scanInProgress) return;
+    if (_waitingForActivity) {
+      _autoScan(); // primera vez con pantalla: escaneo completo de arranque
+      return;
+    }
     ref.read(permissionsServiceProvider).hasAudioPermission().then((granted) {
       if (granted && mounted) _autoScan();
     });
   }
 
+  /// Un widget puede arrancar Flutter sin abrir la app. En ese caso no hay
+  /// actividad y `on_audio_query` falla ("lateinit property context"), además
+  /// de que no se pueden pedir permisos.
+  bool get _hasActivity {
+    final state = WidgetsBinding.instance.lifecycleState;
+    return state == AppLifecycleState.resumed ||
+        state == AppLifecycleState.inactive;
+  }
+
   Future<void> _autoScan() async {
     if (_initialScanDone || _scanInProgress) return;
+    if (Platform.isAndroid && !_hasActivity) {
+      _waitingForActivity = true;
+      return;
+    }
+    _waitingForActivity = false;
     _scanInProgress = true;
     try {
       var granted = false;

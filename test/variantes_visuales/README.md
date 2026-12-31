@@ -695,3 +695,16 @@ análisis `widgets_musicolet_vs_audirep.md`, revisado y aplicado):**
 - Verificado: 0 recursos rotos y 0 infos nuevos (diff completo).
   Validación: **94 issues** ✓ → **199/199** ✓ → **sin build hasta
   que se ordene**.
+
+**Actualización posterior (parche `audirep-fix-escaneo-sin-actividad.patch`,
+revisado y aplicado):**
+
+- **Escaneo sin Activity:** si un widget arranca la app en
+  segundo plano (sin pantalla), el escaneo ya no se lanza a
+  ciegas — espera a que haya actividad real (una Activity) y
+  escanea en cuanto el usuario abre la app.
+- **Por qué fallaba:** sin Activity, `on_audio_query` revienta
+  («lateinit property context») y no se pueden pedir permisos.
+- **Verificado:** 0 recursos rotos y 0 infos nuevos (solo
+  desplazamiento de línea). Validación: **94 issues** ✓ →
+  **199/199** ✓ → **sin build hasta que se ordene**.
