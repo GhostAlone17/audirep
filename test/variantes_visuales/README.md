@@ -708,3 +708,26 @@ revisado y aplicado):**
 - **Verificado:** 0 recursos rotos y 0 infos nuevos (solo
   desplazamiento de línea). Validación: **94 issues** ✓ →
   **199/199** ✓ → **sin build hasta que se ordene**.
+
+**Actualización posterior (parche `audirep-splash-ecualizador.patch`,
+revisado y aplicado):**
+
+- **Pantalla de arranque nueva:** al abrir la app se ve un
+  «splash» con el nombre AudiRep y barras de ecualizador
+  animadas (con los colores del tema) mientras arrancan los
+  servicios de audio — antes la app se quedaba en negro hasta
+  que todo estaba listo.
+- **Arranque más ágil:** los servicios corren en paralelo a la
+  pantalla; si hay biblioteca guardada, el splash se quita en
+  cuanto se puede entrar y el resto sigue cargando dentro.
+- **Nunca se queda trabado:** cada fase tiene su tiempo máximo
+  (y sin reloj cuando se espera a que se abra la app desde un
+  widget); si algo falla o se deniega el permiso, también se
+  cierra.
+- **Respeta «quitar animaciones»:** con esa opción del sistema
+  las barras quedan quietas.
+- **Tests nuevos:** 2 (cierra solo si se traba / sin pantalla no
+  corre el reloj).
+- Verificado: 0 recursos rotos y 0 infos nuevos (diff
+  normalizado). Validación: **94 issues** ✓ → **201/201** ✓ →
+  **sin build hasta que se ordene**.

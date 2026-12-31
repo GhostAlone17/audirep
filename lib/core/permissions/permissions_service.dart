@@ -25,7 +25,12 @@ class PermissionsService {
   /// Si está denegado de forma permanente, ofrece abrir Ajustes y devuelve
   /// false: al volver de Ajustes la pantalla debe re-verificar con
   /// [hasAudioPermission] (`openAppSettings` no espera al usuario).
-  Future<bool> requestAudioStoragePermission(BuildContext context) async {
+  /// [beforeDialog] avisa antes de mostrar un diálogo propio, para quitar lo
+  /// que lo taparía (la pantalla de carga).
+  Future<bool> requestAudioStoragePermission(
+    BuildContext context, {
+    VoidCallback? beforeDialog,
+  }) async {
     final permission = await _audioPermission();
 
     var status = await permission.status;
@@ -35,6 +40,7 @@ class PermissionsService {
     if (status.isGranted) return true;
 
     if (status.isPermanentlyDenied && context.mounted) {
+      beforeDialog?.call();
       final openSettings = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(

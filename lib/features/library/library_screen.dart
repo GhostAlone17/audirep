@@ -22,6 +22,7 @@ import 'package:audi_rep/features/player/widgets/mini_player.dart';
 import 'package:audi_rep/features/playlists/playlists_screen.dart';
 import 'package:audi_rep/features/search/search_screen.dart';
 import 'package:audi_rep/features/settings/settings_screen.dart';
+import 'package:audi_rep/features/startup/startup_status.dart';
 import 'package:audi_rep/features/visualizer/visualizer_screen.dart';
 import 'package:audi_rep/core/widgets/fast_scrollbar.dart';
 import 'package:audi_rep/features/favorites/favorites_filter.dart';
@@ -99,10 +100,18 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
         state == AppLifecycleState.inactive;
   }
 
+  /// Avisa a la pantalla de carga. Una vez cerrada no vuelve a salir.
+  void _setStartup(StartupPhase phase) {
+    if (!mounted) return;
+    final status = ref.read(startupPhaseProvider.notifier);
+    if (status.state != StartupPhase.done) status.state = phase;
+  }
+
   Future<void> _autoScan() async {
     if (_initialScanDone || _scanInProgress) return;
     if (Platform.isAndroid && !_hasActivity) {
       _waitingForActivity = true;
+      _setStartup(StartupPhase.waitingForActivity);
       return;
     }
     _waitingForActivity = false;
@@ -110,9 +119,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     try {
       var granted = false;
       try {
-        granted = await ref
-            .read(permissionsServiceProvider)
-            .requestAudioStoragePermission(context);
+        final permissions = ref.read(permissionsServiceProvider);
+        _setStartup(StartupPhase.askingPermission);
+        granted = await permissions.requestAudioStoragePermission(
+          context,
+          beforeDialog: () => _setStartup(StartupPhase.done),
+        );
       } catch (_) {
         granted = false; // plugin no disponible (p. ej. en pruebas)
       }
@@ -120,19 +132,27 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       setState(() => _permissionGranted = granted);
       if (!granted) return;
       _initialScanDone = true;
+      _setStartup(StartupPhase.loading);
 
       final notifier = ref.read(libraryProvider.notifier);
       await notifier.loadFromDatabase(); // lista guardada: instantánea
       if (mounted) {
+        _setStartup(StartupPhase.restoring);
         // Deja lista, en pausa, la última canción donde se quedó.
         await ref
             .read(audioPlayerServiceProvider.notifier)
             .restoreLastSession(ref.read(libraryProvider).songs);
       }
+      // Con lista guardada se entra ya y el escaneo sigue dentro de la app; la
+      // primera vez se espera a tener canciones.
+      if (mounted && ref.read(libraryProvider).songs.isNotEmpty) {
+        _setStartup(StartupPhase.done);
+      }
       if (Platform.isAndroid) {
         _onWidgetUri(await HomeWidget.initiallyLaunchedFromHomeWidget());
       }
       if (mounted) await notifier.rescanDevice(); // sincroniza cambios
+      _setStartup(StartupPhase.done);
       // Al final, para que el diálogo no tape la carga de la biblioteca.
       if (granted && mounted) {
         await ref
@@ -140,6 +160,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
             .requestNotificationPermission();
       }
     } finally {
+      // También si se negó el permiso o algo falló: nunca quedarse cargando.
+      _setStartup(StartupPhase.done);
       _scanInProgress = false;
     }
   }

@@ -1298,3 +1298,33 @@ no se pueden pedir permisos, pero `_autoScan` corría igual desde
   es `resumed` y escanea; si llega después, el observer lo
   captura). En tests (Windows) `Platform.isAndroid` = false →
   guarda saltada, tests intactos.
+
+**Actualización posterior (parche `audirep-splash-ecualizador.patch`):**
+revisado, aplicado y validado — **94 issues** ✓ (diff completo
+normalizado: 0 infos nuevos, ni en los 3 archivos nuevos) ·
+**201/201** ✓ (2 tests nuevos en `test/startup_splash_test.dart`).
+Sin correcciones propias.
+
+**Qué aporta:** pantalla de arranque («splash») con barras de
+ecualizador animadas mientras arrancan los servicios:
+- **`main()` ya no espera a los servicios para pintar:** pinta
+  `StartupGate` al momento y `_startServices` (handler de audio +
+  preferencias) corre en paralelo; el `ProviderContainer` llega
+  cuando termina y la app se monta debajo del splash.
+- **Fases del arranque** (`startupPhaseProvider`): `loading` →
+  `askingPermission` → `restoring` → `done` (o
+  `waitingForActivity` si un widget arrancó la app sin pantalla).
+- **Nunca quedarse cargando:** timeout por fase (8 s cargando/
+  restaurando, 60 s esperando el diálogo de permiso, **sin
+  reloj** en `waitingForActivity`) → a `done`; y `finally` en
+  `_autoScan` pone `done` también si se deniega el permiso o algo
+  falla.
+- **Detalle fino:** si hay biblioteca guardada, el splash se
+  quita tras restaurar (se entra ya) y el `rescanDevice` sigue
+  dentro de la app; el diálogo de permiso permanente avisa con
+  `beforeDialog` para quitar el splash antes de pintarlo.
+- **Verificado:** `AudiRepApp` sin scope propio (el de
+  `StartupGate` es el único) ✓; `SplashView` vive fuera del
+  `MaterialApp` → usa `MediaQuery.maybeOf` (null-safe) y
+  `Directionality` lo aporta el gate ✓; `AppTheme.bgDark/primary/
+  textPrimary/textSecondary` existen como getters estáticos ✓.
